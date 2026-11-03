@@ -381,9 +381,95 @@ void main(){
     wall.draw = draw;
   }
 
+
+  // ---------- 头像水银（4.0 聊天模式）：队友一颗水珠，主脑三颗（Hola 标志）。平时轻轻流动，干活时流得快一些、幅度大一点；
+  // 主脑三颗平时慢慢靠拢又分开，开会时融成一大滴再分开。所有头像共用一个循环，一秒画 30 次，不在屏幕上的不画。
+  // 老板定的（2026-11-02）：头像要"灵动"，所以这里平时也动，幅度按原型里调过的来。聊天记录里的头像用 avatarStill 画一张静止的图。
+  const AV = { idleAmp: 1.15, busyAmp: 1.7, idleSpeed: 0.9, busySpeed: 2.0, size: 0.9 };
+  const avs = new Set();
+  let avRaf = 0, avLast = 0;
+  function avatar(el, opt) {
+    const a = { el, trio: !!(opt && opt.trio), n: Math.min(4, (opt && opt.n) | 0), busy: false, clk: Math.random() * 20, bv: 0 };
+    avs.add(a);
+    avWake();
+    return {
+      set(busy) { a.busy = !!busy; avWake(); },
+      // 头像从页面上拿下来又放回去（侧栏重画）时，重新登记
+      revive() { avs.add(a); avWake(); },
+      frame(t, busy) { a.clk = t; a.bv = busy ? 1 : 0; avDraw(a); },
+    };
+  }
+  function avWake() { if (!avRaf) avRaf = requestAnimationFrame(avLoop); }
+  function avLoop(now) {
+    avRaf = 0;
+    const dt = Math.min(0.05, (now - (avLast || now)) / 1000);
+    if (now - avLast >= 32) {
+      avLast = now;
+      for (const a of [...avs]) {
+        if (!a.el.isConnected) { avs.delete(a); continue; }
+        a.bv += ((a.busy ? 1 : 0) - a.bv) * (1 - Math.exp(-dt * 3));
+        if (!reduce()) a.clk += dt * (AV.idleSpeed + (AV.busySpeed - AV.idleSpeed) * a.bv);
+        if (document.hidden) continue;
+        const r = a.el.getBoundingClientRect();
+        if (r.bottom < 0 || r.top > innerHeight || !r.width) continue;
+        avDraw(a);
+      }
+    }
+    if (avs.size) avRaf = requestAnimationFrame(avLoop);
+  }
+  // 画布比头像大 60%（四周留出流动的空间，不会被画布边切掉）
+  function avList(trio, t, bv, n) {
+    const amp = AV.idleAmp + (AV.busyAmp - AV.idleAmp) * bv;
+    // 群：几颗分开摆，平时只轻轻靠一点（不粘在一起），开会时（bv）融成一滴再分开
+    if (n >= 2) {
+      const rad = [0, 0, 0.15, 0.16, 0.165][n], sz = [0, 0, 0.8, 0.74, 0.64][n], base = n === 2 ? 0 : n === 4 ? Math.PI / 4 : Math.PI / 2;
+      const k = (0.5 - 0.5 * Math.cos(t * 0.9)) * (0.08 + 0.92 * bv), breathe = 1 + 0.04 * Math.sin(t * 1.6), out = [];
+      for (let i = 0; i < n; i++) {
+        const g = base + (2 * Math.PI * i) / n, cx = Math.cos(g) * rad * (1 - 0.95 * k), cy = Math.sin(g) * rad * (1 - 0.95 * k);
+        out.push(...drop(t + i * 1.7, cx, cy, g, 1.42, (1 - 0.4 * k) * (amp / 1.6), sz * breathe * (1 + 0.45 * k)));
+      }
+      return { s: 0, list: out };
+    }
+    if (!trio) {
+      const s = 1 / (2 * 1.6 * 0.15), br = 1 + 0.045 * Math.sin(t * 1.3) + 0.03 * bv * Math.sin(t * 3.1);
+      return { s, list: SUB.map(([r, orbit, ph], j) => {
+        const o = orbit * 0.045 * amp, u = Math.cos(t * (0.5 + 0.2 * j) + ph) * o, v = Math.sin(t * (0.6 + 0.2 * j) + ph) * o * 0.8;
+        return [u * 1.42 * s, (v * 1.42 - 0.012) * s, r * 1.42 * s * br * AV.size];
+      }) };
+    }
+    // 三颗摆成正三角形；k = 往中间靠多少：平时 0~0.35 慢慢来回，开会时 0~1 融了又分
+    const ang = [0, 1, 2].map((i) => Math.PI / 2 + (2 * Math.PI * i) / 3), rad = 0.2;
+    const k = (0.5 - 0.5 * Math.cos(t * 0.9)) * (0.35 + 0.65 * bv), breathe = 1 + 0.04 * Math.sin(t * 1.6), out = [];
+    ang.forEach((g, i) => {
+      const cx = Math.cos(g) * rad * (1 - 0.95 * k), cy = Math.sin(g) * rad * (1 - 0.95 * k);
+      out.push(...drop(t + i * 1.7, cx, cy, g, 1.42, (1 - 0.4 * k) * (amp / 1.6), breathe * (1 + 0.45 * k)));
+    });
+    return { s: 0, list: out };
+  }
+  function avDraw(a) {
+    if (!fit(a.el)) return;
+    const { s, list } = avList(a.trio, a.clk, a.bv, a.n);
+    const ok = !s ? paint(a.el, list, { time: 1.2, persp: 0.35 }) : paint(a.el, list, { time: 1.2, s });
+    if (ok) a.el.dataset.ok = '1';
+  }
+  // 静止的一张（聊天记录里每条消息的头像）：每种只画一次，记下来反复用
+  const stills = new Map();
+  function avatarStill(trio, px, n) {
+    const d = dprOf(), key = (trio ? 't' : 'o') + (n || '') + px + '@' + d + (isDark() ? 'd' : 'l');
+    if (stills.has(key)) return stills.get(key);
+    if (!ready()) return '';
+    const c = document.createElement('canvas'); c.width = c.height = Math.round(px * 1.6 * d);
+    const { s, list } = avList(trio, trio ? 2.2 : 1.1, 0, n);
+    const ok = !s ? paint(c, list, { time: 1.2, persp: 0.35 }) : paint(c, list, { time: 1.2, s });
+    const url = ok ? c.toDataURL('image/png') : '';
+    if (url) stills.set(key, url);
+    return url;
+  }
   const bars = new Set();
   window.Merc = {
     lights,
+    avatar,
+    avatarStill,
     wall,
     button,
     bar(el) { const b = bar(el); bars.add(b); return b; },
@@ -397,6 +483,7 @@ void main(){
     // 换深浅色后：背景、开关珠子、按钮、停在最后一帧的对勾都按新颜色重画一遍
     redraw() {
       try {
+        stills.clear();
         if (wall.draw) wall.draw();
         setBead();
         const now = performance.now();

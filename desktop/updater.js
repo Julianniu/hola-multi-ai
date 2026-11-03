@@ -146,25 +146,47 @@ async function latestFromPage(fetch, pageUrl) {
   return { tag_name: 'v' + m[1], html_url: r.url, assets: [{ name: `hola-app-${m[1]}.zip`, browser_download_url: `${base}/releases/download/v${m[1]}/hola-app-${m[1]}.zip`, guessed: true }] };
 }
 
-// 去 GitHub 看有没有新版本；有的话下载程序更新包、核对、解压，准备好下次启动用
+// 自己的服务器（HolaBot 云端，老板在后台发布版本、上传程序更新包）：先问它，它有更新的版本就从它那里下载（国内快、没有 GitHub
+// 每小时 60 次的限制）；它没有更新的（还没发布、连不上）就照旧去 GitHub。更新包照样核对签名，服务器被人动了也装不进来。
+const SITE = 'https://hola-ai.app';
+const CLOUD = SITE + '/api/update/latest';
+async function latestFromCloud(fetch, cloudUrl) {
+  const r = await fetch(cloudUrl, { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(15000) });
+  if (!r.ok) throw new Error('cloud: HTTP ' + r.status);
+  const j = await r.json();
+  if (!/^\d+\.\d+\.\d+$/.test(String(j && j.version))) throw new Error('cloud: no version');
+  const site = new URL(cloudUrl).origin;
+  return { tag_name: 'v' + j.version, html_url: site + '/', assets: j.bundle && j.bundle.url ? [{ name: j.bundle.name, browser_download_url: j.bundle.url }] : [] };
+}
+
+// 去 HolaBot 云端 / GitHub 看有没有新版本；有的话下载程序更新包、核对、解压，准备好下次启动用
 // fetch 由外壳传进来（Electron 的 net.fetch 会走系统代理）；查不到时返回 { status: 'error', error: 原因 }，由外壳记进日志
 // onProgress({ status: 'checking' | 'downloading', version })：给设置里的"检查更新"显示进度
-async function checkForUpdate({ fetch, apiUrl = API, pageUrl = PAGE, currentVersion, shellVersion, appsDir, pubKey = RELEASE_PUBKEY, onProgress = () => {} }) {
+async function checkForUpdate({ fetch, apiUrl = API, pageUrl = PAGE, cloudUrl = CLOUD, currentVersion, shellVersion, appsDir, pubKey = RELEASE_PUBKEY, onProgress = () => {} }) {
   try {
     onProgress({ status: 'checking' });
-    let rel, apiErr = '';
-    try {
-      const r = await fetch(apiUrl, { headers: { Accept: 'application/vnd.github+json' }, signal: AbortSignal.timeout(15000) });
-      if (r.ok) rel = await r.json(); else apiErr = 'HTTP ' + r.status;
-    } catch (e) { apiErr = e.message; }
-    if (!rel) {
-      try { rel = await latestFromPage(fetch, pageUrl); } catch (e) { return { status: 'error', error: `${apiErr}; ${e.message}`, via: 'page' }; }
+    let rel, apiErr = '', via = '';
+    if (cloudUrl) {
+      try {
+        const c = await latestFromCloud(fetch, cloudUrl);
+        const v = c.tag_name.slice(1);
+        if (cmpVersion(v, currentVersion) > 0 && !readPointer(appsDir).bad.includes(v)) { rel = c; via = 'cloud'; }
+      } catch (_) { /* 云端连不上或还没发布：照旧去 GitHub */ }
     }
-    const via = apiErr ? 'page' : 'api';
+    if (!rel) {
+      try {
+        const r = await fetch(apiUrl, { headers: { Accept: 'application/vnd.github+json' }, signal: AbortSignal.timeout(15000) });
+        if (r.ok) rel = await r.json(); else apiErr = 'HTTP ' + r.status;
+      } catch (e) { apiErr = e.message; }
+      if (!rel) {
+        try { rel = await latestFromPage(fetch, pageUrl); } catch (e) { return { status: 'error', error: `${apiErr}; ${e.message}`, via: 'page' }; }
+      }
+      via = apiErr ? 'page' : 'api';
+    }
     const latest = String(rel.tag_name || '').replace(/^v/, '');
     if (!/^\d+\.\d+\.\d+$/.test(latest) || cmpVersion(latest, currentVersion) <= 0) return { status: 'latest', via };
     if (readPointer(appsDir).bad.includes(latest)) return { status: 'latest', via };
-    const page = /^https:\/\/github\.com\//.test(rel.html_url || '') ? rel.html_url : PAGE;
+    const page = /^https:\/\/(github\.com|hola-ai\.app)\//.test(rel.html_url || '') || via === 'cloud' ? rel.html_url : PAGE;
     const asset = (rel.assets || []).find((a) => a && a.name === `hola-app-${latest}.zip`);
     if (!asset) return { status: 'needs-shell', version: latest, page, via };
     onProgress({ status: 'downloading', version: latest });
@@ -186,4 +208,4 @@ async function checkForUpdate({ fetch, apiUrl = API, pageUrl = PAGE, currentVers
   }
 }
 
-module.exports = { unzip, installBundle, readPointer, setCurrent, markBad, markStarted, chooseCodeDir, checkForUpdate, latestFromPage, API, PAGE };
+module.exports = { unzip, installBundle, readPointer, setCurrent, markBad, markStarted, chooseCodeDir, checkForUpdate, latestFromPage, latestFromCloud, API, PAGE, CLOUD, SITE };

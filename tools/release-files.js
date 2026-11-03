@@ -19,11 +19,15 @@ function RELEASE_FILES(root) {
   const add = (dir, re) => { try { for (const f of fs.readdirSync(path.join(root, dir))) if (re.test(f) && fs.statSync(path.join(root, dir, f)).isFile()) list.push(dir ? dir + '/' + f : f); } catch (_) {} };
   add('lib', /\.js$/);
   add('public', /./);
+  add('public/fonts', /./);
+  add('public/apps', /\.png$/);
   add('desktop', /\.js$/);
   return [...new Set(list)].filter((f) => fs.existsSync(path.join(root, f))).sort();
 }
 
 // 文本文件先去掉 BOM、把 Windows 换行统一成 \n 再算：用 git 下载到 Windows 时换行会被自动转换，不能因此误报
+// 注意：不要往这个名单里加新的扩展名（比如字体 .woff2）。已装的外壳用它自己那份这个文件核对更新包，
+// 名单不一样，同一个文件算出的指纹就对不上，老用户就更新不了了。没在名单里的二进制文件按文本算，两边算法相同，结果一样稳定
 const BINARY = /\.(vbs|png|ico|jpe?g|gif|webp)$/i;
 function hashBuffer(name, buf) {
   if (!BINARY.test(name)) buf = Buffer.from(buf.toString('utf8').replace(/^﻿/, '').replace(/\r\n/g, '\n'), 'utf8');

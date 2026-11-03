@@ -174,6 +174,47 @@ describe('自动更新', () => {
       up.markBad(appsDir, '1.2.0');
       assert.equal((await check(fakeFetch(release('1.2.0'), bundle('1.2.0')))).status, 'latest');
     });
+    // 先问 HolaBot 云端（hola-ai.app，老板在后台发布）：它有更新的版本就从它下载；没有或连不上就照旧去 GitHub
+    const CLOUD = 'https://cloud.test/api/update/latest';
+    const cloudFetch = ({ cloud, rel, zip, ghZip, down = false }) => async (url) => {
+      if (url === CLOUD) { if (down) throw new Error('getaddrinfo ENOTFOUND cloud.test'); return { ok: true, json: async () => cloud }; }
+      if (url === 'https://cloud.test/download/app.zip') return { ok: true, arrayBuffer: async () => zip.buffer.slice(zip.byteOffset, zip.byteOffset + zip.length) };
+      if (url.includes('api.github.com')) return { ok: true, json: async () => rel };
+      if (url.includes('app.zip')) return { ok: true, arrayBuffer: async () => ghZip.buffer.slice(ghZip.byteOffset, ghZip.byteOffset + ghZip.length) };
+      throw new Error('unexpected ' + url);
+    };
+    const viaCloud = (fetch) => up.checkForUpdate({ fetch, cloudUrl: CLOUD, currentVersion: '1.0.0', shellVersion: '1.0.0', appsDir, pubKey: PUB });
+    const cloudRel = (v, withBundle = true) => ({ version: v, notes: '- 新功能', bundle: withBundle ? { name: `hola-app-${v}.zip`, url: 'https://cloud.test/download/app.zip' } : null });
+    it('云端有新版本：从云端下载、核对、装好（不去问 GitHub）', async () => {
+      fresh();
+      const r = await viaCloud(cloudFetch({ cloud: cloudRel('1.5.0'), zip: bundle('1.5.0') }));
+      assert.deepEqual([r.status, r.version, r.via], ['ready', '1.5.0', 'cloud']);
+      assert.equal(up.readPointer(appsDir).version, '1.5.0');
+    });
+    it('云端还没发布这一版 / 云端连不上：照旧去 GitHub', async () => {
+      fresh();
+      let r = await viaCloud(cloudFetch({ cloud: { version: null }, rel: release('1.2.0'), ghZip: bundle('1.2.0') }));
+      assert.deepEqual([r.status, r.version, r.via], ['ready', '1.2.0', 'api']);
+      fresh();
+      r = await viaCloud(cloudFetch({ down: true, rel: release('1.2.0'), ghZip: bundle('1.2.0') }));
+      assert.deepEqual([r.status, r.via], ['ready', 'api']);
+      fresh();
+      r = await viaCloud(cloudFetch({ cloud: cloudRel('1.0.0'), rel: release('1.0.0') }));
+      assert.deepEqual([r.status, r.via], ['latest', 'api'], '云端没有更新的：GitHub 也看一眼');
+    });
+    it('云端只有新安装包：提示去官网下载', async () => {
+      fresh();
+      const r = await viaCloud(cloudFetch({ cloud: cloudRel('1.6.0', false) }));
+      assert.equal(r.status, 'needs-shell');
+      assert.equal(r.page, 'https://cloud.test/');
+    });
+    it('云端给的包签名不对：不装（服务器被人动了也装不进来）', async () => {
+      fresh();
+      const other = crypto.generateKeyPairSync('ed25519').privateKey;
+      const r = await viaCloud(cloudFetch({ cloud: cloudRel('1.5.0'), zip: bundle('1.5.0', { signKey: other }) }));
+      assert.equal(r.status, 'error');
+      assert.equal(up.readPointer(appsDir).version, undefined);
+    });
     // GitHub 的 API 每个出口 IP 每小时只给查 60 次（公司 VPN 很容易用完）：换成打开网页版的"最新发布"页，从跳转后的地址读版本号
     const pageFetch = (zip, { assetStatus = 200 } = {}) => async (url) => {
       if (url.includes('api.github.com')) return { ok: false, status: 403 };

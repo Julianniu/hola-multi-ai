@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Hola</title>
+<title>HolaBot</title>
 <link rel="icon" href="/favicon.png">
 <script src="/i18n.js"></script>
 <link rel="stylesheet" href="/app.css">
@@ -16,6 +16,7 @@
     <filter id="orbF" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur in="SourceAlpha" stdDeviation=".5" result="b"/><feSpecularLighting in="b" surfaceScale="2.4" specularConstant="1.2" specularExponent="24" lighting-color="#FFFFFF" result="s"><fePointLight x="-6" y="-10" z="16"/></feSpecularLighting><feComposite in="s" in2="SourceAlpha" operator="in" result="s2"/><feComposite in="SourceGraphic" in2="s2" operator="arithmetic" k1="0" k2="1" k3=".85" k4="0"/></filter>
   </defs>
   <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-pen" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></symbol>
   <symbol id="i-clip" viewBox="0 0 24 24"><path d="M21 11.5 12.6 20a5.5 5.5 0 0 1-7.8-7.8l8.5-8.5a3.7 3.7 0 0 1 5.2 5.2l-8.5 8.5a1.8 1.8 0 0 1-2.6-2.6L15 7"/></symbol>
   <symbol id="i-send" viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7"/></symbol>
   <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
@@ -102,19 +103,57 @@
   <symbol id="hola-logo" viewBox="0 0 256 256"><g fill="none" stroke="currentColor" stroke-width="14"><circle cx="128" cy="104" r="52"/><circle cx="103" cy="147" r="52"/><circle cx="153" cy="147" r="52"/></g><circle cx="128" cy="131" r="12" fill="currentColor"/></symbol>
 </svg>
 
-<div id="splash" aria-hidden="true"><div class="sp-in"><svg class="sp-logo" viewBox="0 0 256 256"><use href="#hola-logo"/></svg><canvas id="splashMerc"></canvas><div class="sp-name">Hola</div><div class="sp-sub">光辉联合</div></div></div>
+<div id="splash" aria-hidden="true"><div class="sp-in"><svg class="sp-logo" viewBox="0 0 256 256"><use href="#hola-logo"/></svg><canvas id="splashMerc"></canvas><div class="sp-name">HolaBot</div><div class="sp-sub">光辉联合</div></div></div>
+<div id="loginGate" hidden>
+  <div class="lg-card">
+    <span class="lg-av" aria-hidden="true"><canvas id="lgMerc"></canvas></span>
+    <div id="lgStep1">
+      <h1>登录 / 注册 HolaBot</h1>
+      <p class="lg-sub">没有账号？输入邮箱就会自动注册</p>
+      <input id="lgEmail" type="email" autocomplete="email" placeholder="输入你的邮箱" aria-label="输入你的邮箱">
+      <button class="lg-btn" id="lgSend" type="button">获取验证码</button>
+      <label class="lg-agree" id="lgAgreeRow"><input type="checkbox" id="lgAgree"><span>我已阅读并同意 <a href="https://hola-ai.app/terms/" target="_blank" rel="noopener">《用户协议》</a>和<a href="https://hola-ai.app/privacy/" target="_blank" rel="noopener">《隐私政策》</a></span></label>
+    </div>
+    <div id="lgStep2" hidden>
+      <h1>输入验证码</h1>
+      <p class="lg-sub">已发到 <b id="lgTo" data-raw></b><a href="#" id="lgBack">换个邮箱</a></p>
+      <div class="lg-otp" id="lgOtp"><input inputmode="numeric" maxlength="1" aria-label="第 1 位"><input inputmode="numeric" maxlength="1" aria-label="第 2 位"><input inputmode="numeric" maxlength="1" aria-label="第 3 位"><span class="lg-dash"></span><input inputmode="numeric" maxlength="1" aria-label="第 4 位"><input inputmode="numeric" maxlength="1" aria-label="第 5 位"><input inputmode="numeric" maxlength="1" aria-label="第 6 位"></div>
+      <button class="lg-btn" id="lgGo" type="button">登录</button>
+      <div class="lg-foot"><a href="#" id="lgResend">重新发送</a><span class="lg-dot">·</span><span>没收到就看看垃圾邮件</span></div>
+    </div>
+    <div id="lgStep3" hidden>
+      <h1>欢迎加入 HolaBot</h1>
+      <p class="lg-sub">怎么称呼你？队友们会这样叫你</p>
+      <input id="lgName" maxlength="30" autocomplete="nickname" placeholder="比如：老王" aria-label="你的称呼">
+      <button class="lg-btn" id="lgNameGo" type="button">开始使用</button>
+      <div class="lg-foot"><a href="#" id="lgSkip">先跳过</a></div>
+    </div>
+    <div class="lg-err" id="lgErr" role="alert"></div>
+  </div>
+</div>
 <canvas id="wall" aria-hidden="true"></canvas>
 <div id="dragbar" aria-hidden="true"></div>
 <aside id="side">
-  <div class="brand"><svg class="logo" aria-label="Hola"><use href="#hola-logo"/></svg><b>Hola</b><button class="build" id="buildTag" hidden></button><span class="sp"></span><button class="ibtn" id="newConv" title="新对话（Ctrl+N）" aria-label="新对话"><svg class="i"><use href="#i-new"/></svg></button></div>
+  <div class="brand"><svg class="logo" aria-label="HolaBot"><use href="#hola-logo"/></svg><b>HolaBot</b><button class="build" id="buildTag" hidden></button><span class="sp"></span><button class="ibtn" id="newConv" title="新建群聊 / 添加队友" aria-label="新建" aria-haspopup="menu"><svg class="i"><use href="#i-plus"/></svg></button></div>
+  <div class="popmenu" id="plusMenu" role="menu" hidden>
+    <button type="button" role="menuitem" id="newGroup"><svg class="i"><use href="#i-users"/></svg><span>新建群聊</span></button>
+    <button type="button" role="menuitem" id="addMate"><svg class="i"><use href="#i-plus"/></svg><span>添加队友</span></button>
+    <button type="button" role="menuitem" id="newClassic"><svg class="i"><use href="#i-new"/></svg><span>新建经典对话</span></button>
+  </div>
+  <button class="hubcard" id="hubCard" type="button"><span class="hcav" id="hubAv"></span><b id="hubName" data-raw>Hola</b><span class="hcpend" id="hubPend" hidden></span></button>
   <div class="convs" id="convs"></div>
-  <nav class="dock" aria-label="工具">
-    <button class="me" id="openProfile" title="个人主页" aria-label="个人主页"><span class="ava" id="meAva"></span><span class="sr"><b id="meName" data-raw>你</b><small id="meSub" hidden></small></span></button>
-    <button class="ibtn lib" id="openImages" title="图片库" aria-label="图片库"><svg class="i"><use href="#i-image"/></svg></button>
-    <button class="ibtn lib" id="openFiles" title="文件库" aria-label="文件库"><svg class="i"><use href="#i-file"/></svg></button>
-    <button class="ibtn" id="openTeam" title="队友" aria-label="队友"><svg class="i"><use href="#i-users"/></svg></button>
-    <button class="ibtn" id="openSettings" title="设置" aria-label="设置"><svg class="i"><use href="#i-gear"/></svg></button>
-    <button class="ibtn" id="toggleTheme" title="切换深浅色" aria-label="切换深浅色"><svg class="i"><use href="#i-moon"/></svg></button>
+  <div class="sbot">
+    <button class="mebtn" id="meBtn" type="button" title="我的菜单" aria-label="我的菜单" aria-haspopup="menu"><span class="ava" id="meAva"></span></button>
+    <button class="connpill" id="connPill" type="button"><span>连接应用</span><span class="cicons" id="connIcons"></span></button>
+  </div>
+  <nav class="popmenu memenu" id="meMenu" aria-label="我的菜单" hidden>
+    <div class="spend" id="meSpend" hidden><div class="sl"><b>今天花费</b><span id="meSpendText" data-raw></span></div><div class="sbar"><i id="meSpendBar"></i></div><small>只算按用量收费的 API 队友，订阅制的不按次收钱</small></div>
+    <button class="me" id="openProfile" title="个人主页" aria-label="个人主页"><span class="sr"><b id="meName" data-raw>你</b><small id="meSub" hidden></small></span></button>
+    <button class="ibtn" id="openSettings" title="设置" aria-label="设置"><svg class="i"><use href="#i-gear"/></svg><span>设置</span></button>
+    <button class="ibtn" id="openTeam" title="队友" aria-label="队友"><svg class="i"><use href="#i-users"/></svg><span>队友</span></button>
+    <button class="ibtn lib" id="openImages" title="图片库" aria-label="图片库"><svg class="i"><use href="#i-image"/></svg><span>图片库</span></button>
+    <button class="ibtn lib" id="openFiles" title="文件库" aria-label="文件库"><svg class="i"><use href="#i-file"/></svg><span>文件库</span></button>
+    <button class="ibtn" id="toggleTheme" title="切换深浅色" aria-label="切换深浅色"><svg class="i"><use href="#i-moon"/></svg><span>深浅色</span></button>
   </nav>
 </aside>
 <div class="grip" id="sideGrip" title="拖动调整侧栏宽度，双击恢复"></div>
@@ -128,6 +167,7 @@
     <button type="button" data-go="spend"><svg class="i"><use href="#i-coin"/></svg><span>花费</span></button>
     <button type="button" data-go="skills"><svg class="i"><use href="#i-book"/></svg><span>技能库</span></button>
     <button type="button" data-go="profile"><svg class="i"><use href="#i-person"/></svg><span>我的资料</span></button>
+    <button type="button" data-go="account"><svg class="i"><use href="#i-globe"/></svg><span>账号</span></button>
     <button type="button" class="snback" id="setBack"><svg class="i"><use href="#i-back"/></svg><span>回到对话</span></button>
   </nav>
   <div class="setbody" id="setBody"></div>
@@ -138,7 +178,9 @@
   <header>
     <button class="ibtn menu" id="menuBtn" aria-label="收起 / 展开对话列表" title="收起 / 展开对话列表"><svg class="i"><use href="#i-menu"/></svg></button>
     <button class="crumb" id="crumb" hidden data-raw title="编辑项目"></button>
-    <div class="title" id="title" data-raw>Hola</div>
+    <span class="hav" id="headAv"></span>
+    <div class="ttl"><div class="title" id="title" data-raw>Hola</div><div class="tsub" id="tSub" data-raw hidden></div></div>
+    <button class="hbtn" id="editThread" title="编辑" hidden><svg class="i"><use href="#i-pen"/></svg><span>编辑</span></button>
     <button class="lights" id="lights" aria-label="队友状态">
       <canvas id="lightsMerc" aria-hidden="true"></canvas>
       <svg viewBox="0 0 40 32" aria-hidden="true" id="lightsSvg"></svg>
@@ -167,7 +209,7 @@
   </section>
 
   <div class="basks" id="bAsks" aria-live="polite"></div>
-  <div class="notice" id="v12Notice" hidden><b>新的用法</b>直接发送，由主脑一个人回答，更快。想听大家一起讨论，点输入框旁三个圆圈的「开会讨论」按钮，或者在主脑的回答下面点「让大家讨论一下」。主脑、干活策略在"设置"里改，大脑 / 帮手在"队友 → 编辑"里改。<button class="btn" id="v12Ok">知道了</button></div>
+  <div class="notice" id="v12Notice" hidden><b>新的用法</b>有事直接跟主脑 Hola 说，它回答、派活、验收；要讨论就点它回答下面的「让大家讨论一下」，或者在群里说话。队友私聊里能看到主脑和 Ta 的工作往来。<button class="btn" id="v12Ok">知道了</button></div>
 
   <div class="composer-wrap">
     <div class="board" id="board" hidden></div>
@@ -230,6 +272,22 @@
 
 <dialog id="settings">
   <div class="dlg">
+    <h3 class="sh" data-sec="account">账号</h3>
+    <div class="field" data-sec="account">
+      <label>HolaBot 账号</label>
+      <div class="acrow"><b id="acEmail" data-raw></b><span class="sp"></span><button type="button" class="btn" id="acLogout">退出登录</button></div>
+      <div class="acrow acname"><span>称呼</span><input id="acName" maxlength="30" placeholder="队友们怎么称呼你"><button type="button" class="btn" id="acNameSave">保存</button></div>
+      <small>登录一次就一直保持，直到你在这里退出。以后跨设备同步聊天记录也用这个账号。</small>
+    </div>
+    <div class="field" data-sec="account">
+      <label>登录过的设备</label>
+      <div id="acDevices" class="acdevs"></div>
+      <small>丢了的电脑可以在这里踢下线，它下次打开 HolaBot 要重新登录。</small>
+    </div>
+    <div class="field" data-sec="account">
+      <label>注销账号</label>
+      <div class="acrow"><small>删除你在 HolaBot 云端的账号和所有登录记录，不能恢复。这台电脑上的聊天记录和文件不受影响。<a href="https://hola-ai.app/privacy/" target="_blank" rel="noopener">隐私政策</a></small><span class="sp"></span><button type="button" class="btn danger" id="acDelete">注销账号</button></div>
+    </div>
     <h3 class="sh" data-sec="general">通用</h3>
     <h3 class="sh" data-sec="work">开会与干活</h3>
     <p class="sh" data-sec="work">你是包工头。这里设置队友之间怎么讨论、怎么分工干活。</p>
@@ -274,10 +332,11 @@
       <small>队友在这台电脑上踩过两次以上的坑。点"加入"后，以后每个干活的队友都会先知道，少走弯路。</small>
     </div>
     <div class="field mcpbox" data-sec="connect">
-      <div class="mcphead"><label>外部工具（MCP）</label><div class="mcpadd"><select id="mcpPreset" aria-label="添加"></select><button type="button" class="btn" id="mcpImport">从别的应用导入</button></div></div>
+      <div class="mcphead"><label>外部工具（MCP）</label><div class="mcpadd"><button type="button" class="btn pri" id="mcpAdd">添加应用</button><button type="button" class="btn" id="mcpImport">从别的应用导入</button></div></div>
       <div id="mcpList" class="mcplist"></div>
       <div id="mcpForm" class="mcpform" hidden></div>
-      <small>本机命令型的服务（比如钉钉）需要电脑装有 Node.js。密钥只存在这台电脑的 Hola 数据文件夹里（data\mcp.json），不会显示在页面上。<a href="https://modelcontextprotocol.io" target="_blank" rel="noopener">什么是 MCP</a></small>
+      <div id="mcpMarket" class="mkt"><div class="mkhead"><b>应用市场</b><span>点一个，照说明拿钥匙贴进来</span></div><div class="mkbar"><input id="mkSearch" type="search" placeholder="搜应用，比如 钉钉、飞书、地图" autocomplete="off"><div id="mkCats" class="mkcats"></div></div><div id="mkGrid" class="mkgrid"></div></div>
+      <small>本机命令型的服务（比如钉钉企业应用、飞书）需要电脑装有 Node.js。网址里带钥匙的（钉钉广场、企业微信、魔搭……）也只存在这台电脑上，页面上会遮住。密钥只存在这台电脑的 Hola 数据文件夹里（data\mcp.json），不会显示在页面上。<a href="https://modelcontextprotocol.io" target="_blank" rel="noopener">什么是 MCP</a></small>
     </div>
     <div class="field" data-sec="connect" id="sBrowserField" hidden>
       <label><input type="checkbox" id="sBrowserAsk" style="width:auto;margin:0 4px 0 0">队友在内置浏览器里点按钮、填表前，先问我</label>
@@ -301,6 +360,11 @@
         <button type="button" class="mb" id="sUpdRestart" hidden title="立即重启" aria-label="立即重启"><svg class="i"><use href="#i-power"/></svg></button>
       </div>
       <small>打开 Hola 时和每 6 小时会自动查一次；查不到时会写下原因，并换一条路再试。</small>
+    </div>
+    <div class="field" data-sec="general" id="sNotesField" hidden>
+      <label>更新记录</label>
+      <div id="sNotes" class="relnotes"></div>
+      <small><a href="https://hola-ai.app/changelog/" target="_blank" rel="noopener">在官网看全部更新记录</a></small>
     </div>
     <p class="ver" data-sec="general" id="sVersion" data-raw></p>
     <div class="dfoot">
@@ -345,6 +409,26 @@
 </dialog>
 
 <div id="cmenu" role="menu"></div>
+
+<dialog id="groupDlg">
+  <form class="dlg" onsubmit="return false">
+    <h3 id="gTitle">新建群聊</h3>
+    <p>想拉谁拉谁，可以建很多个群。在群里说话，就是这几位一起讨论：各自先独立回答，再讨论出结论。</p>
+    <div class="field"><label for="gName">群名（可不填）</label><input id="gName" maxlength="40" placeholder="比如：内容小组"></div>
+    <div class="gpick" id="gPick"></div>
+    <div class="dfoot"><span class="testres" id="gRes"></span><button type="button" class="btn" id="gCancel">取消</button><button type="button" class="btn pri" id="gSave">建群</button></div>
+  </form>
+</dialog>
+
+<dialog id="hubDlg">
+  <form class="dlg" onsubmit="return false">
+    <h3>主脑资料</h3>
+    <p>主脑就是侧栏最上面那位：你平时只跟它说，它回答、派活、验收，开会时写团队结论。</p>
+    <div class="field"><label for="hName">名字</label><input id="hName" maxlength="20" placeholder="Hola"></div>
+    <div class="field"><label for="hWho">由哪位队友来当（用的就是它的模型）</label><select id="hWho"></select></div>
+    <div class="dfoot"><span class="testres" id="hRes"></span><button type="button" class="btn" id="hCancel">取消</button><button type="button" class="btn pri" id="hSave">保存</button></div>
+  </form>
+</dialog>
 
 <dialog id="projDlg">
   <form class="dlg" onsubmit="return false">
@@ -400,6 +484,7 @@
       </div>
       <div class="field"><label for="mRole">角色</label><select id="mRole"><option value="brain">大脑：参与开会讨论</option><option value="helper">帮手：不参与讨论，只接活（做表、搜资料、排版……）</option></select><small>帮手适合用便宜、快的模型；交出去的活由主脑验收。</small></div>
       <div class="field"><label for="mStrengths">擅长什么</label><textarea id="mStrengths" placeholder="比如：中文写作、数学推理、代码"></textarea><small>大家会按这里分工，写具体一点。</small></div>
+      <div class="field" id="mPersonaField"><label for="mPersona">角色设定</label><textarea id="mPersona" placeholder="比如：营销专家，擅长直播带货的选品和话术，说话直接"></textarea><small>写进 Ta 每次说话的设定里，Ta 会按这个角色来回答。</small></div>
       <div class="field" id="viaField" hidden>
         <label>接入方式</label>
         <div class="seg" id="mVia"><button type="button" data-v="sub">订阅登录（命令行）</button><button type="button" data-v="relay">中转站 / API</button></div>

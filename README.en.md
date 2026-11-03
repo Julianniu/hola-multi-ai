@@ -153,6 +153,22 @@ Linux: the core also works there. Run `node server.js` and open <http://localhos
 
 ## How to use
 
+**From 4.0 you sign in first**: HolaBot asks for your email and sends a code; you stay signed in until you sign out in Settings → Account, where you can also see and sign out your other computers.
+
+**From 4.0, Hola works like a chat app**: the main brain sits at the top of the sidebar (called Hola by default; you can rename it), with **Groups** and **Teammates** below.
+
+| You want | Where to say it |
+|---|---|
+| To ask something or hand over a job | Chat with the main brain, Hola: it answers; if it needs hands it shows a plan card, you click **Start**, it hands the work out, reviews it, and the result comes back here |
+| The team to discuss | Click **Ask the team to discuss** under the main brain's answer (the meeting runs in the everyone group and the conclusion comes back to the main chat), or talk in a group |
+| Your own meeting | **+** (top left) → New group, with anyone you like (helpers you add join the discussion too); talking in a group starts a meeting, one per topic |
+| A dedicated bot | Tell the main brain "make me a marketing-expert bot based on DeepSeek": it's created at once with its own private chat; it joins no group until you add it |
+| One teammate directly | Click them in the sidebar to open their private chat; work the main brain gave them shows up folded as "N messages with Hola" |
+| DingTalk, Feishu, WeCom and more | **Connect apps** (bottom left) → **Add app**: pick by category, follow the card to get a key or URL and paste it in; keys stay on your PC and are hidden on the page; links that expire after 7 days (Feishu personal URL, WeCom) remind you |
+| To change your mind | Keep talking in the main chat while work runs: the main brain decides whether you're changing a running job and, if so, replans it there |
+
+Your earlier conversations are still there, in **Groups**, marked "Classic", and work as before:
+
 | You want | Send |
 |---|---|
 | A quick answer | Just send (no @); the main brain answers alone |

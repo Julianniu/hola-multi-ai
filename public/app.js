@@ -23,7 +23,9 @@ function vendorOf(m){
 const vendorSVG=(id)=>`<svg viewBox="0 0 24 24" aria-hidden="true"><use href="#v-${vendorOf(member(id))}"/></svg>`;
 const orbHTML=(id,cls)=>`<span class="orb${cls?' '+cls:''}">${vendorSVG(id)}</span>`;
 const LOGO='<svg class="logo" viewBox="0 0 256 256" aria-hidden="true"><use href="#hola-logo"/></svg>';
-function nameOf(id){return id==='boss'?(S.profile.name||t('你')):id==='system'?t('系统'):member(id).name}
+function nameOf(id){return id==='boss'?(S.profile.name||t('你')):id==='system'?t('系统'):id&&id===mainId()?mainName():member(id).name}
+const mainId=()=>S.settings.conclusionBy||((S.members.find(m=>m.enabled&&m.role!=='helper')||{}).id);
+const mainName=()=>(S.settings.mainName||'').trim()||'Hola';
 function fmtTime(ts){return new Date(ts).toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit'})}
 // ---------- 用量（tokens）
 function fmtTok(n){ n=+n||0; return n<1000 ? String(n) : n<1e6 ? (n/1000).toFixed(n<1e4?1:0).replace(/\.0$/,'')+'k' : (n/1e6).toFixed(1).replace(/\.0$/,'')+'M' }
@@ -52,7 +54,7 @@ function convUsageHTML(){
 }
 function dur(ms){const s=Math.max(0,Math.round(ms/1000));return String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0')}
 function size(n){return n>1e6?(n/1e6).toFixed(1)+' MB':n>1e3?Math.round(n/1e3)+' KB':n+' B'}
-function fileUrl(p,dl){return `/files/${S.cur}/${p.split('/').map(encodeURIComponent).join('/')}${dl?'?download':''}`}
+function fileUrl(p,dl,cv){return `/files/${cv||S.cur}/${p.split('/').map(encodeURIComponent).join('/')}${dl?'?download':''}`}
 function toast(t){const e=$('#toast');e.textContent=t;e.classList.add('show');clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove('show'),2200)}
 // 自己画的确认窗，代替系统自带的 confirm / alert：第一段是标题，空一行之后是说明。
 // ask('删除…？\n\n说明', { ok:'删除', tone:'danger' }) → Promise<true/false>；cancel:null 时只有一个按钮（相当于 alert）
@@ -77,6 +79,8 @@ async function api(p, body){
   const r = await fetch('/api/'+p,{method:'POST',headers:{'Content-Type':'application/json','X-Hola':'1'},body:JSON.stringify(body||{})});
   let j=null; try{ j=await r.json() }catch(_){}
   if(!r.ok&&!(j&&j.error)) throw new Error('请求失败 '+r.status);
+  // 没登录（或在别处被退出了）：后台拒绝写操作，弹登录页
+  if(j&&j.login&&typeof renderAccount==='function') renderAccount({...(S.account||{}),required:true,user:null});
   return j||{};
 }
 function rel(ts){
@@ -155,7 +159,7 @@ function convRow(c, inProj){
   const ck=inProj?`<button class="ck" data-status title="${done?'标为进行中':'标为完成'}" aria-label="${done?'标为进行中':'标为完成'}">${done?'<svg class="i"><use href="#i-check"/></svg>':''}</button>`:'';
   return `<div class="conv${c.id===S.cur?' on':''}${inProj&&done?' done':''}" data-id="${c.id}" role="button" tabindex="0" draggable="true">${inProj?ck:lamp}<span class="t" data-raw>${esc(c.title)}</span>${inProj&&c.running?lamp:''}<button class="x" data-menu title="更多" aria-label="更多"><svg class="i" style="width:15px;height:15px"><use href="#i-dots"/></svg></button></div>`;
 }
-function renderConvs(){
+function renderConvsClassic(){
   const el=$('#convs'); const P=S.projects||[];
   const byP=new Map(P.map(p=>[p.id,[]])); const loose=[];
   for(const c of S.convs){ if(c.project&&byP.has(c.project)) byP.get(c.project).push(c); else loose.push(c) }
@@ -307,7 +311,8 @@ function renderUnder(){
   $('#under').innerHTML = `<span class="lbl">参与</span>` + enabledMembers().map(m=>{
     const on=act.includes(m.id);
     return `<button class="part${on?'':' off'}${m.online?'':' down'}" style="--mc:${m.color}" data-part="${m.id}" data-orb title="${on?'点一下：这次不让 Ta 参与':'点一下：让 Ta 参与'}${m.online?'':'（不在线）'}">${orbHTML(m.id)}<span>${esc(m.name)}</span>${m.role==='helper'?'<em>帮手</em>':''}</button>`;
-  }).join('') + `<span class="hint">${hint}</span>`;
+  }).join('') + folderChip() + `<span class="hint">${hint}</span>`;
+  $('#dirChip').onclick=()=>$('#dirBtn').click();
   $('#under').querySelectorAll('[data-part]').forEach(b=>b.onclick=async()=>{
     const id=await ensureConv(); const c=S.convs.find(x=>x.id===id); let a=activeFor(c);
     a = a.includes(b.dataset.part) ? a.filter(x=>x!==b.dataset.part) : [...a,b.dataset.part];
@@ -321,21 +326,23 @@ async function openConv(id){
   setView('chat');
   // 待发送的附件是传到上一个对话里的：换对话时清掉，免得带到别的对话里找不到文件
   if(id!==S.cur && S.pending.length){ S.pending=[]; renderTray(); updateSend() }
-  S.cur=id; store.set('hola.cur',id||''); nodes.clear(); S.conv=null; renderConvs();
+  S.cur=id; store.set('hola.cur',id||''); nodes.clear(); S.conv=null; S.kids=new Map(); markSeen(id); renderConvs();
   if(!id){renderConv();return}
   const r=await fetch('/api/conv/'+id); if(!r.ok){S.cur=null;renderConv();return}
-  S.conv=await r.json(); renderConv();
+  S.conv=await r.json(); S.kids=new Map((S.conv.children||[]).map(k=>[k.id,k])); renderConv();
   if($('#drawer').classList.contains('show')) $('#memText').value=S.conv.memory||'';
 }
 function renderConvAfter(){ renderUnder() }
-function renderConv(){
+function renderConvCore(){
   const feed=$('#feed'); feed.innerHTML=''; nodes.clear();
-  $('#title').textContent = S.conv ? S.conv.title : 'Hola';
+  $('#title').textContent = S.conv ? S.conv.title : 'HolaBot';
   if(typeof renderFolderTag==='function') renderFolderTag();
   if(!S.conv||!S.conv.messages.length){ renderEmpty(); } else { S.conv.messages.forEach(m=>putMsg(m)); scrollDown(); }
   renderLights(); renderRun(); updateSend(); renderUnder(); renderBoard(); renderHints();
 }
 function renderEmpty(){
+  const k=S.conv&&S.conv.kind;
+  if(k==='dm'||k==='hub') return renderEmptyIM(k);
   const tries=['新品耳机首发，定价 399 还是 499 更合适？说说理由',
     '@Gemini 先查最近耳机类小红书爆款笔记的风格，@Claude 再据此写 5 篇文案，@Codex 最后整理成 Excel 表',
     '我发了一张竞品海报，大家分别从文案、视觉、卖点三个角度点评一下',
@@ -392,16 +399,17 @@ function fileKind(f){
   const k=f.video?'vid':f.audio?'aud':(FT.find(x=>x[0].test(ext))||[,'etc'])[1];
   return {ext, k, label:(ext||'FILE').slice(0,4).toUpperCase()};
 }
-function filesHTML(list, boss){
+function filesHTML(list, boss, conv){
   if(!list||!list.length) return '';
   const icon=(n)=>`<svg class="i"><use href="#i-${n}"/></svg>`;
-  const acts=f=>`<span class="aa"><a href="${fileUrl(f.path,true)}" title="下载">${icon('down')}</a><button data-reveal="${esc(f.path)}" title="在文件夹中显示">${icon('folder')}</button></span>`;
+  const cvOf=f=>f.conv||conv||S.cur;
+  const acts=f=>`<span class="aa"><a href="${fileUrl(f.path,true,cvOf(f))}" title="下载">${icon('down')}</a><button data-reveal="${esc(f.path)}" data-pconv="${cvOf(f)}" title="在文件夹中显示">${icon('folder')}</button></span>`;
   const tiles=list.filter(f=>f.image||f.video), cards=list.filter(f=>!f.image&&!f.video);
   const tile=f=>f.image
-    ? `<div class="tile"><a class="tm" href="${fileUrl(f.path)}" data-img="${fileUrl(f.path)}" data-rel="${esc(f.path)}" title="${esc(f.name)}"><img src="${fileUrl(f.path)}" alt="${esc(f.name)}" loading="lazy"></a>${acts(f)}</div>`
-    : `<div class="tile vid"><button class="tm" data-preview="${esc(f.path)}" title="${esc(f.name)}"><video muted preload="metadata" src="${fileUrl(f.path)}#t=0.1"></video><span class="play"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5z" fill="currentColor"/></svg></span><small>${size(f.size||0)}</small></button>${acts(f)}</div>`;
+    ? `<div class="tile"><a class="tm" href="${fileUrl(f.path,false,cvOf(f))}" data-img="${fileUrl(f.path,false,cvOf(f))}" data-rel="${esc(f.path)}" data-pconv="${cvOf(f)}" title="${esc(f.name)}"><img src="${fileUrl(f.path,false,cvOf(f))}" alt="${esc(f.name)}" loading="lazy"></a>${acts(f)}</div>`
+    : `<div class="tile vid"><button class="tm" data-preview="${esc(f.path)}" data-pconv="${cvOf(f)}" title="${esc(f.name)}"><video muted preload="metadata" src="${fileUrl(f.path,false,cvOf(f))}#t=0.1"></video><span class="play"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5z" fill="currentColor"/></svg></span><small>${size(f.size||0)}</small></button>${acts(f)}</div>`;
   const card=f=>{ const t=fileKind(f), pv=f.preview||f.audio;
-    return `<div class="att"><button class="am" ${pv?`data-preview="${esc(f.path)}" title="预览"`:`data-reveal="${esc(f.path)}" title="打开"`}><span class="ft ${t.k}" data-raw>${esc(t.label)}</span><span class="an"><b data-raw>${esc(f.name)}</b><small data-raw>${esc(t.ext?t.ext.toUpperCase()+' · ':'')}${size(f.size||0)}</small></span></button>${acts(f)}</div>` };
+    return `<div class="att"><button class="am" data-pconv="${cvOf(f)}" ${pv?`data-preview="${esc(f.path)}" title="预览"`:`data-reveal="${esc(f.path)}" title="打开"`}><span class="ft ${t.k}" data-raw>${esc(t.label)}</span><span class="an"><b data-raw>${esc(f.name)}</b><small data-raw>${esc(t.ext?t.ext.toUpperCase()+' · ':'')}${size(f.size||0)}</small></span></button>${acts(f)}</div>` };
   return `<div class="files${boss?' mine':''}">${tiles.length?`<div class="tiles">${tiles.map(tile).join('')}</div>`:''}${cards.length?`<div class="cards">${cards.map(card).join('')}</div>`:''}</div>`;
 }
 // 讨论没谈拢时，结论下面列出方案让老板拍板
@@ -427,7 +435,7 @@ function planHTML(m){
 const B_REASON={main:'主脑',mention:'点名',handoff:'接力',review:'验收',fix:'返工',replan:'调整',decided:'执行',discuss:'开会'};
 const B_STATUS={queued:'排队',running:'进行中',done:'完成',error:'出错',cancelled:'已取消',skipped:'跳过',stopped:'中断'};
 let boardFold=store.get('hola.boardFold')==='1';
-function renderBoard(){
+function renderBoardBase(){
   const el=$('#board'), b=S.conv&&S.conv.board, items=(b&&b.items)||[];
   const open=items.filter(x=>x.status==='queued'||x.status==='running');
   // 只有主脑一步就答完的小事不显示；分了几步、或者还有没做完的才显示
@@ -454,8 +462,10 @@ function boardMenu(btn, it){
   setTimeout(()=>document.addEventListener('click',function off(e){ if(!menu.contains(e.target)){ menu.remove(); document.removeEventListener('click',off) } }),0);
 }
 
-function msgHTML(m){
+function msgHTML(m, conv){
   const running=m.status==='running';
+  if(m.from==='system'&&m.taskRef) return taskCardHTML(m, conv);
+  if(m.from==='system'&&m.meetingRef) return meetCardHTML(m, conv);
   if(m.from==='system'&&!m.divider) return `<div class="sys">${esc(m.text)}</div>`;
   if(m.reason==='memory'){
     if(running) return `<div class="memline"><svg class="i"><use href="#i-brain"/></svg><span class="beam" style="color:${colorOf(m.from)}"></span>${esc(nameOf(m.from))} 正在整理对话记忆…</div>`;
@@ -471,8 +481,9 @@ function msgHTML(m){
     if(m.status!=='done') return `<div class="memline err"><svg class="i"><use href="#i-book"/></svg><span data-raw>${esc(m.text)}</span></div>`;
     return `<div class="memline" style="--mc:${colorOf(m.from)}"><svg class="i"><use href="#i-book"/></svg><span><b>${m.skillUpdated?'技能已更新':'已存为技能'}</b>${window.HOLA_LANG==='en'?': ':'：'}<b data-raw>${esc(m.skillName||'')}</b>${m.text?` · <span data-raw>${esc(m.text)}</span>`:''}</span><span class="link" data-openskill="${esc(m.skillId||'')}">查看</span></div>`;
   }
-  if(m.from==='system'&&m.divider) return `<div class="divider"><span><i></i>${esc(m.text)}</span></div>`;
-  const tag = m.from==='boss' ? '' : ({main:'主脑',review:'验收',mention:'被你点名',handoff:`${esc(nameOf(m.by))} 交给 Ta`,initial:'独立作答',discuss:`讨论 · 第 ${m.round} 轮`,conclusion:'',decided:'按你的拍板执行',all:'依次发言',fix:'自查返工',replan:'按你的新要求调整'})[m.reason]||'';
+  // 聊天模式里主脑叫 Hola（可改名）：分隔线里写的是它背后模型的名字，换成主脑的名字
+  if(m.from==='system'&&m.divider){ const raw=member(mainId()).name, cv=S.convs.find(x=>x.id===(conv||S.cur))||S.conv||{}, txt=(cv.kind||cv.parent)&&raw&&raw!==mainName()?String(m.text).split('由 '+raw+' ').join('由 '+mainName()+' ').split(raw+' 的回答').join(mainName()+' 的回答'):m.text; return `<div class="divider"><span><i></i>${esc(txt)}</span></div>` }
+  const tag = m.from==='boss' ? '' : ({main:'主脑',review:'验收',mention:'被你点名',handoff:`${esc(nameOf(m.by))} 交给 Ta`,initial:'独立作答',discuss:`讨论 · 第 ${m.round} 轮`,conclusion:'',decided:'按你的拍板执行',all:'依次发言',fix:'自查返工',replan:'按你的新要求调整',report:'事项结果'})[m.reason]||'';
   // 退回重做是一个红色小标签；通过时在正文上面流出一个水银对勾
   const reviewTag = m.reason==='review'&&m.status==='done'&&m.review==='redo' ? `<span class="review redo">退回重做</span>` : '';
   const passed = m.reason==='review'&&m.status==='done'&&(m.review==='pass'||m.review==='fixed');
@@ -488,43 +499,49 @@ function msgHTML(m){
   if(running&&!m.text) body=`<div class="working"><span class="beam"></span>${wlabel} · <span class="timer" data-start="${m.startedAt}">${dur(Date.now()-m.startedAt)}</span></div>`+(m.draft?`<div class="md draft" data-raw>${md(m.draft)}</div>`:'');
   else body=conclHead+reviewHead+`<div class="md" data-raw>${md(m.status==='error'&&!sp?friendlyErr(m.text):m.text)}</div>`+decideHTML(m)+planHTML(m)
     // 主脑的回答下面：老板觉得需要，再请大家开会
-    +(m.reason==='main'&&m.status==='done'&&!m.escalated?`<button class="escalate" data-escalate="${m.id}" title="其他大脑先各自独立作答，再和主脑一起讨论出团队结论">让大家讨论一下</button>`:'');
+    +(m.reason==='main'&&m.status==='done'&&!m.escalated?`<button class="escalate" data-escalate="${m.id}" title="其他大脑先各自独立作答，再和主脑一起讨论出团队结论">让大家讨论一下</button>`:'')
+    +(m.replanned?`<div class="mnote">已转到「<span data-raw>${esc(m.replanned.title)}</span>」那件事，按新要求调整</div>`:'')
+    +(m.newMates||[]).map(x=>`<div class="nmcard">${stillImg(x.id,34)}<span class="nmt"><b><span>已新建</span> <span data-raw>${esc(x.name)}</span></b><small><span>底座</span> <span data-raw>${esc(x.base)}${x.model?' · '+esc(x.model):''}</span></small></span><button type="button" class="btn pri small" data-gomate="${esc(x.id)}">去私聊</button></div>`).join('')
+    +(m.meetingRef&&m.from!=='system'?`<button class="linkbtn" data-openmeet="${m.meetingRef.group}">看讨论过程</button>`:'');
   const last=m.process.length?m.process[m.process.length-1]:null;
   const latest = !running ? '' : sp ? (last?`<div class="latest" data-raw>${esc(t(KIND[last.k]||''))}　${esc(last.t.split('\n')[0])}</div>`:'') : (m.text?`<div class="latest" data-raw data-fun="${m.id}">${esc(funLabel(m))}</div>`:'');
   const steps=m.process.filter(it=>it.k!=='say');
   const proc=!sp ? (!running&&m.endedAt&&m.startedAt&&m.from!=='boss'?`<div class="took">${window.HOLA_LANG==='en'?'Worked for ':'忙活了 '}${dur(m.endedAt-m.startedAt)}${usageLine(m)}</div>`:'') : steps.length?`<details class="proc"><summary><svg class="i"><use href="#i-chev"/></svg>过程 ${steps.length} 步${m.endedAt&&m.startedAt?' · 用时 '+dur(m.endedAt-m.startedAt):''}${usageLine(m)}</summary><div class="steps">${steps.map(stepHTML).join('')}</div></details>`:'';
   const state=m.status==='stopped'?' · 已叫停':m.status==='error'?' · 出错':'';
-  const files = m.from==='boss' ? filesHTML(m.attachments,true) : '';
-  const out = m.from!=='boss' && m.files && m.files.length ? `<div class="filebar">产出 ${m.files.length} 个文件</div>${filesHTML(m.files)}` : '';
+  const files = m.from==='boss' ? filesHTML(m.attachments,true,conv) : '';
+  const out = m.from!=='boss' && m.files && m.files.length ? `<div class="filebar">产出 ${m.files.length} 个文件</div>${filesHTML(m.files,false,conv)}` : '';
   const showBubble = m.text || running || m.from!=='boss';
   const memb = m.from!=='boss';
   const bossPic = !memb && S.profile.avatar ? ` pic" style="background-image:url('${S.profile.avatar}')` : '';
-  return `<div class="row ${memb?'mem':'boss'}${concl?' concl':''}"${memb?` style="--mc:${colorOf(m.from)}"`:''}><span class="av ${memb?'mem':'boss'}${bossPic}">${memb?vendorSVG(m.from):''}</span><div class="col">
+  return `<div class="row ${memb?'mem':'boss'}${concl?' concl':''}" data-conv="${conv||S.cur}" data-ts="${m.ts}"${memb?` style="--mc:${colorOf(m.from)}"`:''}><span class="av ${memb?'mem':'boss'}${bossPic}">${memb?avStillHTML(m.from):''}</span><div class="col">
     <div class="meta"><span class="who">${esc(nameOf(m.from))}</span>${tag?`<span>${tag}</span>`:''}${stance}${reviewTag}${(m.skills||[]).map(k=>`<span class="skilltag" data-openskill="${esc(k.id)}" title="用了技能库里的这个技能"><svg class="i"><use href="#i-book"/></svg><span data-raw>${esc(k.name)}</span></span>`).join('')}<span>${fmtTime(m.ts)}${state}</span></div>
     ${files}${showBubble?`<div class="bubble${m.status==='error'?' err':''}">${body}${latest}</div>`:''}${out}${proc}</div></div>`;
 }
-function putMsg(m, stick){
+function putMsg(m, stick, conv){
   if(!S.conv) return;
+  conv=conv||S.cur;
   const keep=stick||nearBottom();
   if($('#feed .empty')) $('#feed').innerHTML='';
-  const i=S.conv.messages.findIndex(x=>x.id===m.id); if(i>=0) S.conv.messages[i]=m; else S.conv.messages.push(m);
-  const w=document.createElement('div'); w.innerHTML=msgHTML(m); const el=w.firstElementChild;
-  const old=nodes.get(m.id);
+  const list=convMsgs(conv); if(!list) return;
+  const i=list.findIndex(x=>x.id===m.id); if(i>=0) list[i]=m; else list.push(m);
+  const w=document.createElement('div'); w.innerHTML=msgHTML(m, conv); const el=w.firstElementChild;
+  const key=conv+':'+m.id, old=nodes.get(key);
   if(old){ const od=old.querySelector('details.proc'), nd=el.querySelector('details.proc'); if(od&&nd){nd.open=od.open; nd.querySelector('.steps').scrollTop=od.querySelector('.steps').scrollTop} old.replaceWith(el) }
-  else $('#feed').appendChild(el);
-  nodes.set(m.id,el); bindFiles(el);
+  else feedFor(conv).appendChild(el);
+  nodes.set(key,el); bindFiles(el);
   if(window.Merc) Merc.scan(el);
   if(keep) scrollDown();
 }
-function addStep(id,item){
-  if(!S.conv) return; const m=S.conv.messages.find(x=>x.id===id); if(!m) return;
-  m.process.push(item); const el=nodes.get(id); if(!el||item.k==='say') return;
+function addStep(id,item,conv){
+  conv=conv||S.cur;
+  if(!S.conv) return; const m=(convMsgs(conv)||[]).find(x=>x.id===id); if(!m) return;
+  m.process.push(item); const el=nodes.get(conv+':'+id); if(!el||item.k==='say') return;
   if(!showProc()){
-    if(!el.querySelector('[data-fun]')) { putMsg(m); return }
+    if(!el.querySelector('[data-fun]')) { putMsg(m,false,conv); return }
     el.querySelectorAll('[data-fun]').forEach(x=>x.textContent=funLabel(m)); return;
   }
   const keep=nearBottom(); let det=el.querySelector('details.proc');
-  if(!det){putMsg(m);return}
+  if(!det){putMsg(m,false,conv);return}
   const n=m.process.filter(x=>x.k!=='say').length;
   det.querySelector('summary').innerHTML=`<svg class="i"><use href="#i-chev"/></svg>过程 ${n} 步`;
   const st=det.querySelector('.steps'); const atEnd=st.scrollHeight-st.scrollTop-st.clientHeight<40;
@@ -534,25 +551,28 @@ function addStep(id,item){
   lt.textContent=t(KIND[item.k]||'')+'　'+item.t.split('\n')[0];
   if(keep) scrollDown();
 }
+const convAt=(b)=>{ const r=b.closest('[data-conv]'); return (r&&r.dataset.conv)||S.cur };
 function bindFiles(el){
   el.querySelectorAll('[data-openskill]').forEach(b=>b.onclick=()=>{ const k=S.skills.find(x=>x.id===b.dataset.openskill); if(k) openSkill(k); else toast('这个技能已经不在技能库里了') });
   el.querySelectorAll('[data-saveskill]').forEach(b=>b.onclick=()=>distillSkill(b.dataset.saveskill));
-  el.querySelectorAll('[data-escalate]').forEach(b=>b.onclick=async()=>{ b.disabled=true; const j=await api('discuss',{conv:S.cur,msg:b.dataset.escalate}); if(j.error){ toast(j.error); b.disabled=false } });
+  el.querySelectorAll('[data-escalate]').forEach(b=>b.onclick=async()=>{ b.disabled=true; const j=await api('discuss',{conv:convAt(b),msg:b.dataset.escalate}); if(j.error){ toast(j.error); b.disabled=false } });
   el.querySelectorAll('[data-decide]').forEach(b=>b.onclick=async()=>{
     el.querySelectorAll('[data-decide]').forEach(x=>x.disabled=true);
-    const j=await api('decide',{conv:S.cur,msg:b.dataset.decide,option:b.dataset.key}).catch(e=>({error:e.message}));
+    const j=await api('decide',{conv:convAt(b),msg:b.dataset.decide,option:b.dataset.key}).catch(e=>({error:e.message}));
     if(j.error){ toast(j.error); el.querySelectorAll('[data-decide]').forEach(x=>x.disabled=false); }
   });
   el.querySelectorAll('[data-plan]').forEach(b=>b.onclick=async()=>{
     el.querySelectorAll('[data-plan]').forEach(x=>x.disabled=true);
-    const j=await api('plan',{conv:S.cur,msg:b.dataset.plan,action:b.dataset.act}).catch(e=>({error:e.message}));
+    const j=await api('plan',{conv:convAt(b),msg:b.dataset.plan,action:b.dataset.act}).catch(e=>({error:e.message}));
     if(j.error){ toast(j.error); el.querySelectorAll('[data-plan]').forEach(x=>x.disabled=false) }
   });
   el.querySelectorAll('[data-openmem]').forEach(b=>b.onclick=()=>{ if(!$('#drawer').classList.contains('show')) $('#memBtn').click() });
-  el.querySelectorAll('[data-img]').forEach(a=>a.onclick=e=>{e.preventDefault(); if(a.dataset.rel&&!matchMedia('(max-width:760px)').matches) return openPreview(a.dataset.rel); const lb=$('#lightbox');lb.querySelector('img').src=a.dataset.img;lb.classList.add('show')});
+  el.querySelectorAll('[data-img]').forEach(a=>a.onclick=e=>{e.preventDefault(); if(a.dataset.rel&&!matchMedia('(max-width:760px)').matches) return openPreview(a.dataset.rel, a.dataset.pconv||convAt(a)); const lb=$('#lightbox');lb.querySelector('img').src=a.dataset.img;lb.classList.add('show')});
   el.querySelectorAll('a.flink').forEach(a=>a.onclick=e=>{e.preventDefault();openFileLink(a.dataset.file)});
-  el.querySelectorAll('[data-reveal]').forEach(b=>b.onclick=()=>api('open',{conv:S.cur,file:b.dataset.reveal}));
-  el.querySelectorAll('[data-preview]').forEach(b=>b.onclick=()=>openPreview(b.dataset.preview));
+  el.querySelectorAll('[data-reveal]').forEach(b=>b.onclick=()=>api('open',{conv:b.dataset.pconv||convAt(b),file:b.dataset.reveal}));
+  el.querySelectorAll('[data-preview]').forEach(b=>b.onclick=()=>openPreview(b.dataset.preview, b.dataset.pconv||convAt(b)));
+  el.querySelectorAll('[data-openmeet]').forEach(b=>b.onclick=()=>openConv(b.dataset.openmeet));
+  el.querySelectorAll('[data-opentask]').forEach(b=>b.onclick=()=>openTaskOwner(b.dataset.opentask));
 }
 $('#lightbox').onclick=()=>$('#lightbox').classList.remove('show');
 // ---------- 版本标识：官方版 / 开发版 / 非官方修改版（服务端启动时核对签名和文件指纹）
@@ -652,9 +672,9 @@ $('#libSearch').oninput=e=>{ LIB.q=e.target.value; renderLib() };
 
 // ---------- 右侧分屏预览（和聊天并排，中间的分隔线可以拖动）
 const IMG_RE=/\.(png|jpe?g|gif|webp|bmp|svg)$/i, PREVIEW_RE=/\.(docx|xlsx|pptx|pdf|csv|tsv|md|txt|json)$/i;
-function openPreview(p){
+function openPreview(p,cv){
   const img=IMG_RE.test(p);
-  openPreviewUrl(p.split('/').pop(), img?fileUrl(p):`/preview/${S.cur}/${p.split('/').map(encodeURIComponent).join('/')}`, fileUrl(p), img, p);
+  openPreviewUrl(p.split('/').pop(), img?fileUrl(p,false,cv):`/preview/${cv||S.cur}/${p.split('/').map(encodeURIComponent).join('/')}`, fileUrl(p,false,cv), img, p);
 }
 // name：显示的名字；viewUrl：预览栏里显示什么；rawUrl：原文件（下载用）；img：是不是图片
 // PDF 直接交给浏览器自带的 PDF 查看器（收起左边的缩略图栏，按宽度铺满）；Word / Excel / PPT 等转好的预览页跟着 Hola 的浅色 / 深色走
@@ -720,8 +740,122 @@ function renderBrowser(){
   if(asks.some(a=>a.kind!=='mcp')&&!webOn) openBrowser();
 }
 // 1.2 起直接发送由主脑回答：第一次打开时提示一下新用法
-if(!store.get('hola.notice12')) $('#v12Notice').hidden=false;
-$('#v12Ok').onclick=()=>{ $('#v12Notice').hidden=true; store.set('hola.notice12','1') };
+if(!store.get('hola.notice40')) $('#v12Notice').hidden=false;
+// ---------- HolaBot 账号（不登录不能用；登录一次一直保持，直到自己退出）
+const LG_ERR={must_agree:'请先勾选同意《用户协议》和《隐私政策》',bad_name:'称呼不能为空',bad_email:'邮箱格式不对',too_soon:'一分钟内只能发一次，稍等再试',too_many:'发得太频繁了，一小时后再试',daily_limit:'今天的验证码发完了，明天再试',mail_failed:'邮件没发出去，稍后再试',code_expired:'验证码过期了，重新发一个',wrong_code:'验证码不对',too_many_attempts:'试错太多次，重新发一个验证码',blocked:'这个账号被停用了',offline:'连不上 HolaBot 服务器，检查一下网络',login_failed:'登录没成功，再试一次'};
+const lgSay=(j)=>t(LG_ERR[j.error]||j.error||'出错了');
+function renderAccount(a){
+  if(a) S.account=a;
+  const ac=S.account||{}, need=!!(ac.required&&(!ac.user||lgWelcome));
+  const was=$('#loginGate').hidden;
+  $('#loginGate').hidden=!need;
+  if(need&&was){ lgStep(1); lgMerc() }
+  $('#acEmail').textContent=ac.user?ac.user.email:t('还没登录');
+  $('#acLogout').hidden=!ac.user; $('#acDelete').disabled=!ac.user;
+  if(ac.user&&document.activeElement!==$('#acName')) $('#acName').value=ac.user.name||'';
+  if(!$('#setPage').hidden&&setSec==='account') loadDevices();
+}
+// 第一步：邮箱 → 发验证码；第二步：6 个数字格，输满自动登录；重新发送 60 秒倒计时
+let lgTimer=0, lgMercOn=false, lgWelcome=false;
+const lgBoxes=()=>[...document.querySelectorAll('#lgOtp input')];
+const lgCodeVal=()=>lgBoxes().map(b=>b.value).join('');
+function lgStep(n){
+  $('#lgStep1').hidden=n!==1; $('#lgStep2').hidden=n!==2; $('#lgStep3').hidden=n!==3; $('#lgErr').textContent='';
+  if(n===3){ setTimeout(()=>$('#lgName').focus(),30); return }
+  if(n===1) setTimeout(()=>$('#lgEmail').focus(),30); else { lgBoxes().forEach(b=>b.value=''); setTimeout(()=>lgBoxes()[0].focus(),30) }
+}
+function lgCountdown(){
+  clearInterval(lgTimer); let s=60; const a=$('#lgResend');
+  const tick=()=>{ if(s<=0){ clearInterval(lgTimer); a.classList.remove('off'); a.textContent=t('重新发送'); return } a.classList.add('off'); a.textContent=s+' '+t('秒后可重新发送'); s-- };
+  tick(); lgTimer=setInterval(tick,1000);
+}
+async function lgSendCode(){
+  const email=$('#lgEmail').value.trim(); $('#lgErr').textContent='';
+  if(!email){ $('#lgErr').textContent=t('先输入邮箱'); return }
+  if(!$('#lgAgree').checked){ $('#lgErr').textContent=t('请先勾选同意《用户协议》和《隐私政策》'); const r=$('#lgAgreeRow'); r.classList.remove('shake'); void r.offsetWidth; r.classList.add('shake'); return }
+  $('#lgSend').disabled=true; $('#lgSend').textContent=t('发送中…');
+  try{ const j=await api('account/start',{email}); if(j.error){ $('#lgErr').textContent=lgSay(j); if(!$('#lgStep2').hidden) lgStep(1); return }
+    $('#lgTo').textContent=email; lgStep(2); lgCountdown();
+    if(j.devCode){ lgBoxes().forEach((b,i)=>b.value=j.devCode[i]||''); lgLogin() } }
+  finally{ $('#lgSend').disabled=false; $('#lgSend').textContent=t('获取验证码') }
+}
+async function lgLogin(){
+  const code=lgCodeVal(); if(code.length<6||$('#lgGo').disabled) return;
+  $('#lgErr').textContent=''; $('#lgGo').disabled=true; $('#lgGo').textContent=t('登录中…');
+  try{ const j=await api('account/verify',{email:$('#lgEmail').value.trim(),code,agree:$('#lgAgree').checked});
+    if(j.error){ $('#lgErr').textContent=lgSay(j); const o=$('#lgOtp'); o.classList.remove('shake'); void o.offsetWidth; o.classList.add('shake'); lgBoxes().forEach(b=>b.value=''); lgBoxes()[0].focus(); return }
+    clearInterval(lgTimer);
+    if(j.isNew){ lgWelcome=true; renderAccount({...(S.account||{}),user:j.user}); lgStep(3); return }
+    renderAccount({...(S.account||{}),user:j.user}); toast(t('已登录')) }
+  finally{ $('#lgGo').disabled=false; $('#lgGo').textContent=t('登录') }
+}
+// 新用户：填个称呼（也写进"我的资料"，队友会这样称呼你）
+async function lgWelcomeDone(skip){
+  const name=$('#lgName').value.trim();
+  if(!skip&&name){ $('#lgNameGo').disabled=true; try{ await api('account/profile',{name}); if(!(S.profile&&S.profile.callMe)) await api('profile',{profile:{callMe:name}}) } finally{ $('#lgNameGo').disabled=false } }
+  lgWelcome=false; renderAccount(); toast(t('欢迎加入 HolaBot'));
+}
+$('#lgNameGo').onclick=()=>lgWelcomeDone(false);
+$('#lgName').onkeydown=e=>{ if(e.key==='Enter') lgWelcomeDone(false) };
+$('#lgSkip').onclick=e=>{ e.preventDefault(); lgWelcomeDone(true) };
+$('#acNameSave').onclick=async()=>{ const name=$('#acName').value.trim(); if(!name) return; const j=await api('account/profile',{name}); if(j.error) toast(lgSay(j)); else toast(t('已保存')) };
+$('#acDelete').onclick=async()=>{
+  if(!await ask(t('注销 HolaBot 账号？')+'\n\n'+t('会删除你在云端的账号和所有登录记录，不能恢复；要继续用 HolaBot 得重新注册。这台电脑上的聊天记录和文件不受影响。'),{ok:'注销账号',tone:'warn'})) return;
+  const j=await api('account/delete',{}); if(j.error&&j.error!=='login_required'){ toast(lgSay(j)); return } closeSet();
+};
+$('#lgSend').onclick=lgSendCode;
+$('#lgEmail').onkeydown=e=>{ if(e.key==='Enter') lgSendCode() };
+$('#lgGo').onclick=lgLogin;
+$('#lgBack').onclick=e=>{ e.preventDefault(); clearInterval(lgTimer); lgStep(1) };
+$('#lgResend').onclick=e=>{ e.preventDefault(); lgSendCode() };
+$('#lgOtp').addEventListener('input',e=>{
+  const b=e.target, bs=lgBoxes(), i=bs.indexOf(b); if(i<0) return;
+  const d=b.value.replace(/\D/g,'');
+  if(d.length>1){ d.slice(0,6-i).split('').forEach((c,k)=>bs[i+k].value=c); bs[Math.min(5,i+d.length-1)].focus() }
+  else { b.value=d; if(d&&i<5) bs[i+1].focus() }
+  if(lgCodeVal().length===6) lgLogin();
+});
+$('#lgOtp').addEventListener('keydown',e=>{
+  const bs=lgBoxes(), i=bs.indexOf(e.target); if(i<0) return;
+  if(e.key==='Backspace'&&!e.target.value&&i>0){ bs[i-1].focus(); bs[i-1].value=''; e.preventDefault() }
+  else if(e.key==='ArrowLeft'&&i>0) bs[i-1].focus();
+  else if(e.key==='ArrowRight'&&i<5) bs[i+1].focus();
+  else if(e.key==='Enter') lgLogin();
+});
+$('#lgOtp').addEventListener('paste',e=>{
+  const d=(e.clipboardData.getData('text')||'').replace(/\D/g,'').slice(0,6); if(!d) return;
+  e.preventDefault(); lgBoxes().forEach((b,k)=>b.value=d[k]||''); lgBoxes()[Math.min(5,d.length-1)].focus(); if(d.length===6) lgLogin();
+});
+function lgMerc(){ if(lgMercOn||!window.Merc||!Merc.avatar) return; lgMercOn=true; Merc.avatar($('#lgMerc'),{trio:true}) }
+$('#acLogout').onclick=async()=>{
+  if(!await ask(t('退出登录？')+'\n\n'+t('退出后要重新登录才能继续用 HolaBot。'),{ok:'退出登录',tone:'warn'})) return;
+  await api('account/logout',{}); closeSet();
+};
+async function loadDevices(){
+  const box=$('#acDevices'); if(!(S.account&&S.account.user)){ box.innerHTML=''; return }
+  box.innerHTML='<span class="muted">'+t('读取中…')+'</span>';
+  let j={}; try{ j=await (await fetch('/api/account/devices')).json() }catch(_){}
+  if(!j.devices){ box.innerHTML='<span class="muted">'+esc(lgSay(j))+'</span>'; return }
+  box.innerHTML=j.devices.map(d=>'<div class="dv"><b data-raw>'+esc(d.device||'?')+'</b>'+(d.current?'<em class="chip">这台电脑</em>':'')+'<span class="tm">'+(d.kind==='web'?t('网页'):t('客户端'))+' · '+t('最近')+' '+esc(new Date(d.last_seen).toLocaleString(EN_UI()?'en-US':'zh-CN',{hour12:false}))+'</span><span class="sp"></span>'+(d.current?'':'<button type="button" class="btn small" data-kick="'+esc(d.id)+'">踢下线</button>')+'</div>').join('');
+}
+$('#acDevices').onclick=async e=>{ const b=e.target.closest('[data-kick]'); if(!b) return; await api('account/revoke',{id:b.dataset.kick}); loadDevices() };
+
+// ---------- 更新记录：老板在 HolaBot 云端后台写的更新说明。设置 → 通用里列最近几版；更新后第一次打开弹一次"这次更新了什么"
+let relNotes=null;
+async function loadRelNotes(){ try{ relNotes=(await (await fetch('/api/cloud/versions')).json()).versions||[] }catch(_){ relNotes=[] } renderRelNotes(); return relNotes }
+function renderRelNotes(){
+  const list=relNotes||[], cur=(S.build&&S.build.version)||'';
+  $('#sNotesField').hidden=!list.length; if(!list.length) return;
+  $('#sNotes').innerHTML=list.slice(0,5).map(v=>'<div class="rn"><div class="rnh"><b data-raw>v'+esc(v.version)+'</b>'+(v.version===cur?'<em class="chip">正在用</em>':'')+'<span class="tm">'+(v.published_at?new Date(v.published_at).toLocaleDateString(EN_UI()?'en-US':'zh-CN'):'')+'</span></div><div class="rnb" data-raw>'+esc(v.notes||'')+'</div></div>').join('');
+}
+async function whatsNew(){
+  const cur=(S.build&&S.build.version)||'', last=store.get('hola.lastVersion');
+  if(!cur) return; store.set('hola.lastVersion',cur);
+  if(!last||last===cur) return;
+  const v=(await loadRelNotes()).find(x=>x.version===cur);
+  if(v&&v.notes) ask(t('已更新到')+' v'+cur+'\n\n'+v.notes,{ok:'知道了',cancel:null});
+}
+$('#v12Ok').onclick=()=>{ $('#v12Notice').hidden=true; store.set('hola.notice40','1') };
 if(BR){
   $('#browserBtn').hidden=false; $('#sBrowserField').hidden=false;
   $('#browserBtn').onclick=()=>webOn&&!$('#split').hidden?closePreview():openBrowser();
@@ -836,9 +970,10 @@ main.addEventListener('dragover',e=>e.preventDefault());
 main.addEventListener('drop',e=>{e.preventDefault();dragN=0;$('#drop').classList.remove('show');(LIB.kind?libUploadFiles:addFiles)([...e.dataTransfer.files])});
 
 // header buttons
-$('#newConv').onclick=async()=>{setView('chat');const {id}=await api('conv/new');await openConv(id);input.focus();$('#side').classList.remove('show')};
-document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='n'){e.preventDefault();$('#newConv').click()} if(e.key==='Escape'){if(!document.querySelector('dialog[open]')&&!$('#split').hidden&&!$('#lightbox').classList.contains('show')&&!$('#drawer').classList.contains('show'))closePreview();$('#lightbox').classList.remove('show');$('#drawer').classList.remove('show');$('#memBtn').classList.remove('on')}});
-$('#dirBtn').onclick=()=>LIB.kind?api('open',{library:true}):S.cur?openFolderDlg():api('open',{});
+$('#newConv').onclick=e=>{ e.stopPropagation(); popMenu('#plusMenu') };
+$('#newClassic').onclick=async()=>{ popMenu(null); setView('chat'); const {id}=await api('conv/new'); await openConv(id); input.focus(); $('#side').classList.remove('show') };
+document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='n'){e.preventDefault();$('#newClassic').click()} if(e.key==='Escape'){if(!document.querySelector('dialog[open]')&&!$('#split').hidden&&!$('#lightbox').classList.contains('show')&&!$('#drawer').classList.contains('show'))closePreview();$('#lightbox').classList.remove('show');$('#drawer').classList.remove('show');$('#memBtn').classList.remove('on')}});
+$('#dirBtn').onclick=async()=>{ if(LIB.kind) return api('open',{library:true}); await ensureConv(); openFolderDlg() };
 // ---------- 这个对话的工作文件夹（3.2）：默认在 Hola 的工作区里；可以换成自己电脑上的任意文件夹，队友就在那里干活
 function openFolderDlg(){
   const c=S.conv||{}, d=$('#folderDlg');
@@ -861,7 +996,7 @@ async function setFolder(folder){
   if(S.conv) S.conv.folder=j.folder;
   $('#folderDlg').close();
   toast(j.folder?t('队友会在这个文件夹里干活：')+j.folder:t('已改回 Hola 默认的位置'));
-  renderFolderTag();
+  renderFolderTag(); renderUnder();
 }
 $('#fdSave').onclick=()=>{ const v=$('#fdPath').value.trim(); if(!v){ $('#fdRes').className='testres bad'; $('#fdRes').textContent=t('请先选一个文件夹'); return } setFolder(v) };
 $('#fdReset').onclick=()=>setFolder('');
@@ -871,6 +1006,11 @@ function renderFolderTag(){
   const b=$('#dirBtn'), f=S.conv&&S.conv.folder;
   b.classList.toggle('on',!!f);
   b.title=f?t('工作文件夹')+'：'+f:t('工作文件夹');
+}
+// 输入框下面那一行也放一个看得见字的入口：新对话发消息之前就能先选好文件夹
+function folderChip(){
+  const f=S.conv&&S.conv.folder, name=f?f.replace(/[\\/]+$/,'').split(/[\\/]/).pop()||f:'';
+  return `<button class="dirchip${f?' on':''}" id="dirChip" title="${esc(f?t('工作文件夹')+'：'+f:t('点这里换成你电脑上的文件夹'))}"><svg class="i"><use href="#i-folder"/></svg><span>${t('工作文件夹')}</span>${f?`<b data-raw>${esc(name)}</b>`:`<b>${t('默认位置')}</b>`}</button>`;
 }
 // ---------- 布局：侧栏可拖宽 / 收起，聊天区三档宽度，分屏预览可拖宽（都记在本机浏览器里）
 const isNarrow=()=>matchMedia('(max-width:760px)').matches;
@@ -1033,7 +1173,7 @@ $('#quitApp').onclick=async()=>{ if(!await ask('退出 Hola？\n\n正在进行�
 
 // ---------- 设置页（3.1）：设置、队友、技能库、我的资料从弹窗搬进一个独立页面，左边分类、右边内容。
 // 原来的 dialog 元素留着（不模态地 show），打开它们的老代码照旧调用 showModal / close / .open
-const PAGE_DLG={general:'settings',team:'teamDlg',work:'settings',connect:'settings',spend:'settings',skills:'skillsDlg',profile:'profileDlg'};
+const PAGE_DLG={account:'settings',general:'settings',team:'teamDlg',work:'settings',connect:'settings',spend:'settings',skills:'skillsDlg',profile:'profileDlg'};
 const PAGE_IDS=['settings','teamDlg','skillsDlg','profileDlg'];
 const dlgShow=HTMLDialogElement.prototype.show, dlgClose=HTMLDialogElement.prototype.close;
 let setSec='general';
@@ -1054,6 +1194,7 @@ function showSet(sec){
   PAGE_IDS.forEach(x=>{ const d=$('#'+x); if(x===id){ if(!d.open) dlgShow.call(d) } else if(d.open) dlgClose.call(d) });
   if(id==='settings') $('#settings').dataset.sec=sec;
   document.querySelectorAll('#setNav [data-go]').forEach(b=>b.classList.toggle('on',b.dataset.go===sec));
+  if(sec==='account') loadDevices();
   const was=!$('#setPage').hidden;
   $('#setPage').hidden=false; document.body.classList.add('view-set');
   if(!was||$('#setBody').dataset.sec!==sec) $('#setBody').scrollTop=0;
@@ -1077,22 +1218,37 @@ document.querySelectorAll('#setNav [data-go]').forEach(b=>b.onclick=()=>goSet(b.
 $('#setBack').onclick=closeSet;
 $('#setDone').onclick=closeSet;
 // 左下角的齿轮总是从"通用"开始（分类之间切换走 goSet）
-$('#openSettings').addEventListener('click',()=>{ setSec='general' },true);
+$('#openSettings').addEventListener('click',()=>{ setSec='general'; if(!relNotes) loadRelNotes() },true);
 document.addEventListener('keydown',e=>{ if(e.key==='Escape'&&!$('#setPage').hidden&&!document.querySelector('dialog[open]:not(#setBody > dialog)')) closeSet() });
 
 // ---------- 连接：外部工具（MCP）
 let mcpEditing=null;
 async function loadMcp(){ try{ S.mcp=await (await fetch('/api/mcp')).json() }catch(_){ S.mcp={servers:[],presets:[]} } renderMcp() }
 const ASK_LABEL={write:'会改动的先问我',always:'每次都问我',never:'不问'};
+// 应用的 logo（public/apps 里）；没有的用名字第一个字
+const appLogo=(logo,name,px)=>logo?`<img class="alogo" src="/apps/${esc(logo)}.png" alt="" style="--s:${px}px">`:`<span class="alogo txt" style="--s:${px}px" data-raw>${esc(String(name||'M').replace(/^[（(]/,'').slice(0,1))}</span>`;
+let mkCat='';
+function renderMarket(){
+  const m=S.mcp||{presets:[],cats:[]}, q=($('#mkSearch').value||'').trim().toLowerCase();
+  $('#mkCats').innerHTML=[['',t('全部')],...(m.cats||[])].map(([k,v])=>`<button type="button" class="mkcat${k===mkCat?' on':''}" data-cat="${esc(k)}">${esc(v)}</button>`).join('');
+  const list=(m.presets||[]).filter(p=>(!mkCat||p.cat===mkCat)&&(!q||(p.name+' '+(p.desc||'')+' '+p.key).toLowerCase().includes(q)));
+  $('#mkGrid').innerHTML=list.length?list.map(p=>`<button type="button" class="mkcard" data-key="${esc(p.key)}">${appLogo(p.logo,p.name,36)}<span class="mkt1"><b data-raw>${esc(p.name)}</b><span data-raw>${esc(p.desc||'')}</span></span>${p.expires?`<em class="mktag">${esc(t('授权 '+p.expires+' 天'))}</em>`:p.kind==='stdio'?`<em class="mktag">${t('要 Node.js')}</em>`:''}</button>`).join(''):`<div class="mcpempty">${t('没找到。可以选"自己填"里的远程网址或本机命令。')}</div>`;
+}
+$('#mcpAdd').onclick=()=>{ $('#mcpForm').hidden=true; renderMarket(); $('#mcpMarket').scrollIntoView({block:'start',behavior:'smooth'}); $('#mkSearch').focus({preventScroll:true}) };
+$('#mkSearch').oninput=renderMarket;
+$('#mkCats').onclick=e=>{ const b=e.target.closest('[data-cat]'); if(!b) return; mkCat=b.dataset.cat; renderMarket() };
+$('#mkGrid').onclick=e=>{ const b=e.target.closest('[data-key]'); if(!b) return; const p=((S.mcp||{}).presets||[]).find(x=>x.key===b.dataset.key); if(!p) return; mcpForm(null,p); $('#mcpForm').scrollIntoView({block:'start',behavior:'smooth'}) };
+function daysLeft(at){ return Math.max(0,Math.ceil((at-Date.now())/864e5)) }
 function renderMcp(){
   const m=S.mcp||{servers:[],presets:[]};
-  $('#mcpPreset').innerHTML=`<option value="">${t('添加…')}</option>`+m.presets.map(p=>`<option value="${esc(p.key)}">${esc(p.name)}</option>`).join('');
+  renderMarket();
   const brains=S.members.filter(x=>x.enabled);
   $('#mcpList').innerHTML=m.servers.length?m.servers.map(s=>{
     const st=s.testing?t('正在连接…'):s.error?t('连不上'):s.tools.length?`${s.tools.filter(x=>!x.off).length} / ${s.tools.length} ${t('个工具')}`:t('还没测试');
     const who=s.who==='all'?'all':'some';
+    const auth=s.reauth?`<span class="reauth">${t('需要重新授权')}</span>${s.get?`<a class="getkey" href="${esc(s.get)}" target="_blank" rel="noopener">${t('去重新拿')}</a>`:''}`:s.expiresAt?`<span class="st">${esc(t('授权还剩 '+daysLeft(s.expiresAt)+' 天'))}</span>`:'';
     return `<div class="mcpitem" data-id="${esc(s.id)}">
-      <div class="mh"><input type="checkbox" data-mon ${s.on?'checked':''} aria-label="${t('启用')}"><b data-raw>${esc(s.name)}</b><span class="st ${s.error?'bad':''}">${esc(st)}</span><span class="sp"></span>
+      <div class="mh"><input type="checkbox" data-mon ${s.on?'checked':''} aria-label="${t('启用')}">${appLogo(s.logo,s.name,22)}<b data-raw>${esc(s.name)}</b><span class="st ${s.error?'bad':''}">${esc(st)}</span>${auth}<span class="sp"></span>
         <button type="button" class="btn" data-mtest>${t('测试')}</button><button type="button" class="btn" data-medit>${t('编辑')}</button><button type="button" class="btn danger" data-mdel>${t('删除')}</button></div>
       ${s.error?`<div class="err" data-raw>${esc(s.error)}</div>`:''}
       ${s.tools.length?`<div class="tools">${s.tools.map(x=>`<button type="button" class="tool ${x.write?'w':''} ${x.off?'off':''}" data-mtool="${esc(x.name)}" title="${esc((x.write?t('会改动外部数据')+' · ':'')+t('点一下停用 / 启用')+'\n'+x.description)}" data-raw>${esc(x.name)}</button>`).join('')}</div>`:''}
@@ -1100,7 +1256,7 @@ function renderMcp(){
         ${who==='some'?brains.map(b=>`<label><input type="checkbox" data-mmem="${esc(b.id)}" ${(s.who||[]).includes(b.id)?'checked':''}><span data-raw>${esc(b.name)}</span></label>`).join(''):''}
         <span style="margin-left:auto">${t('动手前')}</span><select data-mask>${Object.entries(ASK_LABEL).map(([k,v])=>`<option value="${k}" ${s.ask===k?'selected':''}>${t(v)}</option>`).join('')}</select></div>
     </div>`;
-  }).join(''):`<div class="mcpempty">${t('还没有接任何外部工具。从右上角"添加"选一个开始，比如钉钉。')}</div>`;
+  }).join(''):`<div class="mcpempty">${t('还没有接任何应用。从下面的应用市场挑一个，比如钉钉、飞书、企业微信。')}</div>`;
 }
 const mcpById=id=>((S.mcp||{}).servers||[]).find(s=>s.id===id);
 $('#mcpList').addEventListener('click',async e=>{
@@ -1123,12 +1279,14 @@ $('#mcpList').addEventListener('change',async e=>{
 const splitCmdArgs=v=>(String(v).match(/"[^"]*"|'[^']*'|\S+/g)||[]).map(x=>x.replace(/^["']|["']$/g,''));
 const joinCmdArgs=a=>(a||[]).map(x=>/\s/.test(x)?`"${x}"`:x).join(' ');
 function mcpForm(s,preset){
-  const p=preset||{}, src=s||p, http=(src.kind||'stdio')==='http';
+  const p=preset||{}, src=s||p, http=(src.kind||'stdio')!=='stdio', kind=src.kind||'stdio', pp=((S.mcp||{}).presets||[]).find(x=>x.key===(p.key||s&&s.preset))||{};
+  const getUrl=src.get||pp.get, docUrl=src.link||pp.link, help=src.help||pp.help;
   mcpEditing={id:s&&s.id||'',preset:p.key||s&&s.preset||''};
   const kv=(o,kind)=>Object.entries(o||{}).map(([k,v])=>{ const sec=v&&typeof v==='object'; return `<div class="kv"><input data-k="${kind}" value="${esc(k)}" placeholder="${t('名称')}"><input data-v="${kind}" ${sec||/secret|token|key|password|authorization/i.test(k)?'type="password" autocomplete="off"':''} value="${sec?'':esc(v)}" placeholder="${sec&&v.set?esc(t('已填')+' '+v.hint+' · '+t('留空不变')):''}"></div>` }).join('');
-  $('#mcpForm').innerHTML=`${src.help?`<div class="help" data-raw>${esc(src.help)}${src.link?` <a href="${esc(src.link)}" target="_blank" rel="noopener">${t('说明文档')}</a>`:''}</div>`:''}
+  $('#mcpForm').innerHTML=`<div class="mfhead">${appLogo(src.logo||pp.logo,src.name,32)}<b data-raw>${esc(src.name||'')}</b><span class="sp"></span>${getUrl?`<a class="btn small" href="${esc(getUrl)}" target="_blank" rel="noopener">${t('去拿密钥 / 网址')} ↗</a>`:''}${docUrl?`<a class="btn small" href="${esc(docUrl)}" target="_blank" rel="noopener">${t('说明文档')}</a>`:''}</div>
+    ${help?`<div class="help" data-raw>${esc(help)}</div>`:''}
     <div class="mfr"><span>${t('名字')}</span><input id="mfName" value="${esc(src.name||'')}" maxlength="40"></div>
-    <div class="mfr"><span>${t('类型')}</span><select id="mfKind"><option value="stdio" ${!http?'selected':''}>${t('本机命令')}</option><option value="http" ${http?'selected':''}>${t('远程网址')}</option></select></div>
+    <div class="mfr"><span>${t('类型')}</span><select id="mfKind"><option value="stdio" ${!http?'selected':''}>${t('本机命令')}</option><option value="http" ${kind==='http'?'selected':''}>${t('远程网址')}</option><option value="sse" ${kind==='sse'?'selected':''}>${t('远程网址（SSE 旧版）')}</option></select></div>
     <div class="mfr" data-for="stdio" ${http?'hidden':''}><span>${t('命令')}</span><input id="mfCmd" value="${esc(src.command||'')}" placeholder="npx"></div>
     <div class="mfr" data-for="stdio" ${http?'hidden':''}><span>${t('参数')}</span><input id="mfArgs" value="${esc(joinCmdArgs(src.args))}" placeholder="-y some-mcp-server"></div>
     <div class="mfr" data-for="stdio" ${http?'hidden':''}><span>${t('环境变量（密钥等）')}</span><div id="mfEnv">${kv(src.env,'env')}</div><button type="button" class="btn small" data-addkv="env">${t('加一项')}</button></div>
@@ -1136,12 +1294,13 @@ function mcpForm(s,preset){
     <div class="mfr" data-for="http" ${http?'':'hidden'}><span>${t('请求头（密钥等）')}</span><div id="mfHeaders">${kv(src.headers,'headers')}</div><button type="button" class="btn small" data-addkv="headers">${t('加一项')}</button></div>
     <div class="acts"><span class="testres" id="mfRes"></span><button type="button" class="btn" id="mfCancel">${t('取消')}</button><button type="button" class="btn pri" id="mfSave">${t('保存并测试')}</button></div>`;
   $('#mcpForm').hidden=false;
-  $('#mfKind').onchange=()=>$('#mcpForm').querySelectorAll('[data-for]').forEach(r=>r.hidden=r.dataset.for!==$('#mfKind').value);
+  $('#mfKind').onchange=()=>$('#mcpForm').querySelectorAll('[data-for]').forEach(r=>r.hidden=r.dataset.for!==($('#mfKind').value==='stdio'?'stdio':'http'));
+  const url0=$('#mfUrl').value, args0=$('#mfArgs').value;
   $('#mcpForm').querySelectorAll('[data-addkv]').forEach(b=>b.onclick=()=>{ const k=b.dataset.addkv; $(k==='env'?'#mfEnv':'#mfHeaders').insertAdjacentHTML('beforeend',`<div class="kv"><input data-k="${k}" placeholder="${t('名称')}"><input data-v="${k}"></div>`) });
   $('#mfCancel').onclick=()=>{ $('#mcpForm').hidden=true; mcpEditing=null };
   $('#mfSave').onclick=async()=>{
     const read=kind=>{ const o={}; $('#mcpForm').querySelectorAll('.kv').forEach(r=>{ const k=r.querySelector(`[data-k="${kind}"]`), v=r.querySelector(`[data-v="${kind}"]`); if(!k||!v||!k.value.trim()) return; o[k.value.trim()]= v.value==='' && v.placeholder ? {keep:true} : v.value }); return o };
-    const server={id:mcpEditing.id||undefined,preset:mcpEditing.preset,name:$('#mfName').value,kind:$('#mfKind').value,command:$('#mfCmd').value.trim(),args:splitCmdArgs($('#mfArgs').value),url:$('#mfUrl').value.trim(),env:read('env'),headers:read('headers'),on:s?s.on:true,who:s?s.who:'all',ask:s?s.ask:'write'};
+    const server={id:mcpEditing.id||undefined,preset:mcpEditing.preset,name:$('#mfName').value,kind:$('#mfKind').value,command:$('#mfCmd').value.trim(),args:s&&s.argsMasked&&$('#mfArgs').value===args0?{keep:true}:splitCmdArgs($('#mfArgs').value),url:s&&s.urlMasked&&$('#mfUrl').value===url0?{keep:true}:$('#mfUrl').value.trim(),env:read('env'),headers:read('headers'),on:s?s.on:true,who:s?s.who:'all',ask:s?s.ask:'write'};
     const res=$('#mfRes'); res.className='testres'; res.textContent=t('正在连接…（第一次要下载，可能要几分钟）');
     $('#mfSave').disabled=true;
     try{
@@ -1153,7 +1312,6 @@ function mcpForm(s,preset){
   };
   $('#mfName').focus();
 }
-$('#mcpPreset').onchange=e=>{ const p=((S.mcp||{}).presets||[]).find(x=>x.key===e.target.value); e.target.value=''; if(p) mcpForm(null,p) };
 $('#mcpImport').onclick=async()=>{
   const j=await (await fetch('/api/mcp/import')).json(), list=j.servers||[];
   if(!list.length){ mcpPaste(); return }
@@ -1286,7 +1444,7 @@ function openMember(m){
   mColor = m ? m.color : (SWATCHES.find(c=>!used.has(c)) || SWATCHES[0]);
   renderSwatches();
   $('#mName').value = m ? m.name : ''; $('#mName').disabled = builtin;
-  $('#mStrengths').value = m ? m.strengths : ''; $('#mRole').value = m && m.role==='helper' ? 'helper' : 'brain';
+  $('#mStrengths').value = m ? m.strengths : ''; $('#mPersona').value = m ? m.persona || '' : ''; $('#mPersonaField').hidden = builtin; $('#mRole').value = m && m.role==='helper' ? 'helper' : 'brain';
   $('#mEnabled').checked = m ? m.enabled : true;
   setType(m ? m.type : 'api');
   $('#mType').querySelectorAll('button').forEach(b=>b.disabled=builtin);
@@ -1394,7 +1552,7 @@ $('#mSave').onclick = async()=>{
   const res=$('#mRes'); res.className='testres'; res.textContent='保存中…';
   const builtin = !!(editing && editing.builtin);
   const member = { id: editing ? editing.id : undefined, name: builtin ? editing.name : $('#mName').value.trim(), color: mColor,
-    strengths: $('#mStrengths').value.trim(), enabled: $('#mEnabled').checked, role: $('#mRole').value };
+    strengths: $('#mStrengths').value.trim(), ...(builtin?{}:{persona: $('#mPersona').value}), enabled: $('#mEnabled').checked, role: $('#mRole').value };
   if(accessShown()) member.access = $('#mFull').checked ? 'full' : 'safe';
   const modelsLoaded = !!$('#mModelSel').querySelector('option[value="__custom"]');
   if(!$('#modelField').hidden && modelsLoaded){ member.cliModel = pickedModel(); member.cliEffort = $('#mEffortSel').value; }
@@ -1480,6 +1638,259 @@ $('#pfSave').onclick=async()=>{
   catch(_){ $('#pfRes').className='testres bad'; $('#pfRes').textContent='保存失败' }
 };
 
+
+// ---------- 聊天模式（4.0）：侧栏 = 主脑 + 群聊 + 队友；聊天区按对话种类显示
+// hub 主脑私聊 / dm 队友私聊 / group 群（每场会是群下面的一个对话）；没有种类的是以前的对话（"经典"，照旧）
+S.kids=new Map(); // 当前打开的群 / 主脑私聊的子对话（会议、事项）：id -> {摘要, messages, board}
+S.busy=new Map(); // 每个对话谁在干活（隐藏的会议、事项也算）
+S.busyPhase=new Map();
+const MEETING_PH=['initial','discuss','conclusion'];
+const busyWord=(id)=>{ for(const [cid,w] of S.busy) if(w.includes(id)) return MEETING_PH.includes(S.busyPhase.get(cid))?'开会中…':'打螺丝中…'; return '' };
+const VBG={claude:'#D97757',openai:'#111827',gemini:'#4285F4',deepseek:'#4D6BFE'};
+const badgeBg=(id)=>VBG[vendorOf(member(id))]||'#6B7280';
+const isMain=(id)=>!!id&&id===mainId();
+function convMsgs(conv){ if(conv===S.cur) return S.conv&&S.conv.messages; const k=S.kids.get(conv); return k&&(k.messages||(k.messages=[])) }
+function feedFor(conv){
+  if(conv===S.cur||!S.kids.has(conv)||!S.conv||S.conv.kind!=='group') return $('#feed');
+  let box=$('#feed').querySelector('.meet[data-meet="'+conv+'"] .mfeed');
+  if(!box){ $('#feed').insertAdjacentHTML('beforeend', meetBlockHTML(S.kids.get(conv))); box=$('#feed').querySelector('.meet[data-meet="'+conv+'"] .mfeed') }
+  return box;
+}
+function markSeen(id){ if(id) store.set('hola.seen.'+id, String(Date.now())) }
+const busyOf=(id)=>{ for(const w of S.busy.values()) if(w.includes(id)) return true; return false };
+
+// 头像：Hola 的水银（主脑三颗，队友一颗）+ 右下角模型小标。侧栏、顶部、主脑卡里会动，按 key 复用（重画侧栏不闪）；
+// 聊天记录里每条消息用一张静止的图（mercury.js 的 avatarStill，画一次反复用）
+const AVN=new Map();
+const avSlot=(key,id,size)=>'<span class="avslot" data-avk="'+key+'" data-avid="'+(id||'')+'" data-avs="'+size+'"></span>';
+// 群头像：一颗画布里摆几颗水银（最多 4 颗），这个群在开会时融在一起
+const grpN=(c)=>Math.max(2,Math.min(4,gmem(c).length));
+const grpSlot=(c,size,where)=>'<span class="avslot" data-avk="'+where+':'+c.id+':'+grpN(c)+'" data-avn="'+grpN(c)+'" data-avc="'+c.id+'" data-avs="'+size+'"></span>';
+function makeAv(id,size,trio,grp){
+  const n=document.createElement('span'); n.className='av2'+(trio?' trio':'')+(grp?' grp':''); n.style.setProperty('--s',size+'px'); n._trio=trio;
+  n.innerHTML='<canvas class="avc" aria-hidden="true"></canvas><span class="avfb"></span><span class="avb"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#v-generic"/></svg></span>';
+  if(window.Merc&&Merc.avatar) n._api=Merc.avatar(n.querySelector('canvas'),{trio,n:grp||0});
+  return n;
+}
+function fillAvatars(root){
+  root.querySelectorAll('.avslot').forEach(sl=>{
+    const key=sl.dataset.avk, id=sl.dataset.avid, size=+sl.dataset.avs, trio=isMain(id);
+    if(sl.dataset.avn){ const gn=+sl.dataset.avn, cv=S.convs.find(x=>x.id===sl.dataset.avc)||S.conv||{}; let g=AVN.get(key); if(!g){ g=makeAv('',size,false,gn); AVN.set(key,g) }
+      sl.replaceWith(g); if(g._api){ g._api.revive(); g._api.set(!!cv.running) } return }
+    let n=AVN.get(key);
+    if(!n||n._trio!==trio){ n=makeAv(id,size,trio); AVN.set(key,n) }
+    const b=n.querySelector('.avb'); b.style.background=badgeBg(id); b.querySelector('use').setAttribute('href','#v-'+vendorOf(member(id))); b.title=modelOf(id);
+    sl.replaceWith(n);
+    if(n._api){ n._api.revive(); n._api.set(busyOf(id)) }
+  });
+}
+function stillImg(id,px){ const u=window.Merc&&Merc.avatarStill?Merc.avatarStill(isMain(id),px):''; return u?'<img class="avst" src="'+u+'" alt="" style="--s:'+px+'px">':'<span class="avst fb" style="--s:'+px+'px"></span>' }
+function avStillHTML(id){ return stillImg(id,36)+'<span class="avb" style="background:'+badgeBg(id)+'">'+vendorSVG(id)+'</span>' }
+function modelOf(id){ const m=member(id); return m.model||({claude:'Claude',openai:'Codex',gemini:'Gemini',deepseek:'DeepSeek'})[vendorOf(m)]||m.name||'' }
+const gmem=(c)=>(c.members&&c.members.length?c.members:c.active&&c.active.length?c.active:enabledMembers().filter(m=>m.role!=='helper').map(m=>m.id));
+const groupWho=(c)=>gmem(c).map(nameOf).join('、');
+
+function renderEmptyIM(k){
+  const who=k==='hub'?mainName():member(S.conv.peer).name;
+  const p=k==='hub'
+    ? '有事直接跟 '+mainName()+' 说：它回答你、给队友派活、替你验收。想听大家一起讨论，点它回答下面的「让大家讨论一下」，会在群里开，结论回到这里。'
+    : '直接找 '+who+' 就在这里说。'+mainName()+' 派给 Ta 的活，会折叠成一行「几条消息往来」放在这里，点开就能看。';
+  $('#feed').innerHTML='<div class="empty"><svg class="glow" viewBox="0 0 256 256" aria-hidden="true"><use href="#hola-logo"/></svg><h2>'+(S.profile.callMe?esc(S.profile.callMe)+'，':'')+(k==='hub'?'今天要做什么？':'找 '+esc(who)+' 做什么？')+'</h2><p>'+esc(p)+'</p></div>';
+}
+// ---------- 侧栏
+function timeOf(ts){ if(!ts) return ''; const d=new Date(ts), now=new Date(); return d.toDateString()===now.toDateString()?fmtTime(ts):(EN_UI()?d.toLocaleDateString('en-US',{month:'short',day:'numeric'}):(d.getMonth()+1)+'月'+d.getDate()+'日') }
+const seenAt=(id)=>+store.get('hola.seen.'+id)||0;
+const unread=(c)=>!!(c&&c.id!==S.cur&&c.last&&c.last.from!=='boss'&&c.last.ts>seenAt(c.id));
+const PHASE_WORD={initial:'开会中 · 各自思考',discuss:'开会中 · 讨论',conclusion:'开会中 · 写结论',decided:'按你的拍板分工',review:'验收中',memory:'整理记忆'};
+function previewOf(c){ if(c.running) return PHASE_WORD[c.phase]||'干活中…'; if(!c.last) return ''; return (c.last.from==='boss'?t('你')+'：':'')+c.last.text }
+function renderConvs(){
+  const el=$('#convs');
+  const groups=S.convs.filter(c=>c.kind==='group'||!c.kind).sort((a,b)=>((b.standing?1:0)-(a.standing?1:0))||(b.updated-a.updated));
+  const dms=new Map(S.convs.filter(c=>c.kind==='dm').map(c=>[c.peer,c]));
+  const mates=enabledMembers().filter(m=>m.id!==mainId());
+  let h='<div class="sechead"><span>群聊</span></div>';
+  h+=groups.map(c=>'<div class="conv grp'+(c.id===S.cur?' on':'')+'" data-id="'+c.id+'" role="button" tabindex="0">'+grpSlot(c,40,'grp')+'<span class="cm"><span class="cl"><span class="t" data-raw>'+esc(c.title)+'</span>'+(c.kind?'':'<em class="classic">经典</em>')+'<span class="tm">'+timeOf((c.last&&c.last.ts)||c.updated)+'</span></span><span class="cl"><span class="pv'+(c.running?' busy':'')+'" data-raw>'+esc(previewOf(c))+'</span>'+(unread(c)?'<i class="udot"></i>':'')+'</span></span>'+(c.standing?'':'<button class="x" data-menu title="更多" aria-label="更多"><svg class="i" style="width:15px;height:15px"><use href="#i-dots"/></svg></button>')+'</div>').join('');
+  h+='<div class="sechead"><span>队友</span></div>';
+  h+=mates.map(m=>{ const c=dms.get(m.id), busy=busyOf(m.id);
+    const pv=busy?busyWord(m.id):!m.online?(m.problem||'不在线'):c&&c.last?previewOf(c):(m.strengths||'');
+    return '<div class="conv mate'+(c&&c.id===S.cur?' on':'')+(m.online?'':' off')+'" data-mate="'+m.id+'" role="button" tabindex="0">'+avSlot('mate:'+m.id,m.id,40)+'<span class="cm"><span class="cl"><span class="t" data-raw>'+esc(m.name)+'</span>'+(m.role==='helper'?'<em class="chip">帮手</em>':'')+'<span class="tm">'+(c&&c.last?timeOf(c.last.ts):'')+'</span></span><span class="cl"><span class="pv'+(busy?' busy':'')+'" data-raw>'+esc(pv)+'</span>'+(unread(c)?'<i class="udot"></i>':'')+'</span></span></div>' }).join('');
+  if(!mates.length) h+='<div class="phint">还没有别的队友。点上面的 + 添加。</div>';
+  el.innerHTML=h; fillAvatars(el);
+  el.querySelectorAll('.conv.grp').forEach(d=>{
+    d.onclick=e=>{ if(e.target.closest('[data-menu]')) return; openConv(d.dataset.id); $('#side').classList.remove('show') };
+    d.onkeydown=e=>{ if(e.key==='Enter'&&e.target===d) openConv(d.dataset.id) };
+  });
+  el.querySelectorAll('.conv.mate').forEach(d=>{ d.onclick=()=>{ openMate(d.dataset.mate); $('#side').classList.remove('show') }; d.onkeydown=e=>{ if(e.key==='Enter'&&e.target===d) openMate(d.dataset.mate) } });
+  el.querySelectorAll('[data-menu]').forEach(b=>b.onclick=e=>{ e.stopPropagation(); convMenu(b, S.convs.find(x=>x.id===b.closest('.conv').dataset.id)) });
+  renderHub(); renderCrumb();
+}
+function renderHub(){
+  const hc=S.convs.find(c=>c.kind==='hub');
+  $('#hubName').textContent=mainName();
+  const slot=$('#hubAv'); slot.innerHTML=avSlot('hub:'+mainId(),mainId(),64); fillAvatars(slot);
+  const wait=S.convs.reduce((n,c)=>n+(c.kind?(c.waiting||0):0),0);
+  const p=$('#hubPend'); p.hidden=!wait; p.textContent=wait+' 件等你处理';
+  $('#hubCard').classList.toggle('on', !!hc&&hc.id===S.cur);
+  const hu=hc&&unread(hc); $('#hubCard').classList.toggle('unread', !!hu&&!wait);
+}
+$('#hubCard').onclick=()=>{ const go=id=>{ openConv(id); $('#side').classList.remove('show') }; if(S.hub) go(S.hub); else api('hub').then(j=>{ S.hub=j.hub; S.group=j.group; go(j.hub) }) };
+async function openMate(id){
+  if(isMain(id)){ if(S.hub) openConv(S.hub); return }
+  const c=S.convs.find(x=>x.kind==='dm'&&x.peer===id);
+  const cid=c?c.id:(await api('dm/open',{member:id})).id;
+  if(cid) openConv(cid);
+}
+// 事项卡片上点一行：去接这件活的那位队友的私聊
+function openTaskOwner(tid){ const k=S.kids.get(tid); const it=k&&k.board&&(k.board.items||[]).find(x=>x.member&&!isMain(x.member)); if(it) openMate(it.member) }
+
+// ---------- 聊天区：按对话种类
+function renderConv(){
+  const k=S.conv&&S.conv.kind;
+  document.body.dataset.kind=k||'';
+  if(k==='group') renderGroupThread(); else renderConvCore();
+  if(k==='dm') loadFolds();
+  threadChrome();
+}
+function renderGroupThread(){
+  const feed=$('#feed'); feed.innerHTML=''; nodes.clear();
+  if(typeof renderFolderTag==='function') renderFolderTag();
+  const meets=[...S.kids.values()].filter(x=>x.kind==='meeting');
+  // 句子中间夹着名字，整句按界面语言写（翻译表认不出被名字拆开的半句）
+  const who=groupWho(S.conv);
+  if(!meets.length) feed.innerHTML='<div class="ghint" data-raw>'+esc(EN_UI()?'Talking here starts a discussion with '+who+': each answers on their own first, then they discuss and reach a conclusion.':'在群里说话，就是 '+who+' 一起讨论：各自先独立回答，再讨论出结论。')+'</div>';
+  for(const k of meets){ feed.insertAdjacentHTML('beforeend', meetBlockHTML(k)); (k.messages||[]).forEach(m=>putMsg(m,false,k.id)) }
+  (S.conv.messages||[]).forEach(m=>putMsg(m));
+  scrollDown(); renderLights(); renderRun(); updateSend(); renderUnder(); renderBoard(); renderHints();
+}
+function meetBlockHTML(k){ return '<div class="meet" data-meet="'+k.id+'" data-conv="'+k.id+'"><div class="mtopic"><span>议题</span><b data-raw>'+esc(k.title||'')+'</b><small>'+timeOf(k.created)+'</small></div><div class="mfeed"></div></div>' }
+// 主脑私聊里："已开工"的事项进度卡（读事项的任务板）、"已拉群讨论"卡
+const T_ST={queued:'排队',running:'打螺丝中',done:'完成',error:'出错',cancelled:'已取消',skipped:'跳过',stopped:'已停'};
+function taskCardHTML(m, conv){
+  const k=S.kids.get(m.taskRef.conv), items=((k&&k.board&&k.board.items)||[]).filter(x=>x.member);
+  const open=items.some(x=>x.status==='queued'||x.status==='running');
+  const rows=items.map(x=>'<button class="trow s-'+x.status+'" data-gomate="'+x.member+'">'+stillImg(x.member,24)+'<span class="tn"><b data-raw>'+esc(nameOf(x.member))+'</b><small data-raw>'+esc(x.title||'')+'</small></span>'+(x.status==='running'?'<span class="dots"><i></i><i></i><i></i></span>':x.status==='done'?'<svg class="i ok"><use href="#i-check"/></svg>':'')+'<span class="ts">'+(T_ST[x.status]||'')+'</span></button>').join('');
+  return '<div class="tcard" data-conv="'+(conv||S.cur)+'" data-task="'+m.taskRef.conv+'"><div class="th"><b>'+(open?'在办':'事项')+' · <span data-raw>'+esc(m.taskRef.title||'')+'</span></b><small>点一行，进那位队友的私聊看看</small></div>'+(rows||'<div class="sys">准备开工…</div>')+'</div>';
+}
+function meetCardHTML(m, conv){ return '<div class="tcard meetc" data-conv="'+(conv||S.cur)+'"><div class="th"><b data-raw>'+esc(m.text)+'</b><small data-raw>议题：'+esc(m.meetingRef.title||'')+'</small></div><button class="btn" data-openmeet="'+m.meetingRef.group+'">进群看看</button></div>' }
+function refreshTaskCards(){ if(!S.conv) return; for(const m of S.conv.messages) if(m.taskRef&&m.from==='system') putMsg(m) }
+// "在办"条：主脑私聊里显示各事项做到哪；别的对话照旧显示任务板
+function renderBoard(){
+  if(!(S.conv&&S.conv.kind==='hub')) return renderBoardBase();
+  const el=$('#board');
+  const open=[...S.kids.values()].filter(k=>k.kind==='task').map(k=>({k,items:((k.board&&k.board.items)||[]).filter(x=>x.status==='queued'||x.status==='running')})).filter(x=>x.items.length);
+  if(!open.length){ el.hidden=true; el.innerHTML=''; return }
+  el.hidden=false;
+  el.innerHTML='<div class="strip"><span class="lbl">在办</span>'+open.map(({k,items})=>{ const r=items.find(x=>x.status==='running')||items[0]; return '<button class="schip" data-gomate="'+r.member+'"><i class="sdot"></i><span data-raw>'+esc(k.title)+'</span><span> · '+esc(nameOf(r.member))+(r.status==='running'?' 在做':' 排队')+'</span></button>' }).join('')+'</div>';
+  el.querySelectorAll('[data-gomate]').forEach(b=>b.onclick=()=>openMate(b.dataset.gomate));
+}
+document.addEventListener('click',e=>{ const b=e.target.closest('.tcard [data-gomate], .nmcard [data-gomate]'); if(b) openMate(b.dataset.gomate) });
+
+// 队友私聊：主脑和这位队友的工作往来折叠成一行，点开才看
+const foldOpen=new Set(); let foldT=0;
+function foldsSoon(){ if(S.conv&&S.conv.kind==='dm'){ clearTimeout(foldT); foldT=setTimeout(loadFolds,300) } }
+const F_ST={working:'打螺丝中',waiting:'等前面的人',review:'等验收',done:'已完成'};
+async function loadFolds(){
+  if(!S.conv||S.conv.kind!=='dm') return;
+  const cid=S.cur, peer=S.conv.peer;
+  let j; try{ j=await (await fetch('/api/dm/work?member='+encodeURIComponent(peer))).json() }catch(_){ return }
+  if(S.cur!==cid) return;
+  const feed=$('#feed'); feed.querySelectorAll(':scope > .fold').forEach(x=>x.remove());
+  if((j.tasks||[]).length&&feed.querySelector('.empty')) feed.innerHTML='';
+  for(const t of j.tasks||[]){
+    S.kids.set(t.id,t);
+    const html='<div class="fold" data-task="'+t.id+'" data-conv="'+t.id+'"><button class="foldbtn" aria-expanded="'+foldOpen.has(t.id)+'"><span>'+t.messages.length+' 条消息往来：</span>'+stillImg(mainId(),20)+'<b data-raw>'+esc(mainName())+'</b><span class="fst">· '+(F_ST[t.state]||'')+'</span><svg class="i chev'+(foldOpen.has(t.id)?' up':'')+'"><use href="#i-chev"/></svg></button><div class="foldbody"'+(foldOpen.has(t.id)?'':' hidden')+'>'+t.messages.map(m=>msgHTML(m,t.id)).join('')+'</div></div>';
+    const w=document.createElement('div'); w.innerHTML=html; const el=w.firstElementChild;
+    const after=[...feed.children].find(r=>r.dataset&&r.dataset.ts&&+r.dataset.ts>t.created);
+    if(after) feed.insertBefore(el,after); else feed.appendChild(el);
+    el.querySelector('.foldbtn').onclick=()=>{ const body=el.querySelector('.foldbody'), open=body.hidden; body.hidden=!open; el.querySelector('.foldbtn').setAttribute('aria-expanded',open); el.querySelector('.chev').classList.toggle('up',open); if(open) foldOpen.add(t.id); else foldOpen.delete(t.id) };
+    bindFiles(el); if(window.Merc) Merc.scan(el);
+  }
+}
+
+// 顶部和输入框：跟着对话种类变
+function threadChrome(){
+  const c=S.conv, k=c&&c.kind, head=$('#headAv');
+  let title=c?c.title:'HolaBot', sub='', edit=false, ph='说说要做什么，@ 谁就让谁来';
+  head.innerHTML='';
+  if(k==='hub'){ title=mainName(); sub='主脑 · 现在用 '+modelOf(mainId()); head.innerHTML=avSlot('head:'+mainId(),mainId(),36); edit=true; ph='跟 '+mainName()+' 说…（不用 @，有事都找我）' }
+  else if(k==='dm'){ const m=member(c.peer); title=m.name; sub=(m.role==='helper'?'帮手 · 只接活，不开会':'大脑 · 参加开会')+' · 现在用 '+modelOf(c.peer); head.innerHTML=avSlot('head:'+c.peer,c.peer,36); edit=true; ph='直接找 '+m.name+'（'+mainName()+' 也看得到）' }
+  else if(k==='group'){ sub=groupWho(c); head.innerHTML=grpSlot(c,36,'head'); edit=true; ph='在群里说话 = 这几位一起讨论' }
+  if(!LIB.kind) $('#title').textContent=title;
+  $('#tSub').textContent=sub; $('#tSub').hidden=!sub;
+  $('#editThread').hidden=!edit;
+  fillAvatars(head);
+  input.placeholder=t(ph);
+  $('#meetBtn').hidden = k==='dm'||k==='group';
+  $('#meetBtn').title = k==='hub' ? '拉群讨论：拿到全员讨论组里开会' : '开会讨论：让几位大脑讨论出团队结论';
+  $('#sendBtn').title = k==='dm' ? '发送：由 Ta 回答' : k==='group' ? '发送：大家一起讨论' : '发送：由主脑回答';
+}
+$('#editThread').onclick=()=>{
+  const c=S.conv; if(!c) return;
+  if(c.kind==='hub') return openHubDlg();
+  if(c.kind==='dm'){ const m=S.members.find(x=>x.id===c.peer); if(m) openMember(m); return }
+  if(c.kind==='group') openGroupDlg(c);
+};
+
+// 主脑资料：名字、由哪位队友来当
+function openHubDlg(){
+  $('#hName').value=(S.settings.mainName||'').trim();
+  $('#hName').placeholder='Hola';
+  $('#hWho').innerHTML=enabledMembers().filter(m=>m.role!=='helper').map(m=>'<option value="'+m.id+'"'+(m.id===mainId()?' selected':'')+'>'+esc(m.name)+'（'+esc(modelOf(m.id))+'）</option>').join('');
+  $('#hRes').textContent=''; $('#hubDlg').showModal();
+}
+$('#hCancel').onclick=()=>$('#hubDlg').close();
+$('#hSave').onclick=async()=>{ const j=await api('settings',{mainName:$('#hName').value,conclusionBy:$('#hWho').value}); if(j.error){ $('#hRes').textContent=j.error; return } $('#hubDlg').close(); toast('主脑资料已保存') };
+
+// 建群 / 改群
+let gEdit=null;
+function openGroupDlg(c){
+  gEdit=c||null;
+  $('#gTitle').textContent=c?'群资料':'新建群聊'; $('#gSave').textContent=c?'保存':'建群';
+  $('#gName').value=c?c.title:'';
+  const sel=new Set(c?gmem(c):[]);
+  $('#gPick').innerHTML=enabledMembers().map(m=>'<label class="gp"><input type="checkbox" value="'+m.id+'"'+(sel.has(m.id)?' checked':'')+'>'+stillImg(m.id,28)+'<span><b data-raw>'+esc(nameOf(m.id))+'</b><small>'+(isMain(m.id)?'主脑 · 写结论':m.role==='helper'?'帮手 · 拉进群也参加讨论':'大脑 · 参加讨论')+'</small></span></label>').join('');
+  $('#gRes').textContent=''; $('#groupDlg').showModal();
+}
+$('#gCancel').onclick=()=>$('#groupDlg').close();
+$('#gSave').onclick=async()=>{
+  const ids=[...$('#gPick').querySelectorAll('input:checked')].map(x=>x.value), name=$('#gName').value.trim();
+  const bad=(m)=>{ $('#gRes').className='testres bad'; $('#gRes').textContent=t(m) };
+  if(!ids.length) return bad('至少拉一位队友');
+  if(gEdit){
+    if(name&&name!==gEdit.title) await api('conv/rename',{conv:gEdit.id,title:name});
+    const j=await api('group/members',{conv:gEdit.id,members:ids}); if(j.error) return bad(j.error);
+    $('#groupDlg').close(); toast('群资料已保存'); return;
+  }
+  const j=await api('group/new',{title:name,members:ids}); if(j.error) return bad(j.error);
+  $('#groupDlg').close(); await openConv(j.id); input.focus();
+};
+
+// 左上的 + 和左下"我"的菜单
+function popMenu(sel){
+  ['#plusMenu','#meMenu'].forEach(x=>{ if(x!==sel) $(x).hidden=true });
+  if(sel){ const m=$(sel); m.hidden=!m.hidden; if(!m.hidden&&sel==='#meMenu') loadSpend() }
+}
+document.addEventListener('click',e=>{ if(!e.target.closest('#plusMenu,#meMenu,#newConv,#meBtn')) popMenu(null) });
+$('#meMenu').addEventListener('click',e=>{ if(e.target.closest('button')) setTimeout(()=>popMenu(null),0) });
+$('#meBtn').onclick=e=>{ e.stopPropagation(); popMenu('#meMenu') };
+$('#newGroup').onclick=()=>{ popMenu(null); openGroupDlg(null) };
+$('#addMate').onclick=()=>{ popMenu(null); openMember(null) };
+$('#connPill').onclick=()=>{ $('#openSettings').click(); setTimeout(()=>goSet('connect'),0) };
+async function loadSpend(){
+  try{
+    const j=await (await fetch('/api/spend')).json(); const day=(j.budget&&j.budget.perDay)||0, today=+j.today||0;
+    $('#meSpend').hidden=false;
+    $('#meSpendText').textContent='¥'+today.toFixed(2)+(day?' / ¥'+day:'');
+    $('#meSpendBar').style.width=(day?Math.min(100,today/day*100):0)+'%';
+  }catch(_){ $('#meSpend').hidden=true }
+}
+// "连接应用"按钮上：已经连上的外部工具（最多三个）
+async function loadConnIcons(){ try{ S.mcp=await (await fetch('/api/mcp')).json(); renderConnIcons() }catch(_){} }
+function renderConnIcons(){
+  const on=((S.mcp&&S.mcp.servers)||[]).filter(x=>x.on);
+  $('#connIcons').innerHTML=on.slice(0,3).map(x=>'<i data-raw>'+esc([...String(x.name||'?')][0])+'</i>').join('')+(on.length>3?'<small>+'+(on.length-3)+'</small>':'');
+}
+
 // ---------- live events
 function connect(){
   const es=new EventSource('/api/events');
@@ -1488,28 +1899,32 @@ function connect(){
   es.onmessage=e=>{
     const ev=JSON.parse(e.data);
     if(ev.type==='init'){
-      S.convs=ev.convs; S.members=ev.members; S.settings=ev.settings; S.profile=ev.profile||{}; S.skills=ev.skills||[]; S.projects=ev.projects||[]; renderMe(); renderBuild(ev.build); S.browser=ev.browser||null; renderBrowser(); document.body.dataset.ready='1'; if(window.hideSplash) hideSplash();
+      S.convs=ev.convs; S.members=ev.members; S.settings=ev.settings; S.profile=ev.profile||{}; S.skills=ev.skills||[]; S.projects=ev.projects||[]; renderMe(); renderBuild(ev.build); renderAccount(ev.account); whatsNew(); S.browser=ev.browser||null; renderBrowser(); document.body.dataset.ready='1'; if(window.hideSplash) hideSplash();
       if(!S.settings.uiLang){ api('settings',{uiLang:window.HOLA_LANG}); S.settings.uiLang=window.HOLA_LANG; }
       else if(S.settings.uiLang!==window.HOLA_LANG){ window.setHolaLang(S.settings.uiLang); location.reload(); return; }
-      const want=S.cur||store.get('hola.cur'); renderConvs();
-      openConv(S.convs.some(c=>c.id===want)?want:(S.convs[0]?.id||null));
+      renderConvs();
+      const pick=()=>{ const want=S.cur||store.get('hola.cur'); openConv(S.convs.some(c=>c.id===want)?want:(S.hub||S.convs[0]?.id||null)) };
+      api('hub').then(j=>{ S.hub=j.hub; S.group=j.group; pick() }).catch(pick);
+      loadConnIcons();
     }
-    else if(ev.type==='convs'){ S.convs=ev.convs; renderConvs(); if(S.conv){const c=S.convs.find(x=>x.id===S.cur); if(c){S.conv.title=c.title;$('#title').textContent=c.title}} renderRun() }
-    else if(ev.type==='state'){ const i=S.convs.findIndex(c=>c.id===ev.conv.id); if(i>=0) S.convs[i]=ev.conv; renderConvs(); if(ev.conv.id===S.cur){ renderRun(); renderUnder() } }
-    else if(ev.type==='msg'){ if(ev.conv===S.cur) putMsg(ev.msg, ev.msg.from==='boss'); if(LIB.kind&&(ev.msg.files||ev.msg.attachments)) libReload() }
+    else if(ev.type==='convs'){ S.convs=ev.convs; renderConvs(); if(S.conv){const c=S.convs.find(x=>x.id===S.cur); if(c){S.conv.title=c.title; Object.assign(S.conv,{members:c.members}); threadChrome()}} renderRun() }
+    else if(ev.type==='state'){ const i=S.convs.findIndex(c=>c.id===ev.conv.id); if(i>=0) S.convs[i]=ev.conv; S.busy.set(ev.conv.id, ev.conv.working||[]); S.busyPhase.set(ev.conv.id, ev.conv.phase||''); const k=S.kids.get(ev.conv.id); if(k){ Object.assign(k, ev.conv); if(S.conv&&S.conv.kind==='hub'){ renderBoard(); refreshTaskCards() } } else if(i<0) foldsSoon(); renderConvs(); if(ev.conv.id===S.cur){ renderRun(); renderUnder() } }
+    else if(ev.type==='msg'){ if(ev.conv===S.cur){ putMsg(ev.msg, ev.msg.from==='boss'); markSeen(S.cur) } else if(S.kids.has(ev.conv)&&S.conv&&S.conv.kind==='group') putMsg(ev.msg, ev.msg.from==='boss', ev.conv); else if(!S.convs.some(c=>c.id===ev.conv)) foldsSoon(); if(LIB.kind&&(ev.msg.files||ev.msg.attachments)) libReload() }
     else if(ev.type==='library'){ if(LIB.kind) libReload() }
     else if(ev.type==='hints'){ if(ev.conv===S.cur&&S.conv){ S.conv.ruleHints=ev.hints; renderHints() } }
-    else if(ev.type==='board'){ if(ev.conv===S.cur&&S.conv){ S.conv.board=ev.board; renderBoard() } }
-    else if(ev.type==='mcp'){ S.mcp=ev.mcp; if($('#settings').open&&setSec==='connect'&&!(document.activeElement&&document.activeElement.closest('#mcpForm'))) renderMcp() }
+    else if(ev.type==='board'){ if(ev.conv===S.cur&&S.conv){ S.conv.board=ev.board; renderBoard() } else if(S.kids.has(ev.conv)){ S.kids.get(ev.conv).board=ev.board; if(S.conv&&S.conv.kind==='hub'){ renderBoard(); refreshTaskCards() } } else foldsSoon() }
+    else if(ev.type==='child'){ if(ev.parent===S.cur&&S.conv){ S.kids.set(ev.conv.id,{...ev.conv,messages:[],board:null}); if(S.conv.kind==='group'){ const g=$('#feed .ghint'); if(g) g.remove(); feedFor(ev.conv.id) } else renderBoard() } }
+    else if(ev.type==='mcp'){ S.mcp=ev.mcp; renderConnIcons(); if($('#settings').open&&setSec==='connect'&&!(document.activeElement&&document.activeElement.closest('#mcpForm'))) renderMcp() }
     else if(ev.type==='browser'){ S.browser=ev.browser; renderBrowser() }
-    else if(ev.type==='proc'){ if(ev.conv===S.cur) addStep(ev.id,ev.item) }
-    else if(ev.type==='draft'){ if(ev.conv===S.cur&&S.conv){ const m=S.conv.messages.find(x=>x.id===ev.id); if(m&&m.status==='running'){ m.draft=ev.text; putMsg(m) } } }
+    else if(ev.type==='proc'){ if(ev.conv===S.cur||S.kids.has(ev.conv)) addStep(ev.id,ev.item,ev.conv) }
+    else if(ev.type==='draft'){ if((ev.conv===S.cur||S.kids.has(ev.conv))&&S.conv){ const m=(convMsgs(ev.conv)||[]).find(x=>x.id===ev.id); if(m&&m.status==='running'){ m.draft=ev.text; putMsg(m,false,ev.conv) } } }
     else if(ev.type==='projects'){ S.projects=ev.projects||[]; renderConvs() }
     else if(ev.type==='skills'){ S.skills=ev.skills||[]; if($('#skillsDlg').open) renderSkills() }
+    else if(ev.type==='account'){ renderAccount(ev.account) }
     else if(ev.type==='profile'){ S.profile=ev.profile; renderMe(); if(S.conv) renderConv() }
     else if(ev.type==='memory'){ if(ev.conv===S.cur&&$('#drawer').classList.contains('show')&&document.activeElement!==$('#memText')){$('#memText').value=ev.memory;$('#memSaved').textContent='队友刚更新了记忆'} }
-    else if(ev.type==='members'){ S.members=ev.members; renderLights(); if($('#feed .empty')) renderEmpty(); if($('#teamDlg').open) renderTeam() }
-    else if(ev.type==='settings'){ const pv=!!S.settings.showProcess; S.settings=ev.settings; S.members=ev.members; renderLights(); if(pv!==!!S.settings.showProcess&&S.conv) renderConv() }
+    else if(ev.type==='members'){ S.members=ev.members; renderConvs(); threadChrome(); renderLights(); if($('#feed .empty')) renderEmpty(); if($('#teamDlg').open) renderTeam() }
+    else if(ev.type==='settings'){ const pv=!!S.settings.showProcess; S.settings=ev.settings; S.members=ev.members; renderConvs(); threadChrome(); renderLights(); if(pv!==!!S.settings.showProcess&&S.conv) renderConv() }
   };
 }
 // ---------- 开屏：三颗水银（代表队友）先各自流动、再交融，内容加载好就合成一颗、淡出。启动是"有事发生"，水银可以动

@@ -56,6 +56,15 @@ describe('桌面版', { skip }, () => {
     await page.fill('#input', text);
     await page.click(meet ? '#meetBtn' : '#sendBtn');
   }
+  // 4.0：设置、队友、图片库、文件库、个人主页、深浅色收进左下角"我"的菜单；"+"里才是新建经典对话
+  const MENU = ['#openSettings', '#openTeam', '#openImages', '#openFiles', '#openProfile', '#toggleTheme'];
+  const click = async (sel) => {
+    if (!MENU.includes(sel)) return page.click(sel);
+    // 像老板一样先点开左下角的"我"，再点菜单里的那一项
+    if (await page.locator('#meMenu').isHidden()) await page.click('#meBtn');
+    await page.evaluate((s) => document.querySelector(s).click(), sel);
+  };
+  const newClassic = async () => { await page.click('#newConv'); await page.click('#newClassic'); await page.waitForFunction(() => document.body.dataset.kind === ''); };
   const waitIdle = () => page.waitForFunction(() => !document.body.classList.contains('busy') && !document.querySelector('.row .working'), null, { timeout: 30000 });
 
   before(async () => {
@@ -84,7 +93,7 @@ describe('桌面版', { skip }, () => {
   });
 
   it('打开应用：窗口标题、版本标识、三位队友在线', async () => {
-    assert.equal(await page.title(), 'Hola');
+    assert.equal(await page.title(), 'HolaBot');
     // 版本号平时不在侧栏，在设置窗口底部；侧栏只在"被改过"时才提醒
     assert.equal(await page.locator('#buildTag').isHidden(), true);
     assert.match(await page.locator('#sVersion').textContent(), /(开发版|官方版)/);
@@ -93,6 +102,7 @@ describe('桌面版', { skip }, () => {
   });
 
   it('开会讨论：讨论出结论，接力做出文件，主脑验收，在右侧分屏预览', async () => {
+    await newClassic();
     await ask('新品耳机首发该怎么推广', true);
     await page.waitForSelector('.row.concl .concl-head', { timeout: 30000 });
     // 结论要派活：先出开工确认卡，点"开工"才接力
@@ -113,7 +123,7 @@ describe('桌面版', { skip }, () => {
   });
 
   it('谈不拢：出现拍板卡片，点方案后按决定分工', async () => {
-    await page.click('#newConv');
+    await newClassic();
     await ask('新品耳机首发该怎么推广，有分歧就让我拍板', true);
     const btn = page.locator('[data-decide][data-key="B"]');
     await btn.waitFor({ timeout: 30000 });
@@ -144,12 +154,12 @@ describe('桌面版', { skip }, () => {
     } else {
       assert.ok(r.mainTop >= 44, 'Mac：红黄绿按钮那一条留在最上面');
     }
-    await page.click('#openSettings');
+    await click('#openSettings');
     await page.waitForSelector('dialog[open]');
     // 3.1 起设置是独立页面：盖住对话那一块，左上角"设置"两个字能拖窗口；按 Esc 回到对话
     const sp = await page.evaluate(() => ({ page: getComputedStyle(document.querySelector('#setPage')).display, main: getComputedStyle(document.querySelector('main')).display, drag: getComputedStyle(document.querySelector('.setnav .snh')).webkitAppRegion }));
     assert.deepEqual(sp, { page: 'flex', main: 'none', drag: 'drag' }, '设置页盖住对话，标题能拖窗口');
-    await page.click('#openTeam');
+    await click('#openTeam');
     assert.equal(await page.evaluate(() => document.querySelector('#teamDlg').open && !document.querySelector('#settings').open), true, '左下角点队友，设置页里换到队友');
     await page.click('#setNav [data-go="connect"]');
     await page.waitForSelector('#mcpList .mcpempty');
@@ -157,9 +167,9 @@ describe('桌面版', { skip }, () => {
     await page.waitForFunction(() => getComputedStyle(document.querySelector('main')).display !== 'none');
     // 换深浅色时，右上角窗口按钮的颜色要跟着换
     await app.evaluate(({ ipcMain }) => { global.__tb = []; ipcMain.on('hola:titlebar', (e, c) => global.__tb.push(c)); });
-    await page.click('#toggleTheme');
+    await click('#toggleTheme');
     await page.waitForTimeout(400);
-    await page.click('#toggleTheme');
+    await click('#toggleTheme');
     await page.waitForTimeout(400);
     const sent = await app.evaluate(() => global.__tb);
     assert.ok(sent.length >= 2 && sent.every((c) => /^#[0-9a-f]{6}$/.test(c.bg) && /^#[0-9a-f]{6}$/.test(c.fg)), JSON.stringify(sent));
@@ -169,17 +179,17 @@ describe('桌面版', { skip }, () => {
   });
 
   it('图片库：上传图片，点"发到对话"放进输入框；文件库里有队友做的文件', async () => {
-    await page.click('#openImages');
+    await click('#openImages');
     await page.setInputFiles('#libFile', path.join(ROOT, 'build', 'icon.png'));
     const card = page.locator('.libcard', { hasText: 'icon.png' });
     await card.waitFor({ timeout: 15000 });
     assert.match(await card.innerText(), /我上传的/);
     await card.locator('[data-lsend]').click();
     await page.waitForFunction(() => !document.body.classList.contains('view-lib') && [...document.querySelectorAll('#tray .item .n')].some((n) => n.textContent === 'icon.png'));
-    await page.click('#openFiles');
+    await click('#openFiles');
     await page.locator('.librow', { hasText: '结论要点.csv' }).first().waitFor({ timeout: 15000 });
     assert.match(await page.locator('.librow', { hasText: '结论要点.csv' }).first().innerText(), /Codex 做的/);
-    await page.click('#newConv');
+    await newClassic();
   });
 
   it('内置浏览器：老板自己用——地址栏打开网页，网页摆在右侧分屏里，弹窗打开时收起', async () => {
@@ -201,7 +211,7 @@ describe('桌面版', { skip }, () => {
     await page.waitForTimeout(300);
     const v = await view();
     assert.ok(v && v.visible && v.width > 100 && v.height > 100 && v.url === siteUrl, JSON.stringify(v));
-    await page.click('#openSettings');
+    await click('#openSettings');
     await page.waitForSelector('dialog[open]');
     await page.waitForTimeout(200);
     assert.equal((await view()).visible, false, '弹窗打开时网页要收起来，不然会盖住弹窗');
@@ -346,7 +356,7 @@ describe('桌面版', { skip }, () => {
   });
 
   it('直接发送：主脑一个人回答；点"让大家讨论一下"再开会', async () => {
-    await page.click('#newConv');
+    await newClassic();
     await ask('新品耳机首发该怎么推广');
     const btn = page.locator('[data-escalate]');
     await btn.waitFor({ timeout: 30000 });
@@ -384,34 +394,30 @@ describe('桌面版', { skip }, () => {
     assert.deepEqual([v3.claude, v3.codex], [true, true], '头像是 Claude、OpenAI 的标志');
   });
 
-  it('侧栏：对话直接拖进项目；拖到"项目"那一栏就新建项目放进去', async () => {
-    // 隐藏窗口里模拟不了系统级的鼠标拖动，这里在页面里直接派发拖放事件（和真拖动走同一套处理）
-    const drag = (src, dst) => page.evaluate(([a, b]) => {
-      const s = document.querySelector(a), d = document.querySelector(b), dt = new DataTransfer();
-      s.dispatchEvent(new DragEvent('dragstart', { bubbles: true, dataTransfer: dt }));
-      for (const t of ['dragenter', 'dragover', 'drop']) d.dispatchEvent(new DragEvent(t, { bubbles: true, cancelable: true, dataTransfer: dt }));
-      s.dispatchEvent(new DragEvent('dragend', { bubbles: true, dataTransfer: dt }));
-    }, [src, dst]);
-    const proj = await page.evaluate(async () => (await api('projects/save', { project: { name: '拖拽测试项目', brief: '' } })).id);
-    await page.waitForSelector(`.pzone[data-pid="${proj}"]`);
-    const conv = await page.evaluate(async () => (await api('conv/new', {})).id);
-    await page.waitForSelector(`.convs > .conv[data-id="${conv}"]`);
-    await drag(`.convs > .conv[data-id="${conv}"]`, `.pzone[data-pid="${proj}"] .proj`);
-    await page.waitForFunction(([c, p]) => !!document.querySelector(`.pzone[data-pid="${p}"] .conv[data-id="${c}"]`), [conv, proj], { timeout: 10000 });
-    // 拖回"对话"那一栏
-    await drag(`.pzone .conv[data-id="${conv}"]`, '[data-dropnone]');
-    await page.waitForFunction((c) => !!document.querySelector(`.convs > .conv[data-id="${c}"]`), conv, { timeout: 10000 });
-    // 拖到"项目"那一栏：弹出新建项目，保存后对话就在新项目里
-    await drag(`.convs > .conv[data-id="${conv}"]`, '[data-dropnew]');
-    await page.waitForSelector('#projDlg[open]');
-    await page.fill('#pName', '拖出来的新项目');
-    await page.click('#pSave');
-    await page.waitForFunction((c) => { const z = document.querySelector(`.pzone .conv[data-id="${c}"]`); return z && /拖出来的新项目/.test(z.closest('.pzone').textContent); }, conv, { timeout: 10000 });
+  it('聊天模式：侧栏最上面是主脑，下面是群聊和队友；点队友进私聊；"+"里能建群', async () => {
+    await page.click('#hubCard');
+    await page.waitForFunction(() => document.body.dataset.kind === 'hub');
+    assert.equal(await $text('#title'), 'Hola');
+    assert.match(await $text('#tSub'), /主脑 · 现在用/);
+    assert.equal(await page.locator('#hubAv .av2 canvas.avc').count(), 1, '主脑头像是会动的水银');
+    assert.ok(await page.locator('.conv.grp').count() >= 1, '有全员讨论组');
+    await page.locator('.conv.mate').first().click();
+    await page.waitForFunction(() => document.body.dataset.kind === 'dm');
+    assert.match(await page.locator('#input').getAttribute('placeholder'), /直接找/);
+    await page.click('#newConv');
+    await page.click('#newGroup');
+    await page.waitForSelector('#groupDlg[open]');
+    await page.evaluate(() => { const i = document.querySelectorAll('#gPick input'); i[1].checked = true; i[2].checked = true; });
+    await page.fill('#gName', '界面测试群');
+    await page.click('#gSave');
+    await page.waitForFunction(() => document.body.dataset.kind === 'group' && /界面测试群/.test(document.querySelector('#title').textContent), null, { timeout: 10000 });
+    assert.equal(await page.locator('.conv.grp', { hasText: '界面测试群' }).count(), 1);
+    assert.equal(await page.locator('#meetBtn').isHidden(), true, '群里直接发就是开会');
   });
 
   it('队友列表：不用的自定义队友能直接删掉（内置的不能删）', async () => {
     await page.evaluate(() => saveMemberRaw({ name: 'TmpBot', type: 'api', enabled: false, baseUrl: 'http://127.0.0.1:9/v1', model: 'x', apiKey: 'sk-test' }));
-    await page.click('#openTeam');
+    await click('#openTeam');
     await page.waitForSelector('[data-tdel]');
     assert.equal(await page.locator('.team-row').filter({ hasText: 'Claude' }).locator('[data-tdel]').count(), 0, '内置的没有删除按钮');
     await page.locator('.team-row').filter({ hasText: 'TmpBot' }).locator('[data-tdel]').click();
@@ -422,7 +428,7 @@ describe('桌面版', { skip }, () => {
 
   it('设置里的"检查更新"：外壳 4 起有这个按钮；这份不能自动更新时说清楚原因，不卡住', async () => {
     assert.ok(await page.evaluate(() => window.holaDesktop.shell) >= 4);
-    await page.click('#openSettings');
+    await click('#openSettings');
     await page.waitForSelector('#sUpdField:not([hidden])');
     await page.click('#sUpdBtn');
     await page.waitForFunction(() => /没查到|Check failed/.test(document.querySelector('#sUpdStatus').textContent), null, { timeout: 15000 });
@@ -480,7 +486,7 @@ describe('桌面版', { skip }, () => {
     };
     await scan('主界面');
     for (const [label, open, item] of [['图片库', '#openImages', '.libcard'], ['文件库', '#openFiles', '.librow']]) {
-      await page.click(open);
+      await click(open);
       await page.waitForSelector(item);
       await scan(label);
     }
@@ -489,7 +495,7 @@ describe('桌面版', { skip }, () => {
     await scan('浏览器');
     await page.click('#bClose');
     for (const [label, open] of [['设置', '#openSettings'], ['队友', '#openTeam'], ['个人主页', '#openProfile']]) {
-      await page.click(open);
+      await click(open);
       await page.waitForSelector('dialog[open]');
       await scan(label);
       await page.keyboard.press('Escape');
@@ -498,7 +504,7 @@ describe('桌面版', { skip }, () => {
     for (const sec of ['work', 'connect', 'spend', 'skills']) {
       await page.evaluate((s) => goSet(s), sec);
       await page.waitForTimeout(300);
-      if (sec === 'connect') { await page.selectOption('#mcpPreset', 'dingtalk'); await page.waitForSelector('#mcpForm:not([hidden])'); }
+      if (sec === 'connect') { await page.click('#mcpAdd'); await page.waitForSelector('#mkGrid .mkcard'); await scan('设置·连接市场'); await page.click('#mkGrid .mkcard[data-key="dingtalk"]'); await page.waitForSelector('#mcpForm:not([hidden])'); }
       await scan('设置·' + sec);
     }
     await page.evaluate(() => document.querySelector('#mfCancel').click());
@@ -511,14 +517,16 @@ describe('桌面版', { skip }, () => {
   it('工作文件夹：顶栏的文件夹按钮打开选择窗口，外壳 5 起有"选择文件夹…"，换好后按钮亮起', async () => {
     const dir = fs.mkdtempSync(path.join(require('os').tmpdir(), 'hola-ui-folder-'));
     try {
-      await page.evaluate(async () => { const { id } = await api('conv/new', {}); await openConv(id); });
-      await page.click('#dirBtn');
+      // 还没发过消息的新对话也能先选文件夹：入口在输入框下面，看得见字
+      await page.evaluate(async () => { await openConv(null); });
+      await page.click('#dirChip');
       await page.waitForSelector('#folderDlg[open]');
       assert.equal(await page.locator('#fdPick').isVisible(), true, '桌面版能弹出系统的选文件夹窗口');
       await page.fill('#fdPath', dir);
       await page.click('#fdSave');
       await page.waitForFunction(() => document.querySelector('#dirBtn').classList.contains('on') && !document.querySelector('#folderDlg').open);
       assert.match(await page.getAttribute('#dirBtn', 'title'), /hola-ui-folder-/);
+      assert.equal(await page.locator('#dirChip b').textContent(), path.basename(dir));
       await page.click('#dirBtn');
       await page.click('#fdReset');
       await page.waitForFunction(() => !document.querySelector('#dirBtn').classList.contains('on'));

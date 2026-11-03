@@ -35,3 +35,15 @@ SOFTWARE.
 ## LobeHub Icons
 
 Teammate avatars in `public/index.html` use vendor logos from LobeHub Icons (MIT); the notice is kept next to the symbols in that file.
+
+## Noto Sans SC (Source Han Sans)
+
+https://github.com/google/fonts/tree/main/ofl/notosanssc
+
+The interface font `public/fonts/HolaSansSC.woff2` is a subset of Noto Sans SC (the variable-weight version), cut down to the commonly used Chinese characters plus Latin and punctuation, and served under the family name "Hola Sans SC". It is licensed under the SIL Open Font License 1.1; the full licence text is in `public/fonts/OFL.txt`. The Reserved Font Name "Source" is not used.
+
+```
+Copyright 2014-2021 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source'
+
+This Font Software is licensed under the SIL Open Font License, Version 1.1.
+```

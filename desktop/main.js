@@ -77,7 +77,7 @@ if (!app.requestSingleInstanceLock()) {
 
   function createWindow(base) {
     win = new BrowserWindow({
-      width: 1300, height: 880, minWidth: 720, minHeight: 520, title: 'Hola', show: false,
+      width: 1300, height: 880, minWidth: 720, minHeight: 520, title: 'HolaBot', show: false,
       icon: WIN_ICON, autoHideMenuBar: true,
       // 不用系统自带的标题栏：Windows 只保留右上角的最小化 / 最大化 / 关闭（颜色跟着 Hola 的主题），Mac 保留左上角的红黄绿三个按钮
       titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'hidden',
@@ -123,7 +123,7 @@ if (!app.requestSingleInstanceLock()) {
   let tray = null, quitting = false, hintShown = false, baseUrl = '';
   function balloon(content) {
     if (!tray || process.env.HOLA_TEST_HIDDEN) return;
-    try { tray.displayBalloon({ title: 'Hola', content, iconType: 'none', noSound: true }); } catch (_) {}
+    try { tray.displayBalloon({ title: 'HolaBot', content, iconType: 'none', noSound: true }); } catch (_) {}
   }
   // 启动前出问题时的提示窗：不用系统自带的对话框，画一个和 Hola 弹窗一样的小窗口（浮层玻璃）。
   // 关掉（点按钮、按 Esc 或回车）后才继续；自动测试时不弹
@@ -197,7 +197,7 @@ span{font-size:12px;letter-spacing:.2em;color:${c.ink3}}
   function createTray() {
     if (process.platform !== 'win32' || tray) return;
     tray = new Tray(path.join(__dirname, 'tray.ico'));
-    tray.setToolTip('Hola');
+    tray.setToolTip('HolaBot');
     const menu = () => Menu.buildFromTemplate([
       { label: T('打开 Hola', 'Open Hola'), click: showWin },
       { type: 'separator' },
@@ -357,8 +357,10 @@ span{font-size:12px;letter-spacing:.2em;color:${c.ink3}}
     const dev = !app.isPackaged;
     const apiUrl = dev && process.env.HOLA_UPDATE_URL ? process.env.HOLA_UPDATE_URL : updater.API;
     const pageUrl = dev && process.env.HOLA_UPDATE_PAGE ? process.env.HOLA_UPDATE_PAGE : updater.PAGE;
+    // 先问 HolaBot 云端（老板自己的服务器）；开发时测更新用的是假的 GitHub，就不去碰真的云端（旧版 updater 没有 CLOUD 时也不传）
+    const cloudUrl = dev && process.env.HOLA_UPDATE_CLOUD ? process.env.HOLA_UPDATE_CLOUD : dev && process.env.HOLA_UPDATE_URL ? null : updater.CLOUD || null;
     const onProgress = (u) => { updState = { ...u, at: updState.at }; sendUpd(updState); };
-    const r = await updater.checkForUpdate({ fetch: (u, o) => net.fetch(u, o), apiUrl, pageUrl, currentVersion, shellVersion: app.getVersion(), appsDir: APPS_DIR, pubKey: UPDATE_PUBKEY, onProgress });
+    const r = await updater.checkForUpdate({ fetch: (u, o) => net.fetch(u, o), apiUrl, pageUrl, cloudUrl, currentVersion, shellVersion: app.getVersion(), appsDir: APPS_DIR, pubKey: UPDATE_PUBKEY, onProgress });
     updState = { status: r.status, version: r.version ? String(r.version) : '', error: r.error || '', page: r.page || '', at: Date.now() };
     sendUpd(updState);
     logUpdate(r, manual);
