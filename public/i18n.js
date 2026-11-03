@@ -194,7 +194,7 @@
     '命令': 'Command', '比如 qwen、ollama，或者完整路径': 'e.g. qwen, ollama, or a full path', '参数': 'Arguments', '比如 -p {PROMPT}': 'e.g. -p {PROMPT}',
     '写 {PROMPT} 的地方会换成要它做的事；不写的话，任务会从标准输入传给它。': '{PROMPT} is replaced with the task. Without it, the task is sent on standard input.',
     '输出格式': 'Output format', '普通文字（大多数命令行工具）': 'Plain text (most CLI tools)', 'Claude Code 的 stream-json': 'Claude Code stream-json',
-    'Codex 的 JSON 事件': 'Codex JSON events', 'Antigravity 的 JSON': 'Antigravity JSON',
+    'Codex 的 JSON 事件': 'Codex JSON events', 'Antigravity 的 JSON': 'Antigravity JSON', 'CodeBuddy 的 stream-json': 'CodeBuddy stream-json',
     '只读：它不能写文件（成果写在回复里）': "Read-only: it can't write files (results go in its reply)", '用 --version 检查它是否安装好': 'Use --version to check that it’s installed',
     '启用这位队友': 'Enable this teammate', '删除': 'Delete', '保存并测试': 'Save and test', '内置': 'Built-in', '已停用': 'Disabled', '编辑': 'Edit', '停用': 'Disable', '启用': 'Enable',
     '内置队友只能改颜色、擅长什么，以及是否启用。': 'For built-in teammates you can change the color, what they’re good at, and whether they’re enabled.',

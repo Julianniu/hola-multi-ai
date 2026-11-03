@@ -135,6 +135,8 @@ Hola 换了个思路：**让它们自己讨论**。每个模型的训练数据�
 > **Claude 登录注意**：要选择用 **Claude 账号（subscription）** 登录。如果启动后显示 `API Usage Billing`，说明走的是 API 按量计费，可以双击 `Login-Claude.bat` 重新登录。
 >
 > **Gemini 说明**：Google 自 2026 年 6 月起不再让个人订阅使用 Gemini CLI，改为 [Antigravity CLI](https://antigravity.google/docs/cli/install/)（命令是 `agy`）。`SETUP.bat` 和 `Login-Gemini.bat` 已经按新方式处理。
+>
+> **CodeBuddy（国内直连）**：第 4 位内置队友是腾讯的 CodeBuddy 命令行（`codebuddy`），和 WorkBuddy 同一个账号、同一份积分，不用翻墙，能选混元、DeepSeek、GLM、Kimi 等模型（没有 Claude）。双击 `Login-CodeBuddy.bat` 安装并登录（国内选 Log in via Chinese Site）。它的"完全权限"遇到它认为高危的命令仍会拦下；安全模式下不能运行命令，做 Word / Excel 会很慢，建议在「队友 → 编辑」里打开完全权限。
 
 ## 压缩包版（Mac，测试版）
 
@@ -213,7 +215,7 @@ Linux：核心程序同样可以用，运行 `node server.js` 后打开 <http://
 帮手不参加开会，只接活；开会的是"大脑"。
 
 - Hola 本身是一个零依赖的 Node.js 小程序（`server.js` + `public/index.html`），只监听本机 `127.0.0.1`。
-- 每位队友通过各家**官方命令行工具**调用（Claude Code 的 `claude -p`、Codex 的 `codex exec`、Antigravity 的 `agy -p`），或者通过 OpenAI 兼容 API 调用。
+- 每位队友通过各家**官方命令行工具**调用（Claude Code 的 `claude -p`、Codex 的 `codex exec`、Antigravity 的 `agy -p`、CodeBuddy 的 `codebuddy -p`），或者通过 OpenAI 兼容 API 调用。
 - 每个对话是 `workspace/` 下的一个独立文件夹，里面有聊天记录、`对话记忆.md`、附件和产出文件。
 
 ## 安全与隐私

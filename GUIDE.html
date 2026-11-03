@@ -55,10 +55,12 @@ html[lang="zh-CN"] [data-l="zh"],html[lang="en"] [data-l="en"]{display:block}
 <tr><td>Claude</td><td>Claude Pro / Max</td><td>双击 <b>Login-Claude.bat</b>，输入 <code>/login</code>，选 <b>Claude account with subscription</b>，在浏览器里授权，然后 <code>/exit</code>。</td></tr>
 <tr><td>Codex</td><td>ChatGPT Plus / Pro</td><td>双击 <b>Login-Codex.bat</b>，选 <b>Sign in with ChatGPT</b>，在浏览器里登录，然后 <code>/exit</code>。</td></tr>
 <tr><td>Gemini</td><td>Google AI Pro</td><td>双击 <b>Login-Gemini.bat</b>（会顺便安装 Antigravity CLI，命令叫 <code>agy</code>），用订阅的 Google 账号登录，然后 <code>/quit</code>。</td></tr>
+<tr><td>CodeBuddy</td><td>腾讯 CodeBuddy / WorkBuddy 账号（同一份积分）</td><td>双击 <b>Login-CodeBuddy.bat</b>（会顺便安装，命令叫 <code>codebuddy</code>），回车信任文件夹，选 <b>Log in via Chinese Site</b>，在浏览器里登录，然后 <code>/exit</code>。国内不用翻墙。</td></tr>
 <tr><td>你自己加的命令行 AI</td><td>看那家的要求</td><td>按那家命令行工具的说明，先在终端里登录或配置好 Key，确认它能单独跑通，再加进 Hola。</td></tr>
 </table>
 <p class="note warn"><b>Claude 一定要选订阅账号登录。</b>如果 Hola 里显示 <code>API Usage Billing</code>，说明走的是 API 按量计费（会另外扣钱），用 <b>Login-Claude.bat</b> 先 <code>/logout</code> 再重新 <code>/login</code>。<br>
-<b>Gemini 说明：</b>Google 从 2026 年 6 月起不再让个人订阅使用 Gemini CLI，必须用 Antigravity CLI（<code>agy</code>）。</p>
+<b>Gemini 说明：</b>Google 从 2026 年 6 月起不再让个人订阅使用 Gemini CLI，必须用 Antigravity CLI（<code>agy</code>）。<br>
+<b>CodeBuddy 说明：</b>安全模式下它不能运行命令，做 Word / Excel 会很慢；建议在「队友 → 编辑」里打开完全权限。完全权限下，它认为高危的命令仍会拦下。</p>
 <p class="note">没有哪家的订阅也没关系，那位队友显示不在线，不影响其他人。通过 <b>API</b> 接入的队友（DeepSeek 等）不需要登录，填 API Key 就行。登录过期时，右上角的光会暗掉，重新登录后点"重新检查"。</p>
 
 <h2>怎么派活</h2>
@@ -189,10 +191,12 @@ html[lang="zh-CN"] [data-l="zh"],html[lang="en"] [data-l="en"]{display:block}
 <tr><td>Claude</td><td>Claude Pro / Max</td><td>Double-click <b>Login-Claude.bat</b>, type <code>/login</code>, choose <b>Claude account with subscription</b>, approve in the browser, then <code>/exit</code>.</td></tr>
 <tr><td>Codex</td><td>ChatGPT Plus / Pro</td><td>Double-click <b>Login-Codex.bat</b>, choose <b>Sign in with ChatGPT</b>, sign in in the browser, then <code>/exit</code>.</td></tr>
 <tr><td>Gemini</td><td>Google AI Pro</td><td>Double-click <b>Login-Gemini.bat</b> (it also installs the Antigravity CLI, <code>agy</code>), sign in with your subscribed Google account, then <code>/quit</code>.</td></tr>
+<tr><td>CodeBuddy</td><td>Tencent CodeBuddy / WorkBuddy account (shared credits)</td><td>Double-click <b>Login-CodeBuddy.bat</b> (it also installs it, the command is <code>codebuddy</code>), press Enter to trust the folder, choose <b>Log in via Chinese Site</b> (or International Site), sign in in the browser, then <code>/exit</code>. Works from China without a VPN.</td></tr>
 <tr><td>Your own CLI AI</td><td>Whatever it needs</td><td>Follow that tool's instructions to sign in or set its key in a terminal, make sure it runs on its own, then add it to Hola.</td></tr>
 </table>
 <p class="note warn"><b>Sign Claude in with your subscription.</b> If Hola shows <code>API Usage Billing</code>, Claude is on pay-as-you-go API billing (charged separately). Open <b>Login-Claude.bat</b>, run <code>/logout</code>, then <code>/login</code> again.<br>
-<b>About Gemini:</b> since June 2026 Google no longer lets personal subscriptions use the Gemini CLI; the Antigravity CLI (<code>agy</code>) is required.</p>
+<b>About Gemini:</b> since June 2026 Google no longer lets personal subscriptions use the Gemini CLI; the Antigravity CLI (<code>agy</code>) is required.<br>
+<b>About CodeBuddy:</b> in safe mode it cannot run commands, so Word / Excel work is slow; turn on full access under Teammates → Edit. Even with full access it still blocks commands it considers high risk.</p>
 <p class="note">Missing a subscription is fine: that teammate shows as offline and the others still work. Teammates added through an <b>API</b> (DeepSeek and others) don't need signing in, just an API key. When a sign-in expires, its light at the top right goes dark; sign in again and click "Recheck".</p>
 
 <h2>Giving out work</h2>

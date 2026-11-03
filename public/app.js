@@ -11,14 +11,14 @@ const store = { get(k){ try{return localStorage.getItem(k)}catch(_){return null}
 function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function member(id){return S.members.find(m=>m.id===id)||{id,name:id}}
 // 队友头像：各家自己的标志（index.html 里的 #v-xxx，画成银色），按名字、接口地址、模型名认；认不出来的用通用圆环
-const VENDORS=[['deepseek',/deepseek/],['qwen',/qwen|dashscope|tongyi|bailian/],['kimi',/kimi|moonshot/],['zhipu',/zhipu|bigmodel|glm/],['doubao',/doubao|volces|volcengine/],['minimax',/minimax|abab/],['wenxin',/wenxin|ernie|qianfan|baidu/],['hunyuan',/hunyuan|tencent/],['spark',/xfyun|xinghuo|iflytek|spark/],['yi',/lingyi|01\.ai|\byi-/],['baichuan',/baichuan/],['stepfun',/stepfun|\bstep-\d/],['grok',/grok|x\.ai/],['mistral',/mistral|mixtral|codestral/],['meta',/(^|[^o])llama|meta-/],['claude',/claude|anthropic/],['gemini',/gemini|generativelanguage|antigravity/],['openai',/codex|openai|gpt/],['perplexity',/perplexity|sonar/],['ollama',/ollama|:11434/],['openrouter',/openrouter/],['siliconcloud',/silicon/]];
+const VENDORS=[['codebuddy',/codebuddy|workbuddy/],['deepseek',/deepseek/],['qwen',/qwen|dashscope|tongyi|bailian/],['kimi',/kimi|moonshot/],['zhipu',/zhipu|bigmodel|glm/],['doubao',/doubao|volces|volcengine/],['minimax',/minimax|abab/],['wenxin',/wenxin|ernie|qianfan|baidu/],['hunyuan',/hunyuan|tencent/],['spark',/xfyun|xinghuo|iflytek|spark/],['yi',/lingyi|01\.ai|\byi-/],['baichuan',/baichuan/],['stepfun',/stepfun|\bstep-\d/],['grok',/grok|x\.ai/],['mistral',/mistral|mixtral|codestral/],['meta',/(^|[^o])llama|meta-/],['claude',/claude|anthropic/],['gemini',/gemini|generativelanguage|antigravity/],['openai',/codex|openai|gpt/],['perplexity',/perplexity|sonar/],['ollama',/ollama|:11434/],['openrouter',/openrouter/],['siliconcloud',/silicon/]];
 function vendorOf(m){
   if(!m||!m.id) return 'generic';
   const e=m.edit||{}, p=e.parser||'';
-  if(m.builtin){ if(m.id==='claude'||p==='claude-stream') return 'claude'; if(m.id==='codex'||p==='codex-json') return 'openai'; if(m.id==='gemini'||p==='agy-json') return 'gemini' }
+  if(m.builtin){ if(m.id==='claude'||p==='claude-stream') return 'claude'; if(m.id==='codex'||p==='codex-json') return 'openai'; if(m.id==='gemini'||p==='agy-json') return 'gemini'; if(m.id==='codebuddy'||p==='codebuddy-stream') return 'codebuddy' }
   const txt=[m.name,m.id,e.baseUrl,e.model,e.cmd,m.model].join(' ').toLowerCase();
   for(const [v,re] of VENDORS) if(re.test(txt)) return v;
-  return p==='claude-stream'?'claude':p==='codex-json'?'openai':p==='agy-json'?'gemini':'generic';
+  return p==='claude-stream'?'claude':p==='codex-json'?'openai':p==='agy-json'?'gemini':p==='codebuddy-stream'?'codebuddy':'generic';
 }
 const vendorSVG=(id)=>`<svg viewBox="0 0 24 24" aria-hidden="true"><use href="#v-${vendorOf(member(id))}"/></svg>`;
 const orbHTML=(id,cls)=>`<span class="orb${cls?' '+cls:''}">${vendorSVG(id)}</span>`;
@@ -1493,8 +1493,8 @@ $('#mLoadModels').onclick=async()=>{
   res.className='testres ok'; res.textContent=`读到 ${r.models.length} 个可用模型，在下面的列表里选一个`;
 };
 $('#mModelPick').onchange=e=>{ if(e.target.value) $('#mModel').value=e.target.value };
-// 认得的三种命令行（Claude / Codex / Antigravity）才能一键切换权限
-const ACCESS_PARSERS = ['claude-stream','codex-json','agy-json'];
+// 认得的几种命令行（Claude / Codex / Antigravity / CodeBuddy）才能一键切换权限
+const ACCESS_PARSERS = ['claude-stream','codex-json','agy-json','codebuddy-stream'];
 const accessShown = ()=> editing && editing.builtin ? !!editing.access : mType==='api' || (mType==='cli' && ACCESS_PARSERS.includes($('#mParser').value));
 function showAccess(){ $('#accessField').hidden = !accessShown(); $('#modelField').hidden = !(editing && editing.id && accessShown() && (editing.builtin ? editVia!=='relay' : mType!=='api') && editing.modelPick) }
 // 模型下拉：列表从各家工具实时读取；"默认"表示用工具自己的设置
@@ -1646,7 +1646,7 @@ S.busy=new Map(); // 每个对话谁在干活（隐藏的会议、事项也算�
 S.busyPhase=new Map();
 const MEETING_PH=['initial','discuss','conclusion'];
 const busyWord=(id)=>{ for(const [cid,w] of S.busy) if(w.includes(id)) return MEETING_PH.includes(S.busyPhase.get(cid))?'开会中…':'打螺丝中…'; return '' };
-const VBG={claude:'#D97757',openai:'#111827',gemini:'#4285F4',deepseek:'#4D6BFE'};
+const VBG={claude:'#D97757',openai:'#111827',gemini:'#4285F4',deepseek:'#4D6BFE',codebuddy:'#6C4DFF'};
 const badgeBg=(id)=>VBG[vendorOf(member(id))]||'#6B7280';
 const isMain=(id)=>!!id&&id===mainId();
 function convMsgs(conv){ if(conv===S.cur) return S.conv&&S.conv.messages; const k=S.kids.get(conv); return k&&(k.messages||(k.messages=[])) }

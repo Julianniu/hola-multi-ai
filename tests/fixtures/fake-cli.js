@@ -1,13 +1,20 @@
 #!/usr/bin/env node
 // 模拟三家命令行的输出格式（照真实输出的结构写的，去掉了个人信息），用来测：解析、用量、模型、权限参数。
-// 用法：node fake-cli.js <claude-stream | codex-json | agy-json | fail> [这家命令行平时收到的参数…]
+// 用法：node fake-cli.js <claude-stream | codex-json | agy-json | codebuddy-stream | fail> [这家命令行平时收到的参数…]
+// CodeBuddy 的输出和 Claude Code 一个样（照 2026-11-03 实测的 2.179.3 写的），只是模型名不同
 'use strict';
 const fs = require('fs');
 const mode = process.argv[2];
 const args = process.argv.slice(3);
 if (args[0] === '--version') { console.log('fake-cli 1.0.0'); process.exit(0); }
-// 记下收到的参数，测试拿来核对模型、思考深度、权限有没有传对
-try { fs.mkdirSync('.hola', { recursive: true }); fs.writeFileSync(`.hola/args-${mode}.json`, JSON.stringify(args)); } catch (_) {}
+// CodeBuddy 没有列模型的命令，模型清单写在 --help 里 --model 那一行（真的会折行）
+if (args[0] === '--help') { console.log('  --model <model>   Model for the current session. Please provide the model ID. Currently supported: (default-model,\n    fast-model, hy4-preview, deepseek-v4.1-flash, bad model!)'); process.exit(0); }
+// 记下收到的参数，测试拿来核对模型、思考深度、权限有没有传对；--mcp-config 指向的文件运行完就删了，把里面的工具服务名也记下
+try {
+  fs.mkdirSync('.hola', { recursive: true }); fs.writeFileSync(`.hola/args-${mode}.json`, JSON.stringify(args));
+  const servers = args.filter((a) => /\.json$/i.test(a) && fs.existsSync(a)).map((f) => Object.keys((JSON.parse(fs.readFileSync(f, 'utf8')) || {}).mcpServers || {}));
+  fs.writeFileSync(`.hola/mcp-servers-${mode}.json`, JSON.stringify(servers));
+} catch (_) {}
 
 let input = '';
 process.stdin.on('data', (d) => { input += d; });
@@ -18,9 +25,9 @@ process.stdin.resume();
 function useMcp() {
   const prompt = input || (args.includes('-p') ? args[args.indexOf('-p') + 1] : '');
   if (!prompt.includes('用外部工具')) return Promise.resolve();
-  const files = args.filter((a) => /mcp-[a-z]+-\d+\.json$/.test(a));
-  if (!files.length) return Promise.resolve();
-  const cfg = JSON.parse(fs.readFileSync(files[0], 'utf8')).mcpServers['hola-mcp'];
+  // CodeBuddy 只认一份 --mcp-config，Hola 会把几个工具服务合并进同一个文件：挨个文件找 hola-mcp
+  const cfg = args.filter((a) => /\.json$/i.test(a) && fs.existsSync(a)).map((f) => ((JSON.parse(fs.readFileSync(f, 'utf8')) || {}).mcpServers || {})['hola-mcp']).find(Boolean);
+  if (!cfg) return Promise.resolve();
   const { spawn } = require('child_process');
   return new Promise((resolve) => {
     const ch = spawn(cfg.command, cfg.args, { env: { ...process.env, ...cfg.env } });
@@ -60,10 +67,10 @@ function run() {
   if (args.includes('--resume') && fs.existsSync('.hola/fail-resume')) { process.stderr.write('No conversation found with session ID\n'); process.exit(1); }
   const describing = prompt.includes('看不到图片的队友');
   if (describing) fs.appendFileSync('.hola/described.log', mode + '\n');
-  if (mode === 'claude-stream') {
+  if (mode === 'claude-stream' || mode === 'codebuddy-stream') {
     const after = (f) => (args.includes(f) ? args[args.indexOf(f) + 1] : '');
     const sid = after('--session-id') || after('--resume') || 's0';
-    out({ type: 'system', subtype: 'init', model: 'claude-sonnet-5-5', session_id: sid, tools: ['Read', 'Write'] });
+    out({ type: 'system', subtype: 'init', model: mode === 'codebuddy-stream' ? 'hy4-preview' : 'claude-sonnet-5-5', session_id: sid, tools: ['Read', 'Write'] });
     // --include-partial-messages：一小段一小段的字（照 2026-10-23 实测的格式）
     if (args.includes('--include-partial-messages')) {
       out({ type: 'stream_event', event: { type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } }, parent_tool_use_id: null, session_id: sid });
@@ -76,7 +83,10 @@ function run() {
     }
     out({ type: 'assistant', message: { content: [{ type: 'thinking', thinking: '先想一想' }, { type: 'text', text: describing ? DESCRIBE : '在线' }] } });
     out({ type: 'result', subtype: 'success', is_error: false, result: describing ? DESCRIBE : '在线',
-      usage: { input_tokens: 2, cache_creation_input_tokens: 11606, cache_read_input_tokens: 27545, output_tokens: 4 } });
+      usage: { input_tokens: 2, cache_creation_input_tokens: 11606, cache_read_input_tokens: 27545, output_tokens: 4 },
+      // CodeBuddy：usage 是整个会话累计的，这一次的用量在 modelUsage 里
+      ...(mode === 'codebuddy-stream' ? { usage: { input_tokens: 900000, cache_read_input_tokens: 500000, output_tokens: 9999 },
+        modelUsage: { 'hy4-preview': { inputTokens: 23594, outputTokens: 141, cacheReadInputTokens: 1344, cacheCreationInputTokens: 0 } } } : {}) });
   } else if (mode === 'codex-json') {
     out({ type: 'thread.started', thread_id: 't1' });
     out({ type: 'turn.started' });

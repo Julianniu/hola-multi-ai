@@ -135,6 +135,8 @@ Download the installer from the [Releases page](https://github.com/Julianniu/hol
 > **Claude sign-in**: choose to sign in with your **Claude account (subscription)**. If Hola shows `API Usage Billing`, Claude is using pay-as-you-go API billing; double-click `Login-Claude.bat` to sign in again.
 >
 > **Gemini**: since June 2026 Google no longer lets personal subscriptions use the Gemini CLI; it was replaced by the [Antigravity CLI](https://antigravity.google/docs/cli/install/) (`agy`). `SETUP.bat` and `Login-Gemini.bat` already use it.
+>
+> **CodeBuddy (works from China)**: the fourth built-in teammate is Tencent's CodeBuddy CLI (`codebuddy`). It shares the account and credits with WorkBuddy, needs no VPN in China, and offers Hunyuan, DeepSeek, GLM, Kimi and other models (no Claude). Double-click `Login-CodeBuddy.bat` to install and sign in. Its full-access mode still blocks commands it considers high risk; in safe mode it cannot run commands at all, so Word / Excel work is slow. Turn on full access under Teammates → Edit.
 
 ## Zip version (Mac, beta)
 
@@ -215,7 +217,7 @@ After each round ──→ the conversation memory is updated automatically
 Helpers never join meetings; they only take work. Meetings are for the "brains".
 
 - Hola itself is a small zero-dependency Node.js app (`server.js` + `public/index.html`) that listens on `127.0.0.1` only.
-- Each teammate is driven through its vendor's **official CLI** (`claude -p` for Claude Code, `codex exec` for Codex, `agy -p` for Antigravity) or through an OpenAI-compatible API.
+- Each teammate is driven through its vendor's **official CLI** (`claude -p` for Claude Code, `codex exec` for Codex, `agy -p` for Antigravity, `codebuddy -p` for CodeBuddy) or through an OpenAI-compatible API.
 - Each conversation is its own folder under `workspace/`, holding the chat history, the conversation memory, attachments and output files.
 
 ## Security and privacy
