@@ -99,17 +99,23 @@ describe('主脑、大脑和帮手', () => {
     assert.ok(ps.every((x) => !/干活分工|帮手：/.test(x)), '没有帮手时，提示词里不出现分工和帮手');
   });
 
-  it('主脑刚答完、还在整理记忆时点"让大家讨论一下"：排队，整理完自动开会', async () => {
-    const h2 = await startHola({ settings: { autoMemory: true }, env: { HOLA_DEMO_SLOW_MEMORY: '1500' } });
+  it('主脑刚答完、记忆还在后台整理时点"让大家讨论一下"：不用等，马上开会', async () => {
+    const h2 = await startHola({ settings: { autoMemory: true }, env: { HOLA_DEMO_SLOW_MEMORY: '4000' } });
     try {
       const id = await h2.newConv();
       await h2.post('send', { conv: id, text: '新品耳机首发该怎么推广' });
       let main;
       for (let i = 0; i < 100 && !main; i++) { const c = await h2.conv(id); main = c.messages.find((m) => m.reason === 'main' && m.status === 'done'); if (!main) await new Promise((r) => setTimeout(r, 50)); }
-      assert.equal((await h2.conv(id)).running, true, '这时还在整理记忆');
+      let c = await h2.conv(id);
+      assert.equal(c.running, false, '记忆在后台整理，对话不算在忙');
+      assert.equal(c.memBusy, true, '这时记忆还在整理');
       assert.equal((await h2.post('discuss', { conv: id, msg: main.id })).status, 200);
-      const c = await h2.waitIdle(id, 60000);
-      assert.ok(c.messages.some((m) => m.reason === 'conclusion'), '整理完记忆后开了会');
+      let started = false;
+      for (let i = 0; i < 60 && !started; i++) { c = await h2.conv(id); started = c.messages.some((m) => m.reason === 'initial'); if (!started) await new Promise((r) => setTimeout(r, 50)); }
+      assert.ok(started && c.memBusy, '记忆还没整理完，会已经开始了');
+      c = await h2.waitIdle(id, 60000);
+      assert.ok(c.messages.some((m) => m.reason === 'conclusion'), '开完了会');
+      assert.ok(c.messages.some((m) => m.reason === 'memory' && m.memoryChanged), '记忆也照样整理好了');
     } finally { await h2.stop(); }
   });
 

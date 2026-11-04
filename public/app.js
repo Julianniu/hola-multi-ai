@@ -468,6 +468,8 @@ function msgHTML(m, conv){
   if(m.from==='system'&&m.meetingRef) return meetCardHTML(m, conv);
   if(m.from==='system'&&!m.divider) return `<div class="sys">${esc(m.text)}</div>`;
   if(m.reason==='memory'){
+    // 后台整理的记忆：整理中、没变化、没成功都不打扰老板，只在真的记下了东西时留一行
+    if(m.quiet&&(running||!m.memoryChanged)) return '<div class="memline" style="display:none"></div>';
     if(running) return `<div class="memline"><svg class="i"><use href="#i-brain"/></svg><span class="beam" style="color:${colorOf(m.from)}"></span>${esc(nameOf(m.from))} 正在整理对话记忆…</div>`;
     return `<div class="memline${m.status==='error'?' err':''}" style="--mc:${colorOf(m.from)}"><svg class="i"><use href="#i-brain"/></svg><span>${m.memoryChanged?'<b>对话记忆已更新</b>'+(window.HOLA_LANG==='en'?': ':'：'):''}<span data-raw>${esc(m.text)}</span></span>${m.memoryChanged?'<span class="link" data-openmem>查看</span>':''}</div>`;
   }

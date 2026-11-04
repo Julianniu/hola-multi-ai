@@ -25,6 +25,8 @@ async function startHola(opts = {}) {
   const port = await freePort();
   const env = {
     ...process.env, PORT: String(port), NO_OPEN: '1', HOLA_DEMO_FAST: '1',
+    // 记忆在后台整理：真实使用时等对话停下 3 分钟才整理，测试里一停下就整理（waitIdle 会等它整理完）
+    HOLA_MEMORY_IDLE_MS: '0',
     HOLA_DATA_DIR: path.join(dir, 'data'), HOLA_WORKSPACE: path.join(dir, 'workspace'), ...(opts.env || {}),
   };
   delete env.HOLA_HIDDEN;
@@ -61,7 +63,7 @@ async function startHola(opts = {}) {
     let idle = 0;
     while (Date.now() - t0 < timeout) {
       const c = await conv(id);
-      if (!c.running) { if (++idle >= 3) return c; } else idle = 0;
+      if (!c.running && !c.memBusy) { if (++idle >= 3) return c; } else idle = 0;
       await sleep(80);
     }
     throw new Error('等太久了，对话还没结束：' + id + '\n' + log.slice(-2000));

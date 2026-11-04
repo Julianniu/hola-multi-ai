@@ -42,8 +42,8 @@
     '从对话整理': 'From a chat', '手写': 'Written by hand', '还没用过': 'Not used yet', '技能库还是空的。': 'The skill library is empty.',
     '在团队结论旁点"存为技能"，或者点下面的"从当前对话整理"，让队友把这次的做法沉淀下来；也可以自己新建，或导入现成的 SKILL.md。': 'Click "Save as skill" next to a team conclusion, or "From this chat" below, and a teammate will write up how the team did it. You can also write one yourself or import an existing SKILL.md.',
     // 记忆抽屉
-    '只属于这个对话，和其他对话互不相通。每轮讨论或干活结束后会自动整理，队友每次发言前都会先读它。你也可以直接修改，改动会被保留，旧版本存在对话文件夹的 .hola\\memory-history 里。':
-      "Belongs to this chat only and is never shared with other chats. It's tidied up automatically after each round, and teammates read it before they speak. You can edit it directly; your edits are kept and older versions are saved in the chat folder under .hola\\memory-history.",
+    '只属于这个对话，和其他对话互不相通。聊得多了或者停下来一会儿，队友会在后台自动整理，不耽误你说话；队友每次发言前都会先读它。你也可以直接修改，改动会被保留，旧版本存在对话文件夹的 .hola\\memory-history 里。':
+      "Belongs to this chat only and is never shared with other chats. Teammates tidy it up in the background once the chat gets long or goes quiet for a while, so you never wait for it; they read it before they speak. You can edit it directly; your edits are kept and older versions are saved in the chat folder under .hola\\memory-history.",
     '重新读取': 'Reload', '保存': 'Save', '已读取最新内容': 'Loaded the latest version', '已保存': 'Saved', '队友刚更新了记忆': 'A teammate just updated the memory',
     '松手就能添加到这条消息': 'Drop to attach to this message',
     // 设置

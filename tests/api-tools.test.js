@@ -335,4 +335,28 @@ describe('API 队友能动手', () => {
     assert.ok(fs.readdirSync(path.join(h.workspace, conv, '.hola', 'spill')).length >= 1);
     assert.ok(!(await h.conv(conv)).messages.some((m) => (m.files || []).some((f) => f.path.includes('spill'))), '存起来的全文不出现在老板的文件列表里');
   });
+
+  it('Wick 翻旧账：聊得很久以后，API 队友能按关键词搜到 50 条以前老板的原话', async () => {
+    const id = await addMember('HS');
+    const conv = await h.newConv();
+    const n0 = seen.length;
+    queue.push(say('好的'));
+    await h.ask(conv, '@HS 你好');
+    assert.ok(!seen[n0].tools.some((t) => t.function.name === 'search_history'), '对话还短的时候不给这个工具');
+    await h.ask(conv, '记一下：这次活动的暗号是蓝莓');
+    for (let i = 0; i < 26; i++) await h.ask(conv, `随便聊聊第 ${i + 1} 句`);
+    queue.push(
+      (res) => jsonRes(res, { choices: [{ message: { content: null, tool_calls: [call('h1', 'search_history', { query: '暗号' })] } }] }),
+      (res) => jsonRes(res, { choices: [{ message: { content: null, tool_calls: [call('h2', 'search_history', { around: 3 })] } }] }),
+      say('暗号是蓝莓'),
+    );
+    const n1 = seen.length;
+    await h.ask(conv, '@HS 活动的暗号是什么来着');
+    assert.ok(seen[n1].tools.some((t) => t.function.name === 'search_history'), '聊过 50 条以后给这个工具');
+    assert.match(seen[n1].messages.map((x) => x.content || '').join('\n'), /search_history 按关键词搜/, '提示里说了更早的记录怎么找');
+    const found = toolMsgs(seen[n1 + 1]).map((x) => x.content).join('\n');
+    assert.match(found, /暗号是蓝莓/, '搜到了老板当时的原话');
+    assert.match(found, /#\d+ /, '带着消息编号');
+    assert.match(toolMsgs(seen[n1 + 2]).map((x) => x.content).join('\n'), /暗号是蓝莓/, 'around=编号 能看到那条前后的原文');
+  });
 });
