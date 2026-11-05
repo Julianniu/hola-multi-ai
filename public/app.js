@@ -2003,3 +2003,6 @@ function openUpdField(){
   requestAnimationFrame(()=>{ if(window.Merc){ Merc.scan($('#settings')); ['#sUpdBtn','#sUpdRestart'].forEach(s=>{ const b=$(s); if(b._mb) b._mb.redraw() }); if(updBar) updBar.redraw() } });
 }
 renderUnder(); connect();
+
+// ---------- 5.0：侧栏顶上的模式切换：创作、编程在新页面（/web/），点了就过去；聊天就是这一页
+document.querySelectorAll('#modes [data-go]').forEach(b=>b.addEventListener('click',()=>{ const g=b.dataset.go; if(g!=='chat') location.href='/web/#'+g; }));

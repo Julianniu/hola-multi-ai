@@ -1,0 +1,10 @@
+<!-- 从老页面 public/index.html 原样拷来（libview.html）。聊天整个搬到新页面之前，两边改动要同步 -->
+<div class="libbar">
+      <div class="seg" id="libFilter"><button type="button" data-f="all" class="on">全部</button><button type="button" data-f="upload">我上传的</button><button type="button" data-f="chat">对话里的</button></div>
+      <input id="libSearch" type="search" placeholder="搜索文件名">
+      <button class="btn pri" id="libUpload">上传</button>
+      <input type="file" id="libFile" multiple hidden>
+    </div>
+    <p class="libhint" id="libHint"></p>
+    <p class="libpins" id="libPins" hidden data-raw></p>
+    <div class="libitems" id="libItems"></div>

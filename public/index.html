@@ -15,6 +15,9 @@
     <linearGradient id="orbG" x1="0" y1="0" x2=".35" y2="1"><stop offset="0" stop-color="#FFFFFF"/><stop offset=".38" stop-color="#D5D9DE"/><stop offset=".52" stop-color="#7A808A"/><stop offset=".64" stop-color="#B9BEC6"/><stop offset="1" stop-color="#F4F5F7"/></linearGradient>
     <filter id="orbF" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur in="SourceAlpha" stdDeviation=".5" result="b"/><feSpecularLighting in="b" surfaceScale="2.4" specularConstant="1.2" specularExponent="24" lighting-color="#FFFFFF" result="s"><fePointLight x="-6" y="-10" z="16"/></feSpecularLighting><feComposite in="s" in2="SourceAlpha" operator="in" result="s2"/><feComposite in="SourceGraphic" in2="s2" operator="arithmetic" k1="0" k2="1" k3=".85" k4="0"/></filter>
   </defs>
+  <symbol id="p-chat" viewBox="0 0 24 24"><path d="M5 5h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-6l-4.5 3.5V17H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z"/></symbol>
+  <symbol id="p-spark" viewBox="0 0 24 24"><path d="M12 3.5l1.9 5.2 5.3 1.9-5.3 1.9L12 17.7l-1.9-5.2-5.3-1.9 5.3-1.9z"/><path d="M18.5 15.5l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"/></symbol>
+  <symbol id="p-code" viewBox="0 0 24 24"><path d="M8.5 7L3.5 12l5 5M15.5 7l5 5-5 5M13.5 4.5l-3 15"/></symbol>
   <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
   <symbol id="i-pen" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></symbol>
   <symbol id="i-clip" viewBox="0 0 24 24"><path d="M21 11.5 12.6 20a5.5 5.5 0 0 1-7.8-7.8l8.5-8.5a3.7 3.7 0 0 1 5.2 5.2l-8.5 8.5a1.8 1.8 0 0 1-2.6-2.6L15 7"/></symbol>
@@ -136,6 +139,7 @@
 <div id="dragbar" aria-hidden="true"></div>
 <aside id="side">
   <div class="brand"><svg class="logo" aria-label="HolaBot"><use href="#hola-logo"/></svg><b>HolaBot</b><button class="build" id="buildTag" hidden></button><span class="sp"></span><button class="ibtn" id="newConv" title="新建群聊 / 添加队友" aria-label="新建" aria-haspopup="menu"><svg class="i"><use href="#i-plus"/></svg></button></div>
+  <nav class="modes" id="modes" aria-label="模式"><button type="button" class="on" data-go="chat"><svg class="i"><use href="#p-chat"/></svg>聊天</button><button type="button" data-go="create"><svg class="i"><use href="#p-spark"/></svg>创作</button><button type="button" data-go="code"><svg class="i"><use href="#p-code"/></svg>编程</button></nav>
   <div class="popmenu" id="plusMenu" role="menu" hidden>
     <button type="button" role="menuitem" id="newGroup"><svg class="i"><use href="#i-users"/></svg><span>新建群聊</span></button>
     <button type="button" role="menuitem" id="addMate"><svg class="i"><use href="#i-plus"/></svg><span>添加队友</span></button>

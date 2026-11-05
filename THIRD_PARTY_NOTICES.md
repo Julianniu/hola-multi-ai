@@ -47,3 +47,38 @@ Copyright 2014-2021 Adobe (http://www.adobe.com/), with Reserved Font Name 'Sour
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.
 ```
+
+## HolaBot 5.0: the Code and Create pages
+
+The new pages (`public/web/`, built from `web/` with Vite) bundle the following open-source libraries. The desktop installer additionally ships node-pty for the full terminal. All of them are under the MIT License (full text below); the copyright lines are:
+
+- React, React DOM, Scheduler — Copyright (c) Meta Platforms, Inc. and affiliates. https://github.com/facebook/react
+- Monaco Editor (the code editor of VS Code) — Copyright (c) 2016 - present Microsoft Corporation. https://github.com/microsoft/monaco-editor
+- xterm.js and @xterm/addon-fit — Copyright (c) 2017-2019, The xterm.js authors; Copyright (c) 2014-2016, SourceLair. https://github.com/xtermjs/xterm.js
+- React Flow (@xyflow/react) — Copyright (c) 2019-2025 webkid GmbH. https://github.com/xyflow/xyflow
+- Zustand — Copyright (c) 2019 Paul Henschel. https://github.com/pmndrs/zustand
+- node-pty (desktop installer only) — Copyright (c) 2012-2015, Christopher Jeffrey; Copyright (c) Microsoft Corporation. https://github.com/microsoft/node-pty
+
+The Wick "code" tools (`glob`, `ask_user`, `run_command` with a working folder and timeout, per-command approval) follow designs from DeepSeek Harness (see above). No dsh source files are included.
+
+```
+MIT License
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```

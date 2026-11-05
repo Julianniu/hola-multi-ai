@@ -22,6 +22,13 @@ function RELEASE_FILES(root) {
   add('public/fonts', /./);
   add('public/apps', /\.png$/);
   add('desktop', /\.js$/);
+  // 5.0：编程 / 创作的后台（TypeScript，Node 直接跑）和打包好的新页面（public/web）
+  add('lib/code', /\.(ts|json)$/);
+  add('lib/create', /\.(ts|json)$/);
+  add('lib/server', /\.(ts|json)$/);
+  add('lib/team', /\.(ts|json)$/);
+  add('public/web', /./);
+  add('public/web/assets', /./);
   return [...new Set(list)].filter((f) => fs.existsSync(path.join(root, f))).sort();
 }
 

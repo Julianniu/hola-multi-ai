@@ -1,0 +1,335 @@
+// 聊天记录：每条消息怎么画、流式更新时怎么就地换掉（从老页面 app.js 搬来，画出来的网页结构完全一样）。
+// React 只摆出 #feed 这个空盒子，里面由这里自己管：消息更新得很频繁（边写边显示、过程步骤），整条换掉最稳
+import { S } from '../store.ts';
+import { post, type Json } from '../api.ts';
+import { C, bump } from './cstore.ts';
+import { tz, translateIn } from './i18n.ts';
+import {
+  $, esc, EN, colorOf, nameOf, member, mainId, mainName, isMain, stillImg, avStillHTML, LOGO, fmtTime, timeOf, dur, size, fileUrl,
+  usageLine, md, enabledMembers, orbHTML, groupWho, markSeen, toast,
+} from './util.ts';
+
+const nodes = new Map<string, HTMLElement>();
+export const showProc = () => !!S().settings.showProcess;
+
+const KIND: Record<string, string> = { think: '思考', tool: '动作', result: '结果', log: '日志', error: '出错', say: '说' };
+// 平时不给老板看后台过程，用工地黑话包装一下；设置里打开"显示后台过程"才显示原始步骤
+const FUN: Record<string, Record<string, string[]>> = {
+  zh: { think: ['琢磨中', '抓耳挠腮中', '盯着天花板想事中', '灵光一闪中'], read: ['翻资料中', '埋头看文件中', '戴上老花镜中'], web: ['上网冲浪中', '出门打听消息中'],
+    write: ['搬砖中', '码字中', '砌墙中'], build: ['打螺丝中', '抡锤子中', '拧扳手中', '焊接中'], stuck: ['被卡住了，换个姿势再来', '撞墙了，揉揉头继续'],
+    reply: ['组织语言中', '打草稿中'], idle: ['摸鱼中（其实在等结果）', '去厕所了，马上回来', '泡杯茶先', '伸个懒腰'] },
+  en: { think: ['Pondering', 'Scratching head', 'Staring at the ceiling', 'Lightbulb moment'], read: ['Digging through files', 'Reading the fine print', 'Putting on reading glasses'], web: ['Surfing the web', 'Asking around'],
+    write: ['Hauling bricks', 'Typing away', 'Laying bricks'], build: ['Tightening screws', 'Swinging the hammer', 'Turning the wrench', 'Welding'], stuck: ['Hit a snag, trying another way', 'Bumped into a wall, carrying on'],
+    reply: ['Finding the words', 'Drafting'], idle: ['Slacking off (actually waiting)', 'Bathroom break, back soon', 'Making a cup of tea', 'Stretching'] },
+};
+function stepCat(it: Json) {
+  if (it.k === 'think') return 'think';
+  if (it.k === 'error') return 'stuck';
+  const x = it.t || '';
+  if (/^(读取|查找文件|搜索内容)/.test(x)) return 'read';
+  if (/^(联网搜索|打开网页|浏览网页)/.test(x)) return 'web';
+  if (/^(写入|修改|记入)/.test(x)) return 'write';
+  return 'build';
+}
+export function funLabel(m: Json) {
+  const L = FUN[EN() ? 'en' : 'zh'];
+  const steps = (m.process || []).filter((x: Json) => x.k === 'think' || x.k === 'tool' || x.k === 'error');
+  const lastTs = Math.max(m.startedAt || 0, ...(m.process || []).map((x: Json) => x.ts || 0));
+  const idle = Date.now() - (lastTs || Date.now());
+  const cat = !steps.length ? (m.text ? 'reply' : 'think') : idle > 45000 ? (m.text ? 'reply' : 'idle') : stepCat(steps[steps.length - 1]);
+  const pool = L[cat]; const i = cat === 'idle' ? Math.floor(idle / 20000) : steps.length;
+  return pool[i % pool.length];
+}
+function friendlyErr(text: string) { return String(text || '').replace(/\n\n(错误信息：|Error:)\n[\s\S]*?(?=\n\n(常见原因|Common causes)|$)/, ''); }
+function stepHTML(it: Json) { return `<div class="step ${it.k}"><span class="k">${KIND[it.k] || ''}</span><span data-raw>${esc(it.t)}</span></div>`; }
+
+// 附件和队友做的文件：图片、视频是一排缩略图；其他文件是小卡片（类型色块 + 名字 + 大小）
+const FT: [RegExp, string][] = [[/^pdf$/, 'pdf'], [/^pptx?$|^key$/, 'ppt'], [/^docx?$|^rtf$|^pages$/, 'doc'], [/^xlsx?$|^csv$|^tsv$|^numbers$/, 'xls'], [/^(zip|rar|7z|tar|gz)$/, 'zip'], [/^(md|txt|json|log)$/, 'txt']];
+function fileKind(f: Json) {
+  const ext = ((f.name.match(/\.([A-Za-z0-9]{1,8})$/) || [, ''])[1] as string).toLowerCase();
+  const k = f.video ? 'vid' : f.audio ? 'aud' : (FT.find((x) => x[0].test(ext)) || [, 'etc'])[1];
+  return { ext, k, label: (ext || 'FILE').slice(0, 4).toUpperCase() };
+}
+export function filesHTML(list: Json[], boss: boolean, conv?: string) {
+  if (!list || !list.length) return '';
+  const icon = (n: string) => `<svg class="i"><use href="#i-${n}"/></svg>`;
+  const cvOf = (f: Json) => f.conv || conv || C().cur;
+  const acts = (f: Json) => `<span class="aa"><a href="${fileUrl(f.path, true, cvOf(f))}" title="下载">${icon('down')}</a><button data-reveal="${esc(f.path)}" data-pconv="${cvOf(f)}" title="在文件夹中显示">${icon('folder')}</button></span>`;
+  const tiles = list.filter((f) => f.image || f.video), cards = list.filter((f) => !f.image && !f.video);
+  const tile = (f: Json) => f.image
+    ? `<div class="tile"><a class="tm" href="${fileUrl(f.path, false, cvOf(f))}" data-img="${fileUrl(f.path, false, cvOf(f))}" data-rel="${esc(f.path)}" data-pconv="${cvOf(f)}" title="${esc(f.name)}"><img src="${fileUrl(f.path, false, cvOf(f))}" alt="${esc(f.name)}" loading="lazy"></a>${acts(f)}</div>`
+    : `<div class="tile vid"><button class="tm" data-preview="${esc(f.path)}" data-pconv="${cvOf(f)}" title="${esc(f.name)}"><video muted preload="metadata" src="${fileUrl(f.path, false, cvOf(f))}#t=0.1"></video><span class="play"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5z" fill="currentColor"/></svg></span><small>${size(f.size || 0)}</small></button>${acts(f)}</div>`;
+  const card = (f: Json) => {
+    const t = fileKind(f), pv = f.preview || f.audio;
+    return `<div class="att"><button class="am" data-pconv="${cvOf(f)}" ${pv ? `data-preview="${esc(f.path)}" title="预览"` : `data-reveal="${esc(f.path)}" title="打开"`}><span class="ft ${t.k}" data-raw>${esc(t.label)}</span><span class="an"><b data-raw>${esc(f.name)}</b><small data-raw>${esc(t.ext ? t.ext.toUpperCase() + ' · ' : '')}${size(f.size || 0)}</small></span></button>${acts(f)}</div>`;
+  };
+  return `<div class="files${boss ? ' mine' : ''}">${tiles.length ? `<div class="tiles">${tiles.map(tile).join('')}</div>` : ''}${cards.length ? `<div class="cards">${cards.map(card).join('')}</div>` : ''}</div>`;
+}
+// 讨论没谈拢时，结论下面列出方案让老板拍板
+function decideHTML(m: Json) {
+  if (!m.awaitDecision) return '';
+  const open = !m.decided, opts = m.options || [];
+  const head = open ? `<div class="decide-h">请你拍板</div>` : m.decided === 'other' ? '' : `<div class="decide-h done">${m.decided === 'custom' ? '你已拍板，队友按你的话执行' : '你已拍板，队友按这个方案执行'}</div>`;
+  const list = opts.map((o: Json) => `<button class="opt${m.decided === o.key ? ' on' : ''}" ${open ? `data-decide="${m.id}" data-key="${esc(o.key)}"` : 'disabled'}><b>${esc(o.key)}</b><span data-raw>${esc(o.text)}</span></button>`).join('');
+  const hint = open ? `<small>${opts.length ? '点一个方案，或者直接在下面输入框里说你的决定（不用 @）。' : '直接在下面输入框里说你的决定（不用 @）。'}</small>` : '';
+  return `<div class="decide${open ? ' open' : ''}">${head}${list}${hint}</div>`;
+}
+// 开工确认卡：主脑 / 团队结论要派活时，先列出分工，老板点"开工"才动（之后全自动）
+function planHTML(m: Json) {
+  const p = m.plan; if (!p) return '';
+  const open = p.status === 'proposed';
+  const head = open ? '分工方案，等你开工' : ({ approved: '已开工', cancelled: '没有开工', changed: '你提了修改意见，正在调整', dropped: '方案没用上' } as any)[p.status] || '';
+  const steps = (p.steps || []).map((s: Json) => `<div class="pstep" style="--mc:${colorOf(s.member)}"><i></i><b>${esc(nameOf(s.member))}</b><span data-raw>${esc(s.task || '按上面说的分工')}</span></div>`).join('');
+  const btns = open ? `<div class="pbtns"><button class="btn pri" data-plan="${m.id}" data-act="go">开工</button><button class="btn" data-plan="${m.id}" data-act="cancel">先不做</button></div><small>开工后接力、验收、返工都自动进行，不再问你。想改分工，直接在下面输入框里说（不用 @）。</small>` : '';
+  return `<div class="plan${open ? ' open' : ''}"><div class="decide-h${open ? '' : ' done'}">${head}</div>${steps}${btns}</div>`;
+}
+// 主脑私聊里："已开工"的事项进度卡（读事项的任务板）、"已拉群讨论"卡
+const T_ST: Record<string, string> = { queued: '排队', running: '打螺丝中', done: '完成', error: '出错', cancelled: '已取消', skipped: '跳过', stopped: '已停' };
+function taskCardHTML(m: Json, conv?: string) {
+  const k = C().kids.get(m.taskRef.conv), items = ((k && k.board && k.board.items) || []).filter((x: Json) => x.member);
+  const open = items.some((x: Json) => x.status === 'queued' || x.status === 'running');
+  const rows = items.map((x: Json) => '<button class="trow s-' + x.status + '" data-gomate="' + x.member + '">' + stillImg(x.member, 24) + '<span class="tn"><b data-raw>' + esc(nameOf(x.member)) + '</b><small data-raw>' + esc(x.title || '') + '</small></span>' + (x.status === 'running' ? '<span class="dots"><i></i><i></i><i></i></span>' : x.status === 'done' ? '<svg class="i ok"><use href="#i-check"/></svg>' : '') + '<span class="ts">' + (T_ST[x.status] || '') + '</span></button>').join('');
+  return '<div class="tcard" data-conv="' + (conv || C().cur) + '" data-task="' + m.taskRef.conv + '"><div class="th"><b>' + (open ? '在办' : '事项') + ' · <span data-raw>' + esc(m.taskRef.title || '') + '</span></b><small>点一行，进那位队友的私聊看看</small></div>' + (rows || '<div class="sys">准备开工…</div>') + '</div>';
+}
+function meetCardHTML(m: Json, conv?: string) { return '<div class="tcard meetc" data-conv="' + (conv || C().cur) + '"><div class="th"><b data-raw>' + esc(m.text) + '</b><small data-raw>议题：' + esc(m.meetingRef.title || '') + '</small></div><button class="btn" data-openmeet="' + m.meetingRef.group + '">进群看看</button></div>'; }
+
+export function msgHTML(m: Json, conv?: string): string {
+  const running = m.status === 'running';
+  const cur = C().cur;
+  if (m.from === 'system' && m.taskRef) return taskCardHTML(m, conv);
+  if (m.from === 'system' && m.meetingRef) return meetCardHTML(m, conv);
+  if (m.from === 'system' && !m.divider) return `<div class="sys">${esc(m.text)}</div>`;
+  if (m.reason === 'memory') {
+    // 后台整理的记忆：整理中、没变化、没成功都不打扰老板，只在真的记下了东西时留一行
+    if (m.quiet && (running || !m.memoryChanged)) return '<div class="memline" style="display:none"></div>';
+    if (running) return `<div class="memline"><svg class="i"><use href="#i-brain"/></svg><span class="beam" style="color:${colorOf(m.from)}"></span>${esc(nameOf(m.from) + ' 正在整理对话记忆…')}</div>`;
+    return `<div class="memline${m.status === 'error' ? ' err' : ''}" style="--mc:${colorOf(m.from)}"><svg class="i"><use href="#i-brain"/></svg><span>${m.memoryChanged ? '<b>对话记忆已更新</b>' + (EN() ? ': ' : '：') : ''}<span data-raw>${esc(m.text)}</span></span>${m.memoryChanged ? '<span class="link" data-openmem>查看</span>' : ''}</div>`;
+  }
+  if (m.reason === 'describe') {
+    if (running) return `<div class="memline"><svg class="i"><use href="#i-image"/></svg><span class="beam" style="color:${colorOf(m.from)}"></span>${esc(nameOf(m.from) + ' 正在帮看不到图片的队友看图…')}</div>`;
+    if (m.status !== 'done') return `<div class="memline err"><svg class="i"><use href="#i-image"/></svg><span data-raw>${esc(m.text)}</span></div>`;
+    return `<div class="memline" style="--mc:${colorOf(m.from)}"><svg class="i"><use href="#i-image"/></svg><span><b>图片说明已写好</b>${EN() ? ': ' : '：'}<span data-raw>${esc(m.text)}</span>${EN() ? ` (by ${esc(nameOf(m.from))}, for teammates who can't see images)` : `（${esc(nameOf(m.from))} 看图后写的，给看不到图片的队友）`}</span></div>`;
+  }
+  if (m.reason === 'skill') {
+    if (running) return `<div class="memline"><svg class="i"><use href="#i-book"/></svg><span class="beam" style="color:${colorOf(m.from)}"></span>${esc(nameOf(m.from) + ' 正在把这次的做法整理成技能…')}</div>`;
+    if (m.status !== 'done') return `<div class="memline err"><svg class="i"><use href="#i-book"/></svg><span data-raw>${esc(m.text)}</span></div>`;
+    return `<div class="memline" style="--mc:${colorOf(m.from)}"><svg class="i"><use href="#i-book"/></svg><span><b>${m.skillUpdated ? '技能已更新' : '已存为技能'}</b>${EN() ? ': ' : '：'}<b data-raw>${esc(m.skillName || '')}</b>${m.text ? ` · <span data-raw>${esc(m.text)}</span>` : ''}</span><span class="link" data-openskill="${esc(m.skillId || '')}">查看</span></div>`;
+  }
+  // 聊天模式里主脑叫 Hola（可改名）：分隔线里写的是它背后模型的名字，换成主脑的名字
+  if (m.from === 'system' && m.divider) {
+    const raw = member(mainId()).name, cv = C().convs.find((x) => x.id === (conv || cur)) || C().conv || {};
+    const txt = (cv.kind || cv.parent) && raw && raw !== mainName() ? String(m.text).split('由 ' + raw + ' ').join('由 ' + mainName() + ' ').split(raw + ' 的回答').join(mainName() + ' 的回答') : m.text;
+    return `<div class="divider"><span><i></i>${esc(txt)}</span></div>`;
+  }
+  const tag = m.from === 'boss' ? '' : ({ main: '主脑', review: '验收', mention: '被你点名', handoff: `${esc(nameOf(m.by))} 交给 Ta`, initial: '独立作答', discuss: `讨论 · 第 ${m.round} 轮`, conclusion: '', decided: '按你的拍板执行', all: '依次发言', fix: '自查返工', replan: '按你的新要求调整', report: '事项结果' } as any)[m.reason] || '';
+  // 退回重做是一个红色小标签；通过时在正文上面流出一个水银对勾
+  const reviewTag = m.reason === 'review' && m.status === 'done' && m.review === 'redo' ? `<span class="review redo">退回重做</span>` : '';
+  const passed = m.reason === 'review' && m.status === 'done' && (m.review === 'pass' || m.review === 'fixed');
+  const reviewHead = passed ? `<div class="rv"><canvas class="merc" data-merc="check" data-state="pass" data-colors="#22D39A" data-key="${esc(m.id)}" data-ts="${m.endedAt || ''}" aria-hidden="true"></canvas><b class="review ${m.review}">${m.review === 'pass' ? '验收通过' : '改好后通过'}</b>${m.skillHint && m.status === 'done' ? `<button class="save-skill" data-saveskill="${m.id}" title="这次的做法验收通过了：存成技能，下次同类的活直接照着做"><svg class="i"><use href="#i-book"/></svg>存为技能</button>` : ''}</div>` : '';
+  const stance = m.reason === 'discuss' && m.status === 'done' && m.stance ? `<span class="stance ${m.stance}">${m.stance === 'agree' ? '同意' : '有异议'}</span>` : '';
+  const concl = m.reason === 'conclusion';
+  const conclHead = concl && !running ? `<div class="concl-head">${LOGO}团队结论<small>${m.consensus ? '大家达成共识' : m.awaitDecision ? (m.decided ? '老板已拍板' : '仍有分歧，等你拍板') : '仍有分歧，已写明'}</small>${m.status === 'done' ? `<button class="save-skill" data-saveskill="${m.id}" title="把这次的做法沉淀到技能库，下次同类任务直接用"><svg class="i"><use href="#i-book"/></svg>存为技能</button>` : ''}</div>` : '';
+  let body: string;
+  const WK: Record<string, string> = { main: '思考中', review: '验收中', handoff: '接手中', initial: '独立思考中', discuss: '读队友的观点，思考中', conclusion: '整理团队结论', decided: '按你的拍板分工', fix: '返工中', replan: '调整中' };
+  const sp = showProc(), anySteps = (m.process || []).some((x: Json) => x.k !== 'say');
+  const wlabel = !sp && anySteps ? `<span class="lbl" data-raw data-fun="${m.id}">${esc(funLabel(m))}</span>` : `<span class="lbl">${WK[m.reason] || '正在做'}</span>`;
+  // 边写边显示：队友正在写的字（服务器每 0.25 秒推一次），写完换成正式回复
+  if (running && !m.text) body = `<div class="working"><span class="beam"></span>${wlabel} · <span class="timer" data-start="${m.startedAt}">${dur(Date.now() - m.startedAt)}</span></div>` + (m.draft ? `<div class="md draft" data-raw>${md(m.draft)}</div>` : '');
+  else body = conclHead + reviewHead + `<div class="md" data-raw>${md(m.status === 'error' && !sp ? friendlyErr(m.text) : m.text)}</div>` + decideHTML(m) + planHTML(m)
+    // 主脑的回答下面：老板觉得需要，再请大家开会
+    + (m.reason === 'main' && m.status === 'done' && !m.escalated ? `<button class="escalate" data-escalate="${m.id}" title="其他大脑先各自独立作答，再和主脑一起讨论出团队结论">让大家讨论一下</button>` : '')
+    + (m.replanned ? `<div class="mnote">已转到「<span data-raw>${esc(m.replanned.title)}</span>」那件事，按新要求调整</div>` : '')
+    + (m.newMates || []).map((x: Json) => `<div class="nmcard">${stillImg(x.id, 34)}<span class="nmt"><b><span>已新建</span> <span data-raw>${esc(x.name)}</span></b><small><span>底座</span> <span data-raw>${esc(x.base)}${x.model ? ' · ' + esc(x.model) : ''}</span></small></span><button type="button" class="btn pri small" data-gomate="${esc(x.id)}">去私聊</button></div>`).join('')
+    + (m.meetingRef && m.from !== 'system' ? `<button class="linkbtn" data-openmeet="${m.meetingRef.group}">看讨论过程</button>` : '');
+  const proc0 = m.process || [];
+  const last = proc0.length ? proc0[proc0.length - 1] : null;
+  const latest = !running ? '' : sp ? (last ? `<div class="latest" data-raw>${esc(tz(KIND[last.k] || ''))}　${esc(String(last.t).split('\n')[0])}</div>` : '') : (m.text ? `<div class="latest" data-raw data-fun="${m.id}">${esc(funLabel(m))}</div>` : '');
+  const steps = proc0.filter((it: Json) => it.k !== 'say');
+  const proc = !sp ? (!running && m.endedAt && m.startedAt && m.from !== 'boss' ? `<div class="took">${EN() ? 'Worked for ' : '忙活了 '}${dur(m.endedAt - m.startedAt)}${usageLine(m)}</div>` : '') : steps.length ? `<details class="proc"><summary><svg class="i"><use href="#i-chev"/></svg>${'过程 ' + steps.length + ' 步' + (m.endedAt && m.startedAt ? ' · 用时 ' + dur(m.endedAt - m.startedAt) : '')}${usageLine(m)}</summary><div class="steps">${steps.map(stepHTML).join('')}</div></details>` : '';
+  const state = m.status === 'stopped' ? ' · 已叫停' : m.status === 'error' ? ' · 出错' : '';
+  const files = m.from === 'boss' ? filesHTML(m.attachments, true, conv) : '';
+  const out = m.from !== 'boss' && m.files && m.files.length ? `<div class="filebar">${'产出 ' + m.files.length + ' 个文件'}</div>${filesHTML(m.files, false, conv)}` : '';
+  const showBubble = m.text || running || m.from !== 'boss';
+  const memb = m.from !== 'boss';
+  const pf = C().profile;
+  const bossPic = !memb && pf.avatar ? ` pic" style="background-image:url('${pf.avatar}')` : '';
+  return `<div class="row ${memb ? 'mem' : 'boss'}${concl ? ' concl' : ''}" data-conv="${conv || cur}" data-ts="${m.ts}"${memb ? ` style="--mc:${colorOf(m.from)}"` : ''}><span class="av ${memb ? 'mem' : 'boss'}${bossPic}">${memb ? avStillHTML(m.from) : ''}</span><div class="col">
+    <div class="meta"><span class="who">${esc(nameOf(m.from))}</span>${tag ? `<span>${tag}</span>` : ''}${stance}${reviewTag}${(m.skills || []).map((k: Json) => `<span class="skilltag" data-openskill="${esc(k.id)}" title="用了技能库里的这个技能"><svg class="i"><use href="#i-book"/></svg><span data-raw>${esc(k.name)}</span></span>`).join('')}<span>${fmtTime(m.ts) + state}</span></div>
+    ${files}${showBubble ? `<div class="bubble${m.status === 'error' ? ' err' : ''}">${body}${latest}</div>` : ''}${out}${proc}</div></div>`;
+}
+
+// ---------------------------------------------------------------- 往 #feed 里放消息
+const feedEl = () => $('#feed') as HTMLElement;
+const scroller = () => $('#scroll') as HTMLElement;
+export function nearBottom() { const s = scroller(); return !s || s.scrollHeight - s.scrollTop - s.clientHeight < 160; }
+export function scrollDown() { const s = scroller(); if (s) s.scrollTop = s.scrollHeight; }
+const htmlEl = (html: string) => { const w = document.createElement('div'); w.innerHTML = html; const el = w.firstElementChild as HTMLElement; translateIn(el); return el; };
+const scan = (el: Element) => { const M = (window as any).Merc; if (M && M.scan) M.scan(el); };
+
+export function convMsgs(conv: string): Json[] | null {
+  const st = C();
+  if (conv === st.cur) return st.conv && st.conv.messages;
+  const k = st.kids.get(conv); return k ? (k.messages || (k.messages = [])) : null;
+}
+function meetBlockHTML(k: Json) { return '<div class="meet" data-meet="' + k.id + '" data-conv="' + k.id + '"><div class="mtopic"><span>议题</span><b data-raw>' + esc(k.title || '') + '</b><small>' + timeOf(k.created) + '</small></div><div class="mfeed"></div></div>'; }
+function feedFor(conv: string): HTMLElement {
+  const st = C();
+  if (conv === st.cur || !st.kids.has(conv) || !st.conv || st.conv.kind !== 'group') return feedEl();
+  let box = feedEl().querySelector('.meet[data-meet="' + conv + '"] .mfeed') as HTMLElement | null;
+  if (!box) { feedEl().appendChild(htmlEl(meetBlockHTML(st.kids.get(conv)!))); box = feedEl().querySelector('.meet[data-meet="' + conv + '"] .mfeed') as HTMLElement; }
+  return box;
+}
+export function ensureMeetBlock(conv: string) { const g = feedEl().querySelector('.ghint'); if (g) g.remove(); feedFor(conv); }
+
+export function putMsg(m: Json, stick?: boolean, conv?: string) {
+  const st = C();
+  if (!st.conv || !feedEl()) return;
+  conv = conv || st.cur || '';
+  const keep = stick || nearBottom();
+  if (feedEl().querySelector('.empty')) feedEl().innerHTML = '';
+  const list = convMsgs(conv); if (!list) return;
+  const i = list.findIndex((x) => x.id === m.id); if (i >= 0) list[i] = m; else list.push(m);
+  const el = htmlEl(msgHTML(m, conv));
+  const key = conv + ':' + m.id, old = nodes.get(key);
+  if (old && old.isConnected) {
+    const od = old.querySelector('details.proc') as HTMLDetailsElement | null, nd = el.querySelector('details.proc') as HTMLDetailsElement | null;
+    if (od && nd) { nd.open = od.open; (nd.querySelector('.steps') as HTMLElement).scrollTop = (od.querySelector('.steps') as HTMLElement).scrollTop; }
+    old.replaceWith(el);
+  } else feedFor(conv).appendChild(el);
+  nodes.set(key, el);
+  scan(el);
+  if (keep) scrollDown();
+}
+export function addStep(id: string, item: Json, conv?: string) {
+  const st = C();
+  conv = conv || st.cur || '';
+  if (!st.conv) return; const m = (convMsgs(conv) || []).find((x) => x.id === id); if (!m) return;
+  (m.process || (m.process = [])).push(item); const el = nodes.get(conv + ':' + id); if (!el || item.k === 'say') return;
+  if (!showProc()) {
+    if (!el.querySelector('[data-fun]')) { putMsg(m, false, conv); return; }
+    el.querySelectorAll('[data-fun]').forEach((x) => { x.textContent = funLabel(m); }); return;
+  }
+  const keep = nearBottom(); const det = el.querySelector('details.proc');
+  if (!det) { putMsg(m, false, conv); return; }
+  const n = m.process.filter((x: Json) => x.k !== 'say').length;
+  det.querySelector('summary')!.innerHTML = `<svg class="i"><use href="#i-chev"/></svg>${esc(tz('过程 ' + n + ' 步'))}`;
+  const sts = det.querySelector('.steps') as HTMLElement; const atEnd = sts.scrollHeight - sts.scrollTop - sts.clientHeight < 40;
+  const se = htmlEl(stepHTML(item)); sts.appendChild(se); if (atEnd) sts.scrollTop = sts.scrollHeight;
+  let lt = el.querySelector('.latest'); if (!lt) { lt = document.createElement('div'); lt.className = 'latest'; el.querySelector('.bubble')?.appendChild(lt); }
+  lt.setAttribute('data-raw', '');
+  lt.textContent = tz(KIND[item.k] || '') + '　' + String(item.t).split('\n')[0];
+  if (keep) scrollDown();
+}
+export function refreshTaskCards() { const st = C(); if (!st.conv) return; for (const m of st.conv.messages) if (m.taskRef && m.from === 'system') putMsg(m); }
+
+// ---------------------------------------------------------------- 整个对话重画
+function renderEmpty() {
+  const st = C(), k = st.conv && st.conv.kind, pf = st.profile, f = feedEl();
+  if (k === 'dm' || k === 'hub') {
+    const who = k === 'hub' ? mainName() : member(st.conv!.peer).name;
+    const p = k === 'hub'
+      ? '有事直接跟 ' + mainName() + ' 说：它回答你、给队友派活、替你验收。想听大家一起讨论，点它回答下面的「让大家讨论一下」，会在群里开，结论回到这里。'
+      : '直接找 ' + who + ' 就在这里说。' + mainName() + ' 派给 Ta 的活，会折叠成一行「几条消息往来」放在这里，点开就能看。';
+    f.innerHTML = '<div class="empty"><svg class="glow" viewBox="0 0 256 256" aria-hidden="true"><use href="#hola-logo"/></svg><h2>' + esc((pf.callMe ? pf.callMe + '，' : '') + (k === 'hub' ? '今天要做什么？' : '找 ' + who + ' 做什么？')) + '</h2><p>' + esc(p) + '</p></div>';
+    translateIn(f.firstElementChild);
+    return;
+  }
+  const tries = ['新品耳机首发，定价 399 还是 499 更合适？说说理由',
+    '@Gemini 先查最近耳机类小红书爆款笔记的风格，@Claude 再据此写 5 篇文案，@Codex 最后整理成 Excel 表',
+    '我发了一张竞品海报，大家分别从文案、视觉、卖点三个角度点评一下',
+    '@Codex 做一个网页小工具：输入活动预算和达人报价，自动算出投放组合'];
+  f.innerHTML = `<div class="empty"><svg class="glow" viewBox="0 0 256 256" aria-hidden="true"><use href="#hola-logo"/></svg>
+    <h2>${esc((pf.callMe ? pf.callMe + '，' : '') + '今天让大家一起做什么？')}</h2>
+    <p>直接发送，由主脑回答，最快。值得多想想的问题，点输入框旁三个圆圈的「开会讨论」按钮：几位大脑各自独立作答，再讨论、互相挑战，形成共识后给你一个团队结论。想指定谁做、按什么顺序做，就用 @。图片和文件可以直接拖进来或粘贴。</p>
+    <div class="team">${enabledMembers().map((m) => `<div><b>${orbHTML(m.id, 'sm')}${esc(m.name)}</b><span>${esc(m.strengths)}</span></div>`).join('')}</div>
+    <div class="tries">${tries.map((t) => `<button data-try>${esc(t)}</button>`).join('')}</div></div>`;
+  translateIn(f.firstElementChild);
+}
+export function renderFeed() {
+  const st = C(), f = feedEl();
+  if (!f) return;
+  f.innerHTML = ''; nodes.clear();
+  const c = st.conv;
+  if (c && c.kind === 'group') {
+    const meets = [...st.kids.values()].filter((x) => x.kind === 'meeting');
+    // 句子中间夹着名字，整句按界面语言写（翻译表认不出被名字拆开的半句）
+    const who = groupWho(c);
+    if (!meets.length) f.innerHTML = '<div class="ghint" data-raw>' + esc(EN() ? 'Talking here starts a discussion with ' + who + ': each answers on their own first, then they discuss and reach a conclusion.' : '在群里说话，就是 ' + who + ' 一起讨论：各自先独立回答，再讨论出结论。') + '</div>';
+    for (const k of meets) { f.appendChild(htmlEl(meetBlockHTML(k))); (k.messages || []).forEach((m: Json) => putMsg(m, false, k.id)); }
+    (c.messages || []).forEach((m: Json) => putMsg(m));
+    scrollDown();
+    return;
+  }
+  if (!c || !c.messages.length) renderEmpty(); else { c.messages.forEach((m: Json) => putMsg(m)); scrollDown(); }
+  if (c && c.kind === 'dm') loadFolds();
+}
+
+// 队友私聊：主脑和这位队友的工作往来折叠成一行，点开才看
+const foldOpen = new Set<string>(); let foldT: any = 0;
+export function foldsSoon() { const c = C().conv; if (c && c.kind === 'dm') { clearTimeout(foldT); foldT = setTimeout(loadFolds, 300); } }
+const F_ST: Record<string, string> = { working: '打螺丝中', waiting: '等前面的人', review: '等验收', done: '已完成' };
+async function loadFolds() {
+  const st = C();
+  if (!st.conv || st.conv.kind !== 'dm') return;
+  const cid = st.cur, peer = st.conv.peer;
+  let j: Json; try { j = await (await fetch('/api/dm/work?member=' + encodeURIComponent(peer))).json(); } catch (_) { return; }
+  if (C().cur !== cid) return;
+  const feed = feedEl(); feed.querySelectorAll(':scope > .fold').forEach((x) => x.remove());
+  if ((j.tasks || []).length && feed.querySelector('.empty')) feed.innerHTML = '';
+  for (const t of j.tasks || []) {
+    C().kids.set(t.id, t);
+    const open = foldOpen.has(t.id);
+    const html = '<div class="fold" data-task="' + t.id + '" data-conv="' + t.id + '"><button class="foldbtn" aria-expanded="' + open + '"><span>' + esc(t.messages.length + ' 条消息往来：') + '</span>' + stillImg(mainId(), 20) + '<b data-raw>' + esc(mainName()) + '</b><span class="fst">· ' + (F_ST[t.state] || '') + '</span><svg class="i chev' + (open ? ' up' : '') + '"><use href="#i-chev"/></svg></button><div class="foldbody"' + (open ? '' : ' hidden') + '>' + t.messages.map((m: Json) => msgHTML(m, t.id)).join('') + '</div></div>';
+    const el = htmlEl(html);
+    const after = [...feed.children].find((r) => (r as HTMLElement).dataset && (r as HTMLElement).dataset.ts && +(r as HTMLElement).dataset.ts! > t.created);
+    if (after) feed.insertBefore(el, after); else feed.appendChild(el);
+    el.querySelector('.foldbtn')!.addEventListener('click', () => {
+      const body = el.querySelector('.foldbody') as HTMLElement, op = !!body.hidden; body.hidden = !op;
+      el.querySelector('.foldbtn')!.setAttribute('aria-expanded', String(op)); el.querySelector('.chev')!.classList.toggle('up', op);
+      if (op) foldOpen.add(t.id); else foldOpen.delete(t.id);
+    });
+    scan(el);
+  }
+}
+
+// 每秒：计时器走字、黑话标签换一换
+setInterval(() => {
+  document.querySelectorAll<HTMLElement>('#feed .timer, #board .timer').forEach((t) => { t.textContent = dur(Date.now() - Number(t.dataset.start)); });
+  const c = C().conv;
+  if (c) document.querySelectorAll<HTMLElement>('#feed [data-fun]').forEach((x) => { const m = c.messages.find((y: Json) => y.id === x.dataset.fun); if (m) { const v = funLabel(m); if (x.textContent !== v) x.textContent = v; } });
+}, 1000);
+
+// ---------------------------------------------------------------- 消息里的按钮（一个监听管全部）
+export type FeedHooks = { openConv: (id: string) => void; openMate: (id: string) => void; openFile: (rel: string, conv: string) => void; openPreview: (rel: string, conv: string) => void; setInput: (text: string) => void; openMemory: () => void; openSkill: (k: Json) => void; distillSkill: (msg: string) => void };
+const convAt = (b: Element) => { const r = b.closest('[data-conv]') as HTMLElement | null; return (r && r.dataset.conv) || C().cur || ''; };
+export function onFeedClick(e: MouseEvent, h: FeedHooks) {
+  const t = e.target as Element;
+  const b = t.closest('[data-try],[data-escalate],[data-decide],[data-plan],[data-openmem],[data-img],a.flink,[data-reveal],[data-preview],[data-openmeet],[data-gomate],[data-openskill],[data-saveskill]') as HTMLElement | null;
+  if (!b) return;
+  const d = b.dataset;
+  if (d.try !== undefined) { h.setInput(b.textContent || ''); return; }
+  if (d.escalate) { (b as HTMLButtonElement).disabled = true; post('discuss', { conv: convAt(b), msg: d.escalate }).then((j) => { if (j.error) { toast(j.error); (b as HTMLButtonElement).disabled = false; } }); return; }
+  if (d.decide) {
+    const row = b.closest('.row') || b.parentElement!;
+    row.querySelectorAll<HTMLButtonElement>('[data-decide]').forEach((x) => { x.disabled = true; });
+    post('decide', { conv: convAt(b), msg: d.decide, option: d.key }).then((j) => { if (j.error) { toast(j.error); row.querySelectorAll<HTMLButtonElement>('[data-decide]').forEach((x) => { x.disabled = false; }); } });
+    return;
+  }
+  if (d.plan) {
+    const row = b.closest('.row') || b.parentElement!;
+    row.querySelectorAll<HTMLButtonElement>('[data-plan]').forEach((x) => { x.disabled = true; });
+    post('plan', { conv: convAt(b), msg: d.plan, action: d.act }).then((j) => { if (j.error) { toast(j.error); row.querySelectorAll<HTMLButtonElement>('[data-plan]').forEach((x) => { x.disabled = false; }); } });
+    return;
+  }
+  if (d.openmem !== undefined) { h.openMemory(); return; }
+  if (d.img) { e.preventDefault(); h.openPreview(d.rel || '', d.pconv || convAt(b)); return; }
+  if (b.matches('a.flink')) { e.preventDefault(); h.openFile(d.file || '', C().cur || ''); return; }
+  if (d.reveal) { post('open', { conv: d.pconv || convAt(b), file: d.reveal }); return; }
+  if (d.preview) { h.openPreview(d.preview, d.pconv || convAt(b)); return; }
+  if (d.openmeet) { h.openConv(d.openmeet); return; }
+  if (d.gomate) { h.openMate(d.gomate); return; }
+  if (d.openskill !== undefined) { const k = C().skills.find((x) => x.id === d.openskill); if (k) h.openSkill(k); else toast('这个技能已经不在技能库里了'); return; }
+  if (d.saveskill) { h.distillSkill(d.saveskill); return; }
+}
+
+export function markRead() { markSeen(C().cur); bump(); }

@@ -1,0 +1,20 @@
+<!-- 从老页面 public/index.html 原样拷来（split.html）。聊天整个搬到新页面之前，两边改动要同步 -->
+<!-- 顶上一行：这块面板是什么 + 明确写着"关闭"的按钮（只关这块面板；Windows 右上角的 × 是关整个窗口的，离它远一点、长得也不一样） -->
+  <div class="sph">
+    <span class="spk spk-file"><svg class="i"><use href="#i-file"/></svg></span><span class="spk spk-web"><svg class="i"><use href="#i-globe"/></svg></span>
+    <b id="spName" data-raw></b><b id="spWebName">内置浏览器</b>
+    <a class="ibtn" id="spOpen" target="_blank" rel="noopener" title="在新窗口打开"><svg class="i"><use href="#i-open"/></svg></a><a class="ibtn" id="spDown" title="下载原文件"><svg class="i"><use href="#i-down"/></svg></a>
+    <button class="spx" id="spClose" title="关闭预览（Esc）"><svg class="i"><use href="#i-x"/></svg><span>关闭</span></button>
+    <button class="spx" id="bClose" title="关闭浏览器（Esc）"><svg class="i"><use href="#i-x"/></svg><span>关闭</span></button>
+  </div>
+  <div class="spbar" id="spBar">
+    <button class="ibtn" id="bBack" title="后退"><svg class="i"><use href="#i-back"/></svg></button>
+    <button class="ibtn" id="bFwd" title="前进"><svg class="i"><use href="#i-fwd"/></svg></button>
+    <button class="ibtn" id="bReload" title="刷新"><svg class="i"><use href="#i-reload"/></svg></button>
+    <input id="bUrl" spellcheck="false" autocomplete="off" placeholder="输入网址或要搜索的内容">
+    <span class="bdrv" id="bDriver" hidden data-raw></span>
+  </div>
+  <div class="spweb" id="spWeb"><p id="bTip">在上面输入网址打开网页。队友（目前是 Claude）也能用这个浏览器帮你查资料、操作网页，点按钮和填表前会先问你。</p></div>
+  <iframe id="spFrame" title="预览"></iframe>
+  <div class="spimg" id="spImg" hidden><img alt=""></div>
+  <div class="spmsg" id="spMsg" hidden><p>这里打不开 PDF 预览。点上面的"在新窗口打开"用浏览器看，或者下载原文件。</p></div>

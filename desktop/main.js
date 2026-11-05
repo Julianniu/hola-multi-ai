@@ -323,6 +323,8 @@ span{font-size:12px;letter-spacing:.2em;color:${c.ink3}}
     // 把内置浏览器交给后台（用后台所在那份程序里的 lib/browser.js；老版本程序没有这个文件就算了）
     browser = createBrowser(() => win);
     try { require(path.join(code.dir, 'lib', 'browser.js')).setBackend(browser); } catch (_) {}
+    // 外壳 6.0 起：编程模式的完整终端（node-pty）交给后台；老版本程序没有 lib/code/term.ts 就算了
+    try { const pb = require('./pty').makeBackend(); if (pb) require(path.join(code.dir, 'lib', 'code', 'term.ts')).setBackend(pb); } catch (_) {}
     if (UPDATES) {
       runningVersion = code.version;
       setTimeout(() => checkUpdates(code.version), Number(process.env.HOLA_UPDATE_DELAY_MS) || 8000);

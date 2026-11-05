@@ -6,9 +6,13 @@
   const LANG = store.get('hola.lang') || guess;
 
   const D = {
+    // 5.0 新页面：搜索所有对话
+    '搜索所有对话': 'Search all chats', '清空': 'Clear', '私聊': 'Private chat', '群聊里': 'Group', '群里的讨论': 'Group discussion', '派出去的活': 'Delegated work',
+    '搜索中…': 'Searching…', '没找到。换个说法，或者少打几个字试试。': 'Nothing found. Try other words, or fewer of them.',
     // 侧边栏 / 顶部
     '光辉联合': 'Union of light', '新对话': 'New chat', '你': 'You', '我': 'Me', '系统': 'System',
     '点这里设置头像和偏好': 'Set your avatar and preferences', '队友': 'Teammates', '设置': 'Settings',
+    '聊天': 'Chat', '创作': 'Create', '编程': 'Code', '模式': 'Mode',
     '切换深浅色': 'Toggle dark mode', '对话列表': 'Chats', '队友状态': 'Teammate status',
     '检查中': 'Checking', '检查中…': 'Checking…', '对话记忆': 'Memory', '文件夹': 'Folder',
     '添加图片或文件': 'Add images or files', '说说要做什么，@ 谁就让谁来': 'Describe the task. @ someone to assign it',
@@ -393,6 +397,7 @@
   };
 
   const P = [
+    [/^找到 (\d+\+?) 条$/, (m, n) => `${n} found`],
     [/^授权 (\d+) 天$/, (m, n) => `${n}-day auth`],
     [/^授权还剩 (\d+) 天$/, (m, n) => `Auth: ${n} days left`],
     [/^(\d+) 件等你处理$/, (m, n) => `${n} waiting for you`],
@@ -403,6 +408,8 @@
     [/^大脑 · 参加开会 · 现在用 (.+)$/, (m, x) => `Brain · joins meetings · using ${x}`],
     [/^帮手 · 只接活，不开会 · 现在用 (.+)$/, (m, x) => `Helper · takes work, no meetings · using ${x}`],
     [/^在办 · (.+)$/, (m, x) => `In progress · ${x}`],
+    [/^事项 ·$/, () => 'Task ·'], [/^在办 ·$/, () => 'In progress ·'],
+    [/^· (.+)$/, (m, x) => (D[x] ? '· ' + D[x] : undefined)],
     [/^事项 · (.+)$/, (m, x) => `Task · ${x}`],
     [/^议题：(.+)$/, (m, x) => `Topic: ${x}`],
     [/^找 (.+) 做什么？$/, (m, x) => `What should ${x} do?`],
@@ -493,7 +500,9 @@
   window.HOLA_LANG = LANG;
   window.t = tr;
   window.setHolaLang = (l) => { store.set('hola.lang', l); };
-  if (LANG === 'en') {
+  // 5.0 新页面（React）只借用词典：自己调用 tr / translate，不开自动翻译（会和 React 抢着改文字）
+  window.HOLA_I18N = { D, P, lang: LANG };
+  if (LANG === 'en' && !window.HOLA_NO_OBSERVE) {
     document.documentElement.lang = 'en';
     const oc = window.confirm.bind(window);
     window.confirm = (m) => oc(tr(m));

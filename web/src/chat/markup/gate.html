@@ -1,0 +1,29 @@
+<!-- 从老页面 public/index.html 原样拷来（gate.html）。聊天整个搬到新页面之前，两边改动要同步 -->
+<div id="splash" aria-hidden="true"><div class="sp-in"><svg class="sp-logo" viewBox="0 0 256 256"><use href="#hola-logo"/></svg><canvas id="splashMerc"></canvas><div class="sp-name">HolaBot</div><div class="sp-sub">光辉联合</div></div></div>
+<div id="loginGate" hidden>
+  <div class="lg-card">
+    <span class="lg-av" aria-hidden="true"><canvas id="lgMerc"></canvas></span>
+    <div id="lgStep1">
+      <h1>登录 / 注册 HolaBot</h1>
+      <p class="lg-sub">没有账号？输入邮箱就会自动注册</p>
+      <input id="lgEmail" type="email" autocomplete="email" placeholder="输入你的邮箱" aria-label="输入你的邮箱">
+      <button class="lg-btn" id="lgSend" type="button">获取验证码</button>
+      <label class="lg-agree" id="lgAgreeRow"><input type="checkbox" id="lgAgree"><span>我已阅读并同意 <a href="https://hola-ai.app/terms/" target="_blank" rel="noopener">《用户协议》</a>和<a href="https://hola-ai.app/privacy/" target="_blank" rel="noopener">《隐私政策》</a></span></label>
+    </div>
+    <div id="lgStep2" hidden>
+      <h1>输入验证码</h1>
+      <p class="lg-sub">已发到 <b id="lgTo" data-raw></b><a href="#" id="lgBack">换个邮箱</a></p>
+      <div class="lg-otp" id="lgOtp"><input inputmode="numeric" maxlength="1" aria-label="第 1 位"><input inputmode="numeric" maxlength="1" aria-label="第 2 位"><input inputmode="numeric" maxlength="1" aria-label="第 3 位"><span class="lg-dash"></span><input inputmode="numeric" maxlength="1" aria-label="第 4 位"><input inputmode="numeric" maxlength="1" aria-label="第 5 位"><input inputmode="numeric" maxlength="1" aria-label="第 6 位"></div>
+      <button class="lg-btn" id="lgGo" type="button">登录</button>
+      <div class="lg-foot"><a href="#" id="lgResend">重新发送</a><span class="lg-dot">·</span><span>没收到就看看垃圾邮件</span></div>
+    </div>
+    <div id="lgStep3" hidden>
+      <h1>欢迎加入 HolaBot</h1>
+      <p class="lg-sub">怎么称呼你？队友们会这样叫你</p>
+      <input id="lgName" maxlength="30" autocomplete="nickname" placeholder="比如：老王" aria-label="你的称呼">
+      <button class="lg-btn" id="lgNameGo" type="button">开始使用</button>
+      <div class="lg-foot"><a href="#" id="lgSkip">先跳过</a></div>
+    </div>
+    <div class="lg-err" id="lgErr" role="alert"></div>
+  </div>
+</div>

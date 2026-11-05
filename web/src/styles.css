@@ -1,0 +1,193 @@
+/* 新页面（编程、创作）的样式：底子是聊天页的 app.css（层次、颜色、水银都一样），这里只补新东西 */
+@import './proto-base.css';
+
+#root{display:contents}
+.side-body{display:flex;flex-direction:column;flex:1;min-height:0}
+.empty-big{margin:auto;color:var(--ink3);font-size:14px}
+.sechead .shbtns{display:flex;gap:2px}
+.sechead .shbtns button{width:24px;height:24px;border-radius:7px;display:grid;place-items:center;color:var(--ink3)}
+.sechead .shbtns button:hover{background:var(--wash);color:var(--ink)}
+.sechead .shbtns svg.i{width:14px;height:14px}
+.prow{cursor:pointer}
+.prow .px{margin-left:auto;width:24px;height:24px;border-radius:8px;display:grid;place-items:center;color:var(--ink3);opacity:0;transition:opacity .2s}
+.prow:hover .px,.prow:focus-within .px{opacity:1}
+.prow .px:hover{background:var(--wash2);color:var(--ink)}
+.prow .px svg.i{width:13px;height:13px}
+.openbig{display:flex;align-items:center;gap:10px;width:100%;padding:12px;border-radius:14px;border:1px dashed var(--ink3);color:var(--ink2);font-size:13.5px}
+.openbig:hover{background:var(--wash);color:var(--ink)}
+.tree{flex:1;min-height:0;overflow:auto;padding:0 10px 12px}
+.tr{height:27px;gap:6px;padding-right:8px}
+.tr .nm{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.tr.heavy{opacity:.55}
+.tr .chev{width:12px;height:12px;flex:none;transition:transform .15s}
+.tr .sp14{width:12px;flex:none}
+.tr .dot{width:7px;height:7px;border-radius:50%;background:var(--warn);flex:none;margin-left:auto}
+.tr .dot+.mk{margin-left:6px}
+.tr .mk{margin-left:auto}
+.tr .mk-A{color:var(--ok)}.tr .mk-D{color:var(--bad)}
+
+.codemain{display:flex;flex-direction:column}
+.codemain .etabs{overflow-x:auto;scrollbar-width:thin}
+.etab{white-space:nowrap;flex:none}
+.etab .tx{display:inline-grid;place-items:center;width:18px;height:18px;border-radius:6px;margin-left:2px;color:var(--ink3);font-size:15px;line-height:1}
+.etab .tx:hover{background:var(--wash2);color:var(--ink)}
+.etabs .hbtn.on{background:var(--sel);color:var(--ink)}
+.crumbs .cpath{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.crumbs .btn{margin:0 0 0 auto;display:inline-flex;align-items:center;gap:6px}
+.crumbs kbd{font:11px var(--mono);opacity:.7}
+.warnline{margin-left:auto;font-size:12px;color:var(--warn)}
+.edarea{flex:1;min-height:0;position:relative}
+.monaco-host{position:absolute;inset:0}
+.edempty{position:absolute;inset:0;display:grid;place-items:center;color:var(--ink3);font-size:13.5px;padding:24px;text-align:center}
+.edimg{position:absolute;inset:0;display:grid;place-items:center;padding:24px;overflow:auto}
+.webprev{position:absolute;inset:0;display:flex;flex-direction:column;background:var(--paper)}
+.webprev .wbar{display:flex;align-items:center;gap:8px;padding:6px 10px;border-bottom:.5px solid var(--line)}
+.webprev .wbar input{flex:1;min-width:0;height:28px;border-radius:9px;border:.5px solid var(--line);background:var(--field,transparent);color:var(--ink);padding:0 10px;font:12.5px var(--mono)}
+.webprev .wbar .ibtn{width:28px;height:28px}
+.webprev .wbar .lk{white-space:nowrap;font-size:12.5px}
+.webprev iframe{flex:1;width:100%;border:0;background:#fff}
+.webprev .wnote{margin:0;padding:5px 12px;font-size:11.5px;color:var(--ink3);border-top:.5px solid var(--line)}
+.ttabs .pv{display:inline-flex;align-items:center;gap:5px;margin-left:6px;max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ttabs .pv .i{width:14px;height:14px}
+.edimg img{max-width:100%;max-height:100%;border-radius:12px;box-shadow:0 0 0 .5px var(--line)}
+.welcome{margin:auto;max-width:520px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:10px;padding:24px}
+.welcome h2{margin:6px 0 0;font-size:22px}
+.welcome p{margin:0;color:var(--ink2);font-size:14px;line-height:1.75}
+.welcome .btn{margin-top:8px}
+.welcome svg.big{width:40px;height:40px;color:var(--ink3)}
+
+.term .xt{position:absolute;inset:6px 10px 6px 14px}
+.term .tout{position:relative;padding:0;white-space:normal}
+.term .xterm{height:100%}
+.term .xterm .xterm-viewport{background:transparent!important}
+.term .xterm-screen{background:transparent}
+.ttabs .etab svg.i{width:13px;height:13px}
+
+.taskbar{display:flex;align-items:center;gap:8px;padding:0 14px 6px}
+.taskbar select{flex:1;min-width:0;height:30px;border:0;border-radius:10px;padding:0 8px;background:var(--wash);color:var(--ink);font:inherit;font-size:12.5px}
+.mate .chev90{transform:rotate(90deg)}
+.freebox{cursor:pointer}
+.pick .none{margin:2px 10px 8px;font-size:12px;color:var(--ink3)}
+.pick button:disabled{opacity:.5;cursor:default}
+.pick .av2{--s:22px}
+.ahint{margin:auto 4px;color:var(--ink2);font-size:13px;line-height:1.7}
+.ahint ul{margin:6px 0 10px;padding-left:1.2em}
+.muted{color:var(--ink3)}
+.nochg{margin-top:6px;font-size:12px;color:var(--ink3)}
+.chg .ch .a,.chg .ch .d{font-family:var(--mono);font-size:12px}
+.chg .ch .a{color:var(--ok)}.chg .ch .d{color:var(--bad)}
+.chg .lk svg.i{width:13px;height:13px;vertical-align:-2px;margin-right:3px}
+.chg .st{width:18px;height:18px;border-radius:6px;display:grid;place-items:center;font-size:10.5px;font-weight:700;flex:none;background:var(--wash);color:var(--ink2)}
+.chg .st-added{color:var(--ok)}.chg .st-deleted{color:var(--bad)}.chg .st-modified{color:var(--warn)}
+.afeed .row.boss{justify-content:flex-end}
+.afeed .row.boss .col{max-width:88%}
+.afeed .md pre{white-space:pre-wrap;overflow-wrap:anywhere}
+.afeed .steps{max-height:260px;overflow:auto}
+.passrow canvas.merc{width:34px;height:34px}
+
+/* 开关：和设置里的一样，圆点是一颗静止的水银珠 */
+input.msw{-webkit-appearance:none;appearance:none;position:relative;flex:none;width:40px;height:24px;margin:0;padding:0;border-radius:12px;background:var(--track);box-shadow:inset 0 1px 2px rgba(0,0,0,.18),inset 0 0 0 .5px rgba(0,0,0,.12);cursor:pointer;transition:background .3s}
+input.msw::before{content:"";position:absolute;top:-3px;left:-4px;width:30px;height:30px;background:var(--bead,radial-gradient(circle at 38% 30%,#FFFFFF,#C9CDD3 40%,#6E747E 72%,transparent 74%)) center/contain no-repeat;transition:left .5s cubic-bezier(.34,1.56,.64,1),transform .18s}
+input.msw:checked{background:var(--trackOn)}
+input.msw:checked::before{left:14px}
+input.msw:active::before{transform:scale(1.12,.86)}
+input.msw:focus-visible{outline:2px solid var(--ink3);outline-offset:2px}
+
+canvas.mbar{display:block;width:100%;height:28px}
+#askDlg .field{margin:0 0 12px}
+#askDlg input{width:100%}
+#codeInput{flex:1;border:0;outline:0;resize:none;background:transparent;padding:8px 2px;min-height:40px;max-height:220px;line-height:1.6;color:var(--ink);font:inherit}
+#codeInput::placeholder{color:var(--ink3)}
+.cf .btn{white-space:nowrap;display:inline-flex;align-items:center;gap:4px}
+.chg .lk{white-space:nowrap}
+
+.asks{display:flex;flex-direction:column;gap:8px;padding:0 12px 8px}
+.askcard{padding:12px 14px;border-radius:16px;background:var(--float);-webkit-backdrop-filter:blur(22px);backdrop-filter:blur(22px);box-shadow:0 0 0 .5px var(--ring),inset 0 1px 0 var(--hi),var(--floatSh);font-size:13px;display:flex;flex-direction:column;gap:8px}
+.askcard b{font-weight:600}
+.askcard p{margin:0;color:var(--ink2);line-height:1.6}
+.askcard pre{margin:0;padding:8px 10px;border-radius:10px;background:var(--wash);font:12.5px/1.5 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere;max-height:160px;overflow:auto}
+.askrow{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.askrow .btn{margin:0}
+.askrow input{flex:1;min-width:120px;height:32px;border:0;border-radius:10px;padding:0 10px;background:var(--field);box-shadow:inset 0 0 0 .5px var(--ring);color:var(--ink);font:inherit;font-size:13px}
+
+/* ---------- 创作：画布（React Flow 的颜色改成 HolaBot 的） ---------- */
+.cvmain{display:flex;flex-direction:column}
+.cvmain .cv{position:relative;flex:1}
+.cv .react-flow{background:transparent;--xy-edge-stroke:var(--ink3);--xy-edge-stroke-selected:var(--accent);--xy-connectionline-stroke:var(--accent);--xy-handle-background-color:var(--float);--xy-handle-border-color:var(--accent);--xy-selection-background-color:rgba(37,99,235,.08);--xy-selection-border:1px dashed var(--accent);--xy-controls-button-background-color:var(--float);--xy-controls-button-background-color-hover:var(--wash2);--xy-controls-button-color:var(--ink2);--xy-controls-button-border-color:var(--line);--xy-attribution-background-color:transparent}
+.cv .react-flow__edge-path{stroke-width:2}
+.cv .react-flow__edge.selected .react-flow__edge-path{stroke:var(--accent)}
+.cv .react-flow__edge.auto .react-flow__edge-path{stroke-dasharray:6 6}
+.cv .react-flow__controls{border-radius:14px;overflow:hidden;box-shadow:0 0 0 .5px var(--ring),var(--floatSh);top:64px!important;right:6px!important}
+.cv .react-flow__controls-button{width:32px;height:32px}
+.cv .react-flow__node{font-family:var(--ui);color:var(--ink)}
+.cv .react-flow__node.selected>.nd,.cv .nd.sel{box-shadow:0 0 0 1.5px var(--accent),0 12px 30px rgba(37,99,235,.16)}
+.cv .nd{position:relative}
+.cv .nd .nh .nt{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.cv .nd .nh .mn{font-size:11.5px;color:var(--ink3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:130px}
+.cv .nd img.ph,.cv .nd video.ph{display:block;width:100%;height:auto;max-height:260px;object-fit:contain;background:var(--wash);border-radius:12px}
+.cv .nd .ph.empty{height:90px;display:grid;place-items:center;color:var(--ink3);font-size:12px}
+.cv .react-flow__handle.port{width:20px;height:20px;border-radius:50%;background:var(--float);border:0;box-shadow:0 0 0 1px var(--accent);color:var(--accent);font-size:14px;line-height:19px;text-align:center}
+.cv .react-flow__handle.port.source{right:-10px}
+.cv .react-flow__handle.port.target{left:-10px;width:14px;height:14px}
+.cv .nd.note{display:flex;flex-direction:column}
+.cv .ntext{flex:1;margin:0 10px 10px;border:0;resize:none;background:transparent;color:var(--ink);font:13px/1.6 var(--ui);outline:none}
+.cv .frame{border-radius:20px;border:1.5px dashed var(--ink3);background:color-mix(in srgb,var(--wash) 60%,transparent)}
+.cv .frame.sel{border-color:var(--accent)}
+.cv .ftitle{margin:8px 12px;border:0;background:transparent;font:600 13px var(--ui);color:var(--ink2);outline:none;width:calc(100% - 24px)}
+.cv .rz{border-color:var(--accent)!important}
+.cv .rzh{background:var(--float)!important;border:1px solid var(--accent)!important;width:9px!important;height:9px!important;border-radius:3px!important}
+.gen .grid{display:grid;gap:6px;grid-template-columns:repeat(2,minmax(0,1fr));margin-bottom:8px}
+.gen .grid.n1{grid-template-columns:1fr}
+.gen .phb{padding:0;border-radius:12px;overflow:hidden;box-shadow:0 0 0 .5px var(--line)}
+.gen .phb.pick{box-shadow:0 0 0 2px var(--accent)}
+.gen .phb img.ph{max-height:200px;object-fit:cover;aspect-ratio:1}
+.gen .grid.n1 .phb img.ph{aspect-ratio:auto;max-height:260px;object-fit:contain}
+.gen .wait{display:flex;flex-direction:column;align-items:center;gap:6px;padding:14px 0;font-size:12px;color:var(--ink3)}
+.gen .err{font-size:12px;color:var(--bad);background:color-mix(in srgb,var(--bad) 8%,transparent);border-radius:10px;padding:6px 8px;margin-bottom:8px;overflow-wrap:anywhere}
+.gen .stat .sp{flex:1}
+.cvtitle{height:30px;border:0;border-radius:9px;padding:0 8px;background:var(--field);box-shadow:inset 0 0 0 .5px var(--ring);font:600 13.5px var(--ui);color:var(--ink);width:200px}
+.cvbar b[role=button]{cursor:text}
+.cvrow{cursor:pointer}
+.cvrow .cvt{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;flex:1}
+.cvrow .px{margin-left:auto;width:24px;height:24px;border-radius:8px;display:grid;place-items:center;color:var(--ink3);opacity:0;transition:opacity .2s}
+.cvrow:hover .px,.cvrow:focus-within .px{opacity:1}
+.cvrow .px svg.i{width:13px;height:13px}
+.assets .vid{display:grid;place-items:center;color:var(--ink3);background:var(--wash)}
+.assets button.up{aspect-ratio:1;border-radius:12px;border:1px dashed var(--ink3);display:grid;place-items:center;font-size:12px;color:var(--ink3)}
+.where .lk{padding:2px 0}
+.ihint{font-size:13px;line-height:1.7;color:var(--ink2)}
+.ihint ol{padding-left:1.2em;margin:6px 0}
+.msel .no{margin-left:auto;font-size:11.5px;color:var(--ink3)}
+.mpick{position:absolute;z-index:30}
+.insp{position:relative}
+.provgrid .mkcard{min-height:64px}
+.mkhead .sp{flex:1}
+.mkhead .btn{margin:0}
+
+.md code.flink{cursor:pointer;color:var(--link)}
+.md code.flink:hover{text-decoration:underline}
+
+/* 桌面版外壳 3.0 起右上角是页面自己画的窗口按钮：最右边那块面板的顶部给它让出位置（和聊天页一样） */
+body.own-ctl .split .aih{padding-right:140px}
+body.own-ctl .split.insp .sph{padding-right:140px}
+body.own-ctl:not(:has(.split)) .codemain .etabs{padding-right:140px}
+
+/* 聊天：搜索所有对话（侧栏） */
+.csearch{position:relative;display:flex;align-items:center;margin:8px 10px 2px;height:34px;border-radius:11px;background:var(--field,rgba(127,127,127,.08));box-shadow:inset 0 0 0 .5px var(--line)}
+.csearch>.i{position:absolute;left:10px;width:15px;height:15px;color:var(--ink3);pointer-events:none}
+.csearch input{flex:1;min-width:0;height:100%;border:0;background:transparent;color:var(--ink);font:13px var(--ui);padding:0 30px 0 32px;outline:none}
+.csearch input::-webkit-search-cancel-button{display:none}
+.csearch:focus-within{box-shadow:inset 0 0 0 1.5px var(--accent,#2563EB)}
+.csearch .cx{position:absolute;right:5px;width:24px;height:24px;border:0;border-radius:8px;background:transparent;color:var(--ink3);display:grid;place-items:center;cursor:pointer}
+.csearch .cx:hover{background:var(--sel,rgba(127,127,127,.12));color:var(--ink)}
+.csearch .cx .i{width:14px;height:14px}
+.sresults .shit{display:flex;flex-direction:column;gap:2px;width:100%;text-align:left;border:0;background:transparent;color:var(--ink);padding:8px 10px;border-radius:12px;cursor:pointer;font:inherit}
+.sresults .shit:hover{background:var(--sel,rgba(127,127,127,.1))}
+.sresults .sl{display:flex;align-items:baseline;gap:8px;min-width:0}
+.sresults .sl b{flex:1;min-width:0;font-size:13.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sresults .sl .tm{font-size:11px;color:var(--ink3);flex:none}
+.sresults .sw{display:flex;gap:6px;font-size:11.5px;color:var(--ink3);min-width:0;white-space:nowrap;overflow:hidden}
+.sresults .sw em{font-style:normal}
+.sresults .sn{font-size:12.5px;line-height:1.5;color:var(--ink2);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;word-break:break-all}
+.sresults mark{background:color-mix(in srgb,var(--accent,#2563EB) 22%,transparent);color:inherit;border-radius:3px;padding:0 1px}
+#feed .row.hit .bubble{box-shadow:0 0 0 2px var(--accent,#2563EB);transition:box-shadow .3s}

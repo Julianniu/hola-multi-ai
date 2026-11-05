@@ -118,6 +118,24 @@ html[lang="zh-CN"] [data-l="zh"],html[lang="en"] [data-l="en"]{display:block}
 <li>删除这个对话时，只删 Hola 自己放进去的东西（.hola 文件夹、对话记忆、文字版），你的文件一个不动。一个文件夹同一时间只能给一个对话用。</li>
 </ul>
 
+<h2>编程模式（5.0）</h2>
+<ul>
+<li>点左上角的 <b>编程</b>，再点 <b>打开文件夹</b>，选你电脑上的一个代码文件夹。左边是文件树，中间是编辑器（Ctrl+S 保存）和终端，右边跟搭子说要做什么。</li>
+<li>搭子在右上角选：电脑上登录了 Claude Code、Codex、Gemini 或 CodeBuddy 的，直接用它们；也可以选你在队友里配的 API 模型（比如 DeepSeek），由 Hola 的 Wick 引擎带着干活。</li>
+<li>每一轮做完，下面会列出改了哪些文件：点 <b>看对比</b> 看改之前和改之后，点 <b>撤销</b> 退回一个文件或整轮。你之后自己又改过的文件，撤销前会先问你。</li>
+<li>想让别的队友看看改得对不对，点 <b>审一下</b>，选一位队友。它只看不改，有问题会列出来，点一下就能交回去按意见改。</li>
+<li><b>放手干</b> 开着时，搭子直接改文件、跑命令；关掉后，每条命令都会弹出来等你点同意（Codex、Gemini 用它们自己的安全模式）。</li>
+<li>项目里的 CLAUDE.md、AGENTS.md 不会被挪走，Hola 会读给搭子看；项目里的“钩子”不会被执行。桌面版装了新版安装包就有完整终端，没装的是简化终端（一行一条命令）。</li>
+</ul>
+
+<h2>创作模式（5.0）</h2>
+<ul>
+<li>点左上角的 <b>创作</b>，新建一块画布。上传或直接拖进图片、视频，加 <b>文字</b>，再加 <b>图片生成</b> 或 <b>视频生成</b> 节点。</li>
+<li>从节点右边的 <b>+</b> 拖一根线连到生成节点：图片当参考图（视频里第一张当首帧、第二张当尾帧），文字接在提示词后面。在右边选模型、写提示词、点生成。</li>
+<li>先在 <b>创作模型</b> 里填你自己在各家拿的 Key（火山方舟、阿里百炼、硅基流动、可灵、MiniMax、智谱、腾讯混元、OpenAI、Google，或者中转站）。钱扣在你那边的账户，Key 只存在这台电脑上。</li>
+<li>每次的结果都留在节点里，能往前翻；图片、视频都下载到“文档\Hola\创作”里。满意的那张点一下，连到下一个节点就用它。</li>
+</ul>
+
 <h2>连接外部工具（MCP）</h2>
 <ul>
 <li>打开 <b>设置 → 连接</b>，在"添加"里选一个：<b>钉钉</b>（现成模板）、<b>远程 MCP（网址）</b> 或 <b>本机命令</b>。也可以点"从别的应用导入"，把这台电脑上 Claude、Cursor 里已经配好的服务搬过来，或者粘贴服务说明里的 <code>{"mcpServers": …}</code> 配置。</li>
@@ -252,6 +270,24 @@ html[lang="zh-CN"] [data-l="zh"],html[lang="en"] [data-l="en"]{display:block}
 <li>Each chat has its own folder by default (in Documents\Hola). Click <b>Folder</b> in the header to switch it to a folder already on your PC, such as one holding your campaign files: in the desktop app click "Choose folder…", or paste the path.</li>
 <li>From then on teammates read your files and save their work in that folder. Existing files are not moved; teammates are told to read before changing and never to delete or reorganise your files.</li>
 <li>Deleting the chat removes only what Hola put there (the .hola folder, the chat memory, text versions), never your files. A folder can belong to one chat at a time.</li>
+</ul>
+
+<h2>Code mode (5.0)</h2>
+<ul>
+<li>Click <b>Code</b> at the top left, then <b>Open folder</b> and pick a code folder on your computer. The file tree is on the left, the editor (Ctrl+S saves) and a terminal are in the middle, and you tell your teammate what to do on the right.</li>
+<li>Pick the teammate at the top right: Claude Code, Codex, Gemini or CodeBuddy if you are signed in to them on this computer, or an API model you added as a teammate (such as DeepSeek), run by Hola's Wick engine.</li>
+<li>After each turn the changed files are listed: <b>Diff</b> shows before and after, <b>Undo</b> reverts one file or the whole turn. If you edited a file yourself afterwards, Hola asks before undoing it.</li>
+<li>For a second opinion click <b>Review</b> and pick a teammate. It reads but changes nothing; if it finds problems, one click hands them back to be fixed.</li>
+<li>With <b>Hands-off</b> on, the teammate edits and runs commands directly; turn it off and each command waits for your OK (Codex and Gemini use their own safe modes).</li>
+<li>Your project's CLAUDE.md and AGENTS.md stay where they are and Hola passes them to the teammate; project hooks are never run. The desktop app has a full terminal after installing the latest installer; otherwise you get a simple one (one command per line).</li>
+</ul>
+
+<h2>Create mode (5.0)</h2>
+<ul>
+<li>Click <b>Create</b> at the top left and make a canvas. Upload or drag in images and videos, add <b>Text</b>, then add an <b>Image generator</b> or <b>Video generator</b>.</li>
+<li>Drag from a node's <b>+</b> to a generator: images become references (for video, the first is the first frame and the second the last frame), and text is added to the prompt. Pick the model, write the prompt and generate on the right.</li>
+<li>First add your own keys under <b>Create models</b> (Volcengine Ark, Alibaba Bailian, SiliconFlow, Kling, MiniMax, Zhipu, Tencent Hunyuan, OpenAI, Google, or a relay). You are billed by them, and keys stay on this computer.</li>
+<li>Every result stays in its node and can be paged back; images and videos are saved in Documents\Hola\创作. Click the one you like, and the next connected node uses it.</li>
 </ul>
 
 <h2>Outside tools (MCP)</h2>

@@ -29,6 +29,27 @@ process.stdin.on('end', async () => {
   process.stdout.write(reply(prompt) + '\n');
 });
 
+function codeReply(p) {
+  if (p.includes('这次只看不改')) {
+    return /【这一轮的改动】[\s\S]*greet/.test(p)
+      ? '【要改】src/hello.js 第 2 行：名字是空的时候会打出“你好，！”，建议给个默认值。\n【可选】可以补一个测试。\n【结论】要改'
+      : '看过了，没发现问题。\n【结论】通过';
+  }
+  const said = (p.match(/【用户这次说的】\n([\s\S]*)$/) || [, ''])[1].trim();
+  if (/加一个打招呼|greet/.test(said)) {
+    fs.mkdirSync('src', { recursive: true });
+    fs.writeFileSync('src/hello.js', "export function greet(name) {\n  return '你好，' + name + '！';\n}\n");
+    try { fs.writeFileSync('README.md', fs.readFileSync('README.md', 'utf8') + '\n## 打招呼\n调用 greet(名字)。\n'); } catch (_) {}
+    return '加好了：新建 src/hello.js（greet 函数），README 里补了一段用法。（演示模式）';
+  }
+  if (/默认值|按意见改/.test(said)) {
+    fs.writeFileSync('src/hello.js', "export function greet(name) {\n  return '你好，' + (name || '朋友') + '！';\n}\n");
+    return '改好了：名字为空时用“朋友”。（演示模式）';
+  }
+  if (/删掉说明/.test(said)) { try { fs.unlinkSync('README.md'); } catch (_) {} return '删掉了 README.md。（演示模式）'; }
+  return `（演示模式）收到：「${said.slice(0, 40)}」。这一轮没有改文件。`;
+}
+
 function lastBoss(p) {
   const all = p.match(/\[老板[^\]\n]*\] ([^\n]*)/g) || [];
   return (all.pop() || '').replace(/^\[老板[^\]\n]*\] /, '').trim();
@@ -52,6 +73,8 @@ function reply(p) {
 }
 
 function replyInner(p) {
+  // 编程模式（5.0）：在项目文件夹（当前目录）里真改文件；"审一下"时只看改动、给意见
+  if (p.includes('HolaBot 的「编程」模式') || /^【用户这次说的】/m.test(p)) return codeReply(p);
   if (/用英文（English）|英文界面|都用英文写|技能内容用英文写/.test(p)) return replyEn(p);
   const q = lastBoss(p).replace(/@\S+/g, '').trim().slice(0, 40) || '这个问题';
 

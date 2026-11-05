@@ -1,0 +1,15 @@
+<!-- 从老页面 public/index.html 原样拷来（drawer.html）。聊天整个搬到新页面之前，两边改动要同步 -->
+<div class="dh"><b>对话记忆</b><button class="ibtn" id="memClose" aria-label="关闭"><svg class="i"><use href="#i-x"/></svg></button></div>
+    <div class="rules">
+      <b>规矩墙</b>
+      <p class="note">一行一条。每一条都会原样告诉所有队友，聊多久都不会被忘掉，也不会被压缩。</p>
+      <textarea id="rulesText" spellcheck="false" placeholder="比如：价格一律写成 ¥ 加数字，不写“元”"></textarea>
+      <div class="df"><span id="rulesSaved"></span><button class="btn pri" id="rulesSave">保存规矩</button></div>
+      <div class="hints" id="ruleHints" hidden></div>
+      <details id="rulesAuto" hidden><summary>自动收进来的：你较早说过的话（最近 50 条以外）</summary><div id="rulesAutoList" data-raw></div></details>
+    </div>
+    <b class="memh">对话记忆</b>
+    <p class="note">只属于这个对话，和其他对话互不相通。聊得多了或者停下来一会儿，队友会在后台自动整理，不耽误你说话；队友每次发言前都会先读它。你也可以直接修改，改动会被保留，旧版本存在对话文件夹的 .hola\memory-history 里。</p>
+    <textarea id="memText" spellcheck="false"></textarea>
+    <p class="note dest" id="memDest" hidden></p>
+    <div class="df"><span id="memSaved"></span><button class="btn" id="memReload">重新读取</button><button class="btn pri" id="memSave">保存</button></div>

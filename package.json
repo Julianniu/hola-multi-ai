@@ -1,7 +1,7 @@
 {
   "name": "hola",
   "productName": "Hola",
-  "version": "4.2.1",
+  "version": "5.0.0",
   "description": "Hola · 光辉联合：把几个 AI 拉进一个群，它们讨论，你拍板",
   "author": "Julianniu",
   "license": "SEE LICENSE IN LICENSE",
@@ -13,12 +13,27 @@
     "test": "node --test \"tests/*.test.js\"",
     "app": "electron .",
     "dist:win": "electron-builder --win",
-    "dist:mac": "electron-builder --mac"
+    "dist:mac": "electron-builder --mac",
+    "build:web": "vite build --config web/vite.config.ts && node tools/web-stamp.js",
+    "check:web": "tsc -p web"
   },
   "devDependencies": {
+    "@types/node": "26.6.5",
+    "@types/react": "19.3.0",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.1.2",
+    "@xterm/addon-fit": "0.11.0",
+    "@xterm/xterm": "6.0.0",
+    "@xyflow/react": "12.12.0",
     "electron": "44.6.0",
     "electron-builder": "26.17.0",
-    "playwright-core": "1.63.0"
+    "monaco-editor": "0.57.0",
+    "playwright-core": "1.63.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "typescript": "6.0.3",
+    "vite": "8.3.4",
+    "zustand": "5.0.15"
   },
   "build": {
     "appId": "io.github.julianniu.hola",
@@ -43,7 +58,10 @@
       "tools/release-files.js",
       "tools/hola-doc.js",
       "tools/hola-team-mcp.js",
-      "tools/hola-mcp-proxy.js"
+      "tools/hola-mcp-proxy.js",
+      "!node_modules/node-pty/**/*.pdb",
+      "!node_modules/node-pty/{deps,third_party,src,scripts,typings}/**",
+      "!node_modules/node-pty/binding.gyp"
     ],
     "win": {
       "target": [
@@ -77,6 +95,10 @@
       "identity": null,
       "artifactName": "Hola-${version}-mac-${arch}.${ext}"
     },
-    "afterPack": "build/after-pack.js"
+    "afterPack": "build/after-pack.js",
+    "npmRebuild": false
+  },
+  "dependencies": {
+    "node-pty": "1.1.0"
   }
 }

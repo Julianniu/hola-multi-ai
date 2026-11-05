@@ -15,6 +15,10 @@ const TOOLS = [
   { name: 'assign', description: '把一项活交给某位队友，和在回复里写"@名字 + 任务"一样：你这一回合结束后才派出去，还没确认方案时会先请老板开工。写清楚要做什么、做到什么标准。',
     inputSchema: obj({ member: { type: 'string', description: '队友的名字，比如 Codex' }, task: { type: 'string', description: '要做的事和标准' } }, ['member', 'task']) },
 ];
+// 5.0 编程模式：只挂"审批"一个工具（Claude 的 --permission-prompt-tool 用它问用户能不能运行命令）
+const ONLY = String(process.env.HOLA_TEAM_TOOLS || '').split(',').filter(Boolean);
+if (ONLY.includes('approve')) TOOLS.push({ name: 'approve', description: 'Hola 用来问用户是否允许运行某个工具（由命令行自己调用，不要主动调用）。', inputSchema: obj({ tool_name: { type: 'string' }, input: { type: 'object' } }, ['tool_name']) });
+const LIST = ONLY.length ? TOOLS.filter((t) => ONLY.includes(t.name)) : TOOLS;
 const VERSIONS = ['2025-06-18', '2025-03-26', '2024-11-05'];
 
 const send = (o) => process.stdout.write(JSON.stringify(o) + '\n');
@@ -42,10 +46,10 @@ async function handle(m) {
       return reply(m.id, { protocolVersion: VERSIONS.includes(want) ? want : VERSIONS[0], capabilities: { tools: {} }, serverInfo: { name: 'hola-team', version: '1.0.0' } });
     }
     case 'ping': return reply(m.id, {});
-    case 'tools/list': return reply(m.id, { tools: TOOLS });
+    case 'tools/list': return reply(m.id, { tools: LIST });
     case 'tools/call': {
       const p = m.params || {};
-      if (!TOOLS.some((t) => t.name === p.name)) return fail(m.id, -32602, 'unknown tool: ' + p.name);
+      if (!LIST.some((t) => t.name === p.name)) return fail(m.id, -32602, 'unknown tool: ' + p.name);
       return reply(m.id, await callTool(p.name, p.arguments));
     }
     default: return fail(m.id, -32601, 'method not found: ' + m.method);

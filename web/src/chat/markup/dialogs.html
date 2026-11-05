@@ -1,0 +1,279 @@
+<!-- 从老页面 public/index.html 原样拷来（dialogs.html）。聊天整个搬到新页面之前，两边改动要同步 -->
+<dialog id="settings">
+  <div class="dlg">
+    <h3 class="sh" data-sec="account">账号</h3>
+    <div class="field" data-sec="account">
+      <label>HolaBot 账号</label>
+      <div class="acrow"><b id="acEmail" data-raw></b><span class="sp"></span><button type="button" class="btn" id="acLogout">退出登录</button></div>
+      <div class="acrow acname"><span>称呼</span><input id="acName" maxlength="30" placeholder="队友们怎么称呼你"><button type="button" class="btn" id="acNameSave">保存</button></div>
+      <small>登录一次就一直保持，直到你在这里退出。以后跨设备同步聊天记录也用这个账号。</small>
+    </div>
+    <div class="field" data-sec="account">
+      <label>登录过的设备</label>
+      <div id="acDevices" class="acdevs"></div>
+      <small>丢了的电脑可以在这里踢下线，它下次打开 HolaBot 要重新登录。</small>
+    </div>
+    <div class="field" data-sec="account">
+      <label>注销账号</label>
+      <div class="acrow"><small>删除你在 HolaBot 云端的账号和所有登录记录，不能恢复。这台电脑上的聊天记录和文件不受影响。<a href="https://hola-ai.app/privacy/" target="_blank" rel="noopener">隐私政策</a></small><span class="sp"></span><button type="button" class="btn danger" id="acDelete">注销账号</button></div>
+    </div>
+    <h3 class="sh" data-sec="general">通用</h3>
+    <h3 class="sh" data-sec="work">开会与干活</h3>
+    <p class="sh" data-sec="work">你是包工头。这里设置队友之间怎么讨论、怎么分工干活。</p>
+    <h3 class="sh" data-sec="connect">连接</h3>
+    <p class="sh" data-sec="connect">把外部工具接给队友：钉钉、飞书、数据库、公司内部系统……只要对方提供 MCP 服务就能接。Hola 自己去连，队友干活时通过 Hola 用；发消息、改数据这类操作会先问你。</p>
+    <h3 class="sh" data-sec="spend">花费</h3>
+    <div class="field" data-sec="general">
+      <label for="sLang">界面语言 / Language</label>
+      <select id="sLang"><option value="zh">中文</option><option value="en">English</option></select>
+    </div>
+    <div class="field" data-sec="work">
+      <label for="sRounds">内部讨论最多几轮</label>
+      <input id="sRounds" type="number" min="1" max="6">
+      <small>不点名时，参与的队友先各自作答；只要有人认为值得讨论，就进入讨论，直到大家都同意或到达轮数上限。</small>
+    </div>
+    <div class="field" data-sec="work">
+      <label for="sConcl">主脑</label>
+      <select id="sConcl"></select>
+      <small>直接发送时由主脑回答；开会时由主脑写团队结论；队友交付的东西由主脑验收。</small>
+      <button type="button" class="btn" id="sRecommend" style="align-self:flex-start;margin-top:6px">按推荐配置团队</button>
+    </div>
+    <div class="field" data-sec="work">
+      <label for="sPolicy">干活策略</label>
+      <select id="sPolicy"><option value="auto">自动（推荐）</option><option value="quality">质量优先</option><option value="balanced">均衡</option><option value="saving">省钱</option></select>
+      <small>决定主脑把多少活交给帮手。自动：主脑用订阅时质量优先，用 API 时均衡。质量优先：主脑能做的都自己做。均衡：主脑想和审，粗活和长文交给帮手。省钱：主脑只出方案和验收。</small>
+    </div>
+    <div class="field" data-sec="work">
+      <label><input type="checkbox" id="sMem" style="width:auto;margin:0 4px 0 0">每轮结束后自动整理对话记忆</label>
+      <small>由"团队结论由谁整理"的那位队友兼任记忆整理，每轮多用一次额度。</small>
+    </div>
+    <div class="field" data-sec="general">
+      <label><input type="checkbox" id="sProc" style="width:auto;margin:0 4px 0 0">显示后台过程（排查问题时用）</label>
+      <small>打开后能看到每位队友读了哪些文件、跑了什么命令，以及原始报错。平时关着就行。</small>
+    </div>
+    <div class="field" data-sec="work">
+      <label><input type="checkbox" id="sPlanConfirm" style="width:auto;margin:0 4px 0 0">派活给队友前，先请我确认分工（开工）</label>
+      <small>确认一次之后，接力、验收、返工、内置浏览器里的点击都自动进行，不再逐个问你。关掉就全自动。</small>
+    </div>
+    <div class="field" data-sec="work" id="sEnvField" hidden>
+      <label>本机经验</label>
+      <div id="sEnvNotes" class="envnotes"></div>
+      <small>队友在这台电脑上踩过两次以上的坑。点"加入"后，以后每个干活的队友都会先知道，少走弯路。</small>
+    </div>
+    <div class="field mcpbox" data-sec="connect">
+      <div class="mcphead"><label>外部工具（MCP）</label><div class="mcpadd"><button type="button" class="btn pri" id="mcpAdd">添加应用</button><button type="button" class="btn" id="mcpImport">从别的应用导入</button></div></div>
+      <div id="mcpList" class="mcplist"></div>
+      <div id="mcpForm" class="mcpform" hidden></div>
+      <div id="mcpMarket" class="mkt"><div class="mkhead"><b>应用市场</b><span>点一个，照说明拿钥匙贴进来</span></div><div class="mkbar"><input id="mkSearch" type="search" placeholder="搜应用，比如 钉钉、飞书、地图" autocomplete="off"><div id="mkCats" class="mkcats"></div></div><div id="mkGrid" class="mkgrid"></div></div>
+      <small>本机命令型的服务（比如钉钉企业应用、飞书）需要电脑装有 Node.js。网址里带钥匙的（钉钉广场、企业微信、魔搭……）也只存在这台电脑上，页面上会遮住。密钥只存在这台电脑的 Hola 数据文件夹里（data\mcp.json），不会显示在页面上。<a href="https://modelcontextprotocol.io" target="_blank" rel="noopener">什么是 MCP</a></small>
+    </div>
+    <div class="field" data-sec="connect" id="sBrowserField" hidden>
+      <label><input type="checkbox" id="sBrowserAsk" style="width:auto;margin:0 4px 0 0">队友在内置浏览器里点按钮、填表前，先问我</label>
+      <small>关掉后，队友用内置浏览器时不再逐个征求你同意。浏览器里登录过的网站，队友也能用你的身份操作。</small>
+    </div>
+    <div class="field" data-sec="work">
+      <label for="sHops">队友之间最多自动接力几次</label>
+      <input id="sHops" type="number" min="0" max="50">
+      <small>队友在回复里 @ 别人会自动交接。超过次数就停下来等你看。</small>
+    </div>
+    <div class="field" data-sec="spend">
+      <label>花费上限（元，0 = 不限）</label>
+      <div class="budget"><span>每个对话</span><input id="sBudgetConv" type="number" min="0" step="0.5"><span>每天</span><input id="sBudgetDay" type="number" min="0" step="1"></div>
+      <small>只算按用量收费的 API 队友（订阅制的 Claude、Codex、Gemini 不按次收钱）。到了上限就停下来告诉你。<span id="sSpent" data-raw></span></small>
+    </div>
+    <div class="field upd" data-sec="general" id="sUpdField" hidden>
+      <label>更新</label>
+      <div class="updrow">
+        <button type="button" class="mb big" id="sUpdBtn" title="检查更新" aria-label="检查更新"><svg class="i"><use href="#i-reload"/></svg></button>
+        <div class="updinfo"><div class="updline"><b id="sUpdVer" data-raw></b><span id="sUpdStatus"></span></div><canvas id="sUpdBar" aria-hidden="true"></canvas></div>
+        <button type="button" class="mb" id="sUpdRestart" hidden title="立即重启" aria-label="立即重启"><svg class="i"><use href="#i-power"/></svg></button>
+      </div>
+      <small>打开 Hola 时和每 6 小时会自动查一次；查不到时会写下原因，并换一条路再试。</small>
+    </div>
+    <div class="field" data-sec="general" id="sNotesField" hidden>
+      <label>更新记录</label>
+      <div id="sNotes" class="relnotes"></div>
+      <small><a href="https://hola-ai.app/changelog/" target="_blank" rel="noopener">在官网看全部更新记录</a></small>
+    </div>
+    <p class="ver" data-sec="general" id="sVersion" data-raw></p>
+    <div class="dfoot">
+      <div class="left" data-sec="general"><button class="btn" id="recheck">重新检查队友</button><button class="btn danger" id="quitApp">退出 Hola</button></div>
+      <button class="btn" id="sCancel">取消</button><button class="btn pri" id="sSave">保存</button>
+    </div>
+  </div>
+</dialog>
+
+<dialog id="profileDlg">
+  <form class="dlg" onsubmit="return false">
+    <h3>个人主页</h3>
+    <p>队友每次干活前都会读这里，按你的习惯来，不用每个对话都重新交代。</p>
+    <div class="scrollable">
+      <div class="pf-top">
+        <span class="ava" id="pfAva"></span>
+        <div class="acts"><div style="display:flex;gap:8px"><button type="button" class="btn" id="pfPick">更换头像</button><button type="button" class="btn" id="pfRemove">移除</button></div><small>会自动裁成正方形</small></div>
+        <input type="file" id="pfFile" accept="image/png,image/jpeg,image/webp" hidden>
+      </div>
+      <div class="pf-sec">关于你</div>
+      <div class="row2">
+        <div class="field"><label for="pfName">名字 / 昵称</label><input id="pfName" maxlength="40"></div>
+        <div class="field"><label for="pfCall">希望队友怎么称呼你</label><input id="pfCall" maxlength="40" placeholder="比如：老板、小王、Julian"></div>
+      </div>
+      <div class="row2">
+        <div class="field"><label for="pfTitle">职位</label><input id="pfTitle" maxlength="60" placeholder="比如：品牌经理"></div>
+        <div class="field"><label for="pfOrg">公司 / 团队</label><input id="pfOrg" maxlength="60"></div>
+      </div>
+      <div class="field"><label for="pfIndustry">行业</label><input id="pfIndustry" maxlength="60" placeholder="比如：消费电子、电商"></div>
+      <div class="field"><label for="pfBio">关于我</label><textarea id="pfBio" rows="3" placeholder="你主要做什么、负责哪些事、常见的工作场景。写得越具体，队友越懂你。"></textarea></div>
+      <div class="pf-sec">使用偏好</div>
+      <div class="opt"><span>回答详略</span><div class="seg" data-pref="detail"><button type="button" data-v="brief">简短</button><button type="button" data-v="balanced">适中</button><button type="button" data-v="thorough">详细</button></div></div>
+      <div class="opt"><span>语气</span><div class="seg" data-pref="tone"><button type="button" data-v="pro">专业</button><button type="button" data-v="casual">轻松</button></div></div>
+      <div class="opt"><span>格式</span><div class="seg" data-pref="format"><button type="button" data-v="lists">多用表格清单</button><button type="button" data-v="prose">多用段落</button></div></div>
+      <div class="opt"><span>语言</span><div class="seg" data-pref="language"><button type="button" data-v="zh">中文</button><button type="button" data-v="en">English</button><button type="button" data-v="follow">跟随我</button></div></div>
+      <div class="opt"><span>讨论风格</span><div class="seg" data-pref="debate"><button type="button" data-v="gentle">温和</button><button type="button" data-v="balanced">平衡</button><button type="button" data-v="sharp">尖锐</button></div></div>
+      <div class="field"><label for="pfExtra">其他要求</label><textarea id="pfExtra" rows="3" placeholder="每行一条。比如：数字一律用阿拉伯数字；文案里不要用感叹号；给方案时附上预估成本"></textarea></div>
+      <div class="pf-note">再点一次已选中的选项可以取消。这些信息只保存在你自己的电脑上，但队友干活时会读到，所以会随任务一起发给对应的 AI 服务。</div>
+    </div>
+    <div class="dfoot"><span class="testres" id="pfRes"></span><button type="button" class="btn" id="pfCancel">取消</button><button type="button" class="btn pri" id="pfSave">保存</button></div>
+  </form>
+</dialog>
+
+<div id="cmenu" role="menu"></div>
+
+<dialog id="groupDlg">
+  <form class="dlg" onsubmit="return false">
+    <h3 id="gTitle">新建群聊</h3>
+    <p>想拉谁拉谁，可以建很多个群。在群里说话，就是这几位一起讨论：各自先独立回答，再讨论出结论。</p>
+    <div class="field"><label for="gName">群名（可不填）</label><input id="gName" maxlength="40" placeholder="比如：内容小组"></div>
+    <div class="gpick" id="gPick"></div>
+    <div class="dfoot"><span class="testres" id="gRes"></span><button type="button" class="btn" id="gCancel">取消</button><button type="button" class="btn pri" id="gSave">建群</button></div>
+  </form>
+</dialog>
+
+<dialog id="hubDlg">
+  <form class="dlg" onsubmit="return false">
+    <h3>主脑资料</h3>
+    <p>主脑就是侧栏最上面那位：你平时只跟它说，它回答、派活、验收，开会时写团队结论。</p>
+    <div class="field"><label for="hName">名字</label><input id="hName" maxlength="20" placeholder="Hola"></div>
+    <div class="field"><label for="hWho">由哪位队友来当（用的就是它的模型）</label><select id="hWho"></select></div>
+    <div class="dfoot"><span class="testres" id="hRes"></span><button type="button" class="btn" id="hCancel">取消</button><button type="button" class="btn pri" id="hSave">保存</button></div>
+  </form>
+</dialog>
+
+<dialog id="projDlg">
+  <form class="dlg" onsubmit="return false">
+    <h3 id="pTitle">新建项目</h3>
+    <p>项目把相关的对话归到一起，每个对话就是项目里的一个任务。项目说明会给项目里所有任务的队友看，他们还会参考同项目其他任务定下的结论。</p>
+    <div class="field"><label for="pName">项目名称</label><input id="pName" maxlength="40" placeholder="比如 双十一大促"></div>
+    <div class="field"><label for="pBrief">项目说明</label><textarea id="pBrief" rows="7" placeholder="目标、背景、时间节点、预算、要求……"></textarea><small>写得越具体，队友越不容易跑偏。</small></div>
+    <div class="dfoot"><span class="testres" id="pRes"></span><button type="button" class="btn danger" id="pDelete">删除项目</button><button type="button" class="btn" id="pCancel">取消</button><button type="button" class="btn pri" id="pSave">保存</button></div>
+  </form>
+</dialog>
+
+<dialog id="skillsDlg">
+  <div class="dlg">
+    <h3>技能库</h3>
+    <p>技能是可以反复用的做事方法：步骤、分工、标准、模板和踩过的坑。所有对话、所有队友共用。队友动手前会先看技能库，任务对得上就照着做。格式和 Claude Skills 一样（SKILL.md），可以直接导入。</p>
+    <div class="scrollable"><div id="skillList"></div></div>
+    <div class="dfoot"><div class="left"><button class="btn pri" id="skillNew">新建技能</button><button class="btn" id="skillFromConv">从当前对话整理</button><button class="btn" id="skillImport">导入</button><input type="file" id="skillFile" accept=".md,.markdown,.txt,.zip" hidden></div><button class="btn" id="skillOpenDir" title="在文件夹中显示">文件夹</button><button class="btn" id="skillsClose">完成</button></div>
+  </div>
+</dialog>
+
+<dialog id="skillDlg">
+  <form class="dlg" onsubmit="return false">
+    <h3 id="kTitle">新建技能</h3>
+    <p id="kSub">写清楚什么时候用、怎么做。队友会根据"什么时候用"判断要不要读它。</p>
+    <div class="scrollable">
+      <div class="field"><label for="kName">技能名称</label><input id="kName" maxlength="60" placeholder="比如 小红书种草文案"></div>
+      <div class="field"><label for="kDesc">什么时候用</label><input id="kDesc" maxlength="600" placeholder="比如 写小红书种草笔记、产品推广文案时使用"></div>
+      <div class="field"><label for="kBody">具体做法（Markdown）</label><textarea id="kBody" spellcheck="false" placeholder="步骤、分工、质量标准、模板、注意事项……"></textarea><small class="kfiles" id="kFiles"></small></div>
+      <label class="check"><input type="checkbox" id="kEnabled" checked>启用这个技能</label>
+    </div>
+    <div class="dfoot"><span class="testres" id="kRes"></span><button type="button" class="btn danger" id="kDelete">删除</button><button type="button" class="btn" id="kCancel">取消</button><button type="button" class="btn pri" id="kSave">保存</button></div>
+  </form>
+</dialog>
+
+<dialog id="teamDlg">
+  <div class="dlg">
+    <h3>队友</h3>
+    <p>除了 Claude、Codex、Gemini，还可以接入任何 AI：有 OpenAI 兼容 API 的（DeepSeek、通义千问、Kimi、智谱、OpenRouter、本地 Ollama 等），或者有命令行工具的。</p>
+    <div class="scrollable"><div id="teamList"></div></div>
+    <div class="dfoot"><div class="left"><button class="btn pri" id="addMember">添加队友</button><button class="btn" id="teamRecheck">重新检查</button></div><button class="btn" id="teamClose">完成</button></div>
+  </div>
+</dialog>
+
+<dialog id="memberDlg">
+  <form class="dlg" id="memberForm" onsubmit="return false">
+    <h3 id="mTitle">添加队友</h3>
+    <p id="mSub">填好以后点"保存并测试"，会发一句话试试能不能连上。</p>
+    <div class="scrollable">
+      <div class="seg" id="mType"><button type="button" data-t="api" class="on">API 接入</button><button type="button" data-t="cli">命令行</button></div>
+      <div class="row2">
+        <div class="field"><label for="mName">名字</label><input id="mName" placeholder="比如 DeepSeek" maxlength="20"><small>在群里 @ 它时用这个名字，不能有空格</small></div>
+        <div class="field"><label>颜色</label><div class="swatches" id="mColors"></div></div>
+      </div>
+      <div class="field"><label for="mRole">角色</label><select id="mRole"><option value="brain">大脑：参与开会讨论</option><option value="helper">帮手：不参与讨论，只接活（做表、搜资料、排版……）</option></select><small>帮手适合用便宜、快的模型；交出去的活由主脑验收。</small></div>
+      <div class="field"><label for="mStrengths">擅长什么</label><textarea id="mStrengths" placeholder="比如：中文写作、数学推理、代码"></textarea><small>大家会按这里分工，写具体一点。</small></div>
+      <div class="field" id="mPersonaField"><label for="mPersona">角色设定</label><textarea id="mPersona" placeholder="比如：营销专家，擅长直播带货的选品和话术，说话直接"></textarea><small>写进 Ta 每次说话的设定里，Ta 会按这个角色来回答。</small></div>
+      <div class="field" id="viaField" hidden>
+        <label>接入方式</label>
+        <div class="seg" id="mVia"><button type="button" data-v="sub">订阅登录（命令行）</button><button type="button" data-v="relay">中转站 / API</button></div>
+        <small>订阅登录：用这台电脑上登录好的命令行工具和你自己的订阅。中转站 / API：填公司或第三方给的接口地址和 Key，不用装命令行工具、不用订阅。</small>
+      </div>
+      <div id="apiFields">
+        <div class="field" id="presetField"><label for="mPreset">服务商</label><select id="mPreset"></select><small id="mPresetNote"></small></div>
+        <div class="field"><label for="mBase">接口地址</label><input id="mBase" placeholder="https://api.deepseek.com"><small>OpenAI 兼容格式，会自动在后面加上 /chat/completions</small></div>
+        <div class="row2">
+          <div class="field"><label for="mModel">模型名</label><input id="mModel" placeholder="deepseek-v4-pro"><button type="button" class="btn small" id="mLoadModels">读取可用模型</button><select id="mModelPick" hidden></select></div>
+          <div class="field"><label for="mTemp">温度（可不填）</label><input id="mTemp" placeholder="默认"><label for="mApiEffort" style="margin-top:10px">思考深度</label><select id="mApiEffort"><option value="">默认</option><option value="low">低</option><option value="medium">中</option><option value="high">高</option></select></div>
+        </div>
+        <label class="check"><input type="checkbox" id="mVision">这个模型能看图片（会把图片一起发给它）</label>
+        <small class="hint" style="display:block;margin:-2px 0 10px 24px;color:var(--ink3);font-size:12px">不勾也没关系：有图片时，会请能看图的队友先把图片写成文字说明给它。</small>
+        <label class="check"><input type="checkbox" id="mHands" checked>能动手：读写文件、做 Word / Excel / PPT、上网查资料</label>
+        <small class="hint" style="display:block;margin:-2px 0 10px 24px;color:var(--ink3);font-size:12px">需要模型支持"工具调用"。点"保存并测试"会自动试一下，不支持的话它就只动脑。</small>
+        <div class="field"><label for="mKey">API Key</label><input id="mKey" type="password" autocomplete="off" placeholder="sk-..."><small id="mKeyNote">只保存在你电脑的 Hola 文件夹里（data\members.json），不会显示在页面上。</small></div>
+        <div class="field"><label>单价（元 / 百万 token，可不填）</label><div class="budget"><span>输入</span><input id="mPriceIn" type="number" min="0" step="0.01"><span>命中缓存</span><input id="mPriceCached" type="number" min="0" step="0.01"><span>输出</span><input id="mPriceOut" type="number" min="0" step="0.01"></div><small>用来算花了多少钱、管花费上限。DeepSeek 的官方价已经内置，不用填。</small></div>
+      </div>
+      <div id="cliFields" hidden>
+        <div class="field"><label for="mCmd">命令</label><input id="mCmd" placeholder="比如 qwen、ollama，或者完整路径"></div>
+        <div class="field"><label for="mArgs">参数</label><input id="mArgs" placeholder='比如 -p {PROMPT}'><small>写 {PROMPT} 的地方会换成要它做的事；不写的话，任务会从标准输入传给它。</small></div>
+        <div class="field"><label for="mParser">输出格式</label><select id="mParser">
+          <option value="plain">普通文字（大多数命令行工具）</option>
+          <option value="claude-stream">Claude Code 的 stream-json</option>
+          <option value="codex-json">Codex 的 JSON 事件</option>
+          <option value="agy-json">Antigravity 的 JSON</option>
+          <option value="codebuddy-stream">CodeBuddy 的 stream-json</option></select></div>
+        <label class="check"><input type="checkbox" id="mReadOnly">只读：它不能写文件（成果写在回复里）</label>
+        <label class="check"><input type="checkbox" id="mVer" checked>用 --version 检查它是否安装好</label>
+      </div>
+      <div class="field" id="modelField" hidden>
+        <label for="mModelSel">模型</label>
+        <select id="mModelSel"></select>
+        <input id="mModelCustom" placeholder="填模型名，比如 opus" hidden>
+        <small id="mModelNote"></small>
+        <label for="mEffortSel" style="margin-top:10px">思考深度</label>
+        <select id="mEffortSel"></select>
+        <small>想得越深，答得越好，但更慢、更费额度。</small>
+      </div>
+      <div class="field" id="accessField" hidden>
+        <label class="check"><input type="checkbox" id="mFull">完全权限：能运行命令、读写电脑上任何地方的文件，不用确认</label>
+        <small>关着是安全模式：只在对话文件夹里干活（Gemini 只能读不能写）。有的 AI 在 Windows 的安全模式下跑不了命令，遇到时打开这个。</small>
+      </div>
+      <label class="check"><input type="checkbox" id="mEnabled" checked>启用这位队友</label>
+    </div>
+    <div class="dfoot"><span class="testres" id="mRes"></span><button type="button" class="btn danger" id="mDelete">删除</button><button type="button" class="btn" id="mCancel">取消</button><button type="button" class="btn pri" id="mSave">保存并测试</button></div>
+  </form>
+</dialog>
+
+
+<dialog id="folderDlg">
+  <form class="dlg" onsubmit="return false">
+    <h3>这个对话的工作文件夹</h3>
+    <p>队友在这个文件夹里读写文件、存放做好的东西。可以换成你电脑上已有的文件夹（比如放着活动资料的文件夹），队友就直接在那里干活。</p>
+    <div class="field"><label>现在用的</label><div class="fdnow"><span id="fdNow" data-raw></span><button type="button" class="btn small" id="fdOpen">打开</button></div><small id="fdNote"></small></div>
+    <div class="field"><label for="fdPath">换成</label><div class="fdrow"><input id="fdPath" placeholder="比如 D:\双十一活动资料" spellcheck="false"><button type="button" class="btn" id="fdPick" hidden>选择文件夹…</button></div><small>原来的文件不会被搬走。Hola 会在里面放一个 .hola 文件夹和"对话记忆.md"；删除这个对话时只删 Hola 自己放进去的东西，你的文件一个不动。</small></div>
+    <div class="dfoot"><span class="testres" id="fdRes"></span><button type="button" class="btn" id="fdReset">用默认位置</button><button type="button" class="btn" id="fdCancel">取消</button><button type="button" class="btn pri" id="fdSave">使用这个文件夹</button></div>
+  </form>
+</dialog>
+
+<div class="lightbox" id="lightbox"><img alt=""></div>
+<div class="conn" id="conn">Hola 后台断开了，正在重连…</div>

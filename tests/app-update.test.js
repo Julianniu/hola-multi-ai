@@ -64,7 +64,7 @@ describe('桌面版自动更新（真跑一遍）', { skip }, () => {
   after(() => { gh.close(); fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10 }); });
 
   it('发现新版本：后台下载、核对，准备好下次用', async () => {
-    latest = { version: '9.9.9', zip: bundle('9.9.9', (f) => { f['public/app.js'] = Buffer.concat([f['public/app.js'], Buffer.from("\nwindow.__holaVersion = '9.9.9';\n")]); }) };
+    latest = { version: '9.9.9', zip: bundle('9.9.9', (f) => { f['public/i18n.js'] = Buffer.concat([f['public/i18n.js'], Buffer.from("\nwindow.__holaVersion = '9.9.9';\n")]); }) };
     const app = await launch();
     const page = await app.firstWindow();
     await page.waitForSelector('body[data-ready="1"]', { timeout: 30000 });

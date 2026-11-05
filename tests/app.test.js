@@ -47,6 +47,9 @@ const skip = !electronPath || !pw || !fs.existsSync(String(electronPath)) ? '没
 // 在 GitHub 上发版时（HOLA_REQUIRE_APP=1）桌面版测试必须真的跑，不许跳过
 if (skip && process.env.HOLA_REQUIRE_APP) require('node:test').it('桌面版测试必须能跑', () => { throw new Error(skip); });
 
+// 5.0 起首页就是新页面（React）的聊天；HOLA_CHAT=classic 用同一套测试检查留在 /classic 的老聊天页
+const WEB = process.env.HOLA_CHAT !== 'classic';
+
 describe('桌面版', { skip }, () => {
   let app, page, dir, site, errors = [];
   // 测打包好的应用时，开发版才有的"放行本机测试网站"不起作用：只测拦截和工具服务本身
@@ -85,6 +88,7 @@ describe('桌面版', { skip }, () => {
     page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text() + (m.location() && m.location().url ? ' @ ' + m.location().url : '')); });
     page.on('pageerror', (e) => errors.push(String(e)));
     await page.waitForSelector('body[data-ready="1"]', { timeout: 30000 });
+    if (!WEB) { await page.evaluate(() => { location.href = '/classic'; }); await page.waitForSelector('#hubCard', { timeout: 30000 }); await page.waitForSelector('body[data-ready="1"]', { timeout: 30000 }); }
   });
   after(async () => {
     if (app) await app.close();
@@ -316,7 +320,7 @@ describe('桌面版', { skip }, () => {
     if (await page.locator('#bClose').isVisible()) await page.click('#bClose');
   });
 
-  it('API 队友也能用内置浏览器（在 Hola 里直接调用）', { skip: PACKAGED && '安装版不放行本机测试网站' }, async () => {
+  it('API 队友也能用内置浏览器（在 Hola 里直接调用）', { skip: (PACKAGED && '安装版不放行本机测试网站') }, async () => {
     const siteUrl = `http://127.0.0.1:${site.address().port}/`;
     const seen = [], queue = [
       { tool_calls: [{ id: 'b1', type: 'function', function: { name: 'browser_open', arguments: JSON.stringify({ url: siteUrl }) } }] },
@@ -531,6 +535,114 @@ describe('桌面版', { skip }, () => {
       await page.click('#fdReset');
       await page.waitForFunction(() => !document.querySelector('#dirBtn').classList.contains('on'));
     } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  });
+
+  it('5.0 编程模式：从聊天页的模式切换进去，打开项目、编辑器保存、完整终端（node-pty）、搭子改代码、看对比', async () => {
+    const proj = fs.mkdtempSync(path.join(os.tmpdir(), 'hola-app-code-'));
+    fs.writeFileSync(path.join(proj, 'README.md'), '# 小项目\n');
+    try {
+      await page.click(WEB ? '#side .modes [data-m="code"]' : '#modes [data-go="code"]');
+      await page.waitForURL(/#code$/);
+      await page.waitForSelector('#side .modes button.on[data-m="code"]', { timeout: 20000 });
+      const token = await page.evaluate(() => document.querySelector('meta[name="hola-token"]').content);
+      await page.evaluate(async ({ p, token }) => { await fetch('/api/code/open', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Hola': '1', 'X-Hola-Token': token }, body: JSON.stringify({ path: p }) }); }, { p: proj, token });
+      await page.reload();
+      await page.waitForSelector('.tr:has-text("README.md")', { timeout: 20000 });
+      // 编辑器：打开、打字、Ctrl+S 保存
+      await page.click('.tr:has-text("README.md")');
+      await page.waitForSelector('.monaco-editor .view-lines');
+      await page.click('.monaco-editor .view-lines');
+      await page.keyboard.press('Control+End');
+      await page.keyboard.type('\n用户在编辑器里写的');
+      await page.keyboard.press('Control+s');
+      await page.waitForFunction((f) => true, null, { timeout: 500 }).catch(() => {});
+      for (let i = 0; i < 50 && !/编辑器里写的/.test(fs.readFileSync(path.join(proj, 'README.md'), 'utf8')); i++) await new Promise((r) => setTimeout(r, 100));
+      assert.match(fs.readFileSync(path.join(proj, 'README.md'), 'utf8'), /用户在编辑器里写的/);
+      // 完整终端：外壳带的 node-pty（开发版直接用 node_modules 里的）
+      assert.equal(await page.evaluate(async (token) => (await (await fetch('/api/code/state', { headers: { 'X-Hola-Token': token } })).json()).termMode, token), 'pty', '桌面版用完整终端');
+      await page.click('.term .xterm');
+      await page.keyboard.type('echo hola-pty-$((6*7))'.replace('$((6*7))', '42'));
+      await page.keyboard.press('Enter');
+      await page.waitForFunction(() => /hola-pty-42[\s\S]*hola-pty-42/.test(document.querySelector('.term .xterm-rows').innerText), null, { timeout: 20000 });
+      // 搭子（演示模式的假队友）改代码 → 改动卡片 → 看对比
+      await page.fill('#codeInput', '加一个打招呼的函数 greet');
+      await page.keyboard.press('Enter');
+      await page.waitForSelector('.chg .fr:has-text("src/hello.js")', { timeout: 30000 });
+      await page.click('.chg .fr:has-text("README.md") .lk.dif');
+      await page.waitForSelector('.monaco-diff-editor', { timeout: 20000 });
+      // 网页预览：终端里出现本机网址 → 终端栏出现"预览"按钮 → 点了在编辑器标签页里打开（真的显示出网页）
+      const site = http.createServer((q, r) => { r.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }); r.end('<!doctype html><h1 id="hi">项目首页</h1>'); });
+      await new Promise((r) => site.listen(0, '127.0.0.1', r));
+      try {
+        await page.click('.term .xterm');
+        await page.keyboard.type(`echo http://localhost:${site.address().port}/`);
+        await page.keyboard.press('Enter');
+        await page.click('.ttabs .pv', { timeout: 20000 });
+        await page.waitForSelector('.webprev iframe');
+        let fr;
+        for (let i = 0; i < 100 && !fr; i++) { fr = page.frames().find((f) => f.url().includes(':' + site.address().port)); if (!fr) await new Promise((r) => setTimeout(r, 100)); }
+        assert.ok(fr, '预览框打开了本机网址');
+        await fr.waitForSelector('#hi:has-text("项目首页")', { timeout: 20000 });
+      } finally { site.close(); }
+      // 回到聊天
+      // 从列表里拿掉项目：终端和文件监听一起关掉（不然文件夹删不掉）
+      await page.evaluate(async (token) => { const st = await (await fetch('/api/code/state', { headers: { 'X-Hola-Token': token } })).json(); for (const p of st.projects) await fetch('/api/code/forget', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Hola': '1', 'X-Hola-Token': token }, body: JSON.stringify({ project: p.id }) }); }, token);
+      await page.click('#side .modes button[data-m="chat"]');
+      await page.waitForSelector('body[data-ready="1"]', { timeout: 30000 });
+    } finally { fs.rmSync(proj, { recursive: true, force: true, maxRetries: 20, retryDelay: 200 }); }
+  });
+
+  it('5.0 新页面的聊天（搬迁中，/web/#chat）：和老页面一样的结构；发消息、群、私聊折叠都能用，英文没漏翻', { skip: WEB && '上面已经整套跑在新页面上了' }, async () => {
+    const back = page.url();
+    // 前面的测试可能切过英文：这里先固定中文（新页面跟着本机的 hola.lang 走）
+    await page.evaluate(() => { localStorage.setItem('hola.lang', 'zh'); });
+    await page.goto(new URL(`/web/?r=${Date.now()}#chat`, page.url()).href);
+    await page.waitForSelector('#hubCard', { timeout: 30000 });
+    await page.click('#hubCard');
+    await page.waitForFunction(() => document.body.dataset.kind === 'hub', null, { timeout: 20000 });
+    assert.equal(await $text('#title'), 'Hola');
+    assert.equal(await page.locator('#hubAv .av2 canvas.avc').count(), 1, '主脑头像是会动的水银');
+    const n0 = await page.locator('#feed .row.mem').count();
+    await page.fill('#input', '新页面测试：今天先做什么');
+    await page.press('#input', 'Enter');
+    await page.waitForFunction((n) => document.querySelectorAll('#feed .row.mem').length > n && !document.querySelector('#feed .row .working'), n0, { timeout: 30000 });
+    assert.match(await page.locator('#feed .row.boss').last().innerText(), /新页面测试/);
+    // 搜索所有对话：搜到刚才那句，点一下跳过去、那句话闪一下
+    await page.fill('#chatSearch', '新页面测试');
+    const hit = page.locator('#searchResults .shit').first();
+    await hit.waitFor({ timeout: 15000 });
+    await hit.click();
+    await page.waitForSelector('#feed .row.hit', { timeout: 10000 });
+    await page.fill('#chatSearch', '');
+    assert.equal(await page.locator('#searchResults').count(), 0, '清空后回到对话列表');
+    // @ 名单
+    await page.fill('#input', '@Co');
+    await page.waitForSelector('#mpop.show button');
+    await page.press('#input', 'Escape');
+    await page.fill('#input', '');
+    // 群：没有"开会"按钮，直接说就是开会
+    await page.locator('.conv.grp').first().click();
+    await page.waitForFunction(() => document.body.dataset.kind === 'group');
+    assert.equal(await page.locator('#meetBtn').isHidden(), true);
+    // 队友私聊：主脑派的活折叠成一行
+    await page.locator('.conv.mate').first().click();
+    await page.waitForFunction(() => document.body.dataset.kind === 'dm');
+    assert.match(await page.locator('#input').getAttribute('placeholder'), /直接找/);
+    // 英文：看得见的地方没有漏翻的中文（AI 写的、名字这些 data-raw 的不算）
+    await page.evaluate(() => { localStorage.setItem('hola.lang', 'en'); });
+    await page.reload();
+    await page.waitForSelector('#hubCard', { timeout: 30000 });
+    await page.click('#hubCard');
+    await page.waitForFunction(() => document.body.dataset.kind === 'hub');
+    const left = await page.evaluate(() => {
+      const out = []; const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); let n;
+      while ((n = w.nextNode())) { const el = n.parentElement; if (!el || el.closest('[data-raw],script,style,textarea,select') || !el.offsetParent) continue; const t = n.nodeValue.trim(); if (/[一-鿿]/.test(t)) out.push(t.slice(0, 60)); }
+      return out;
+    });
+    assert.deepEqual(left, []);
+    await page.evaluate(() => { localStorage.setItem('hola.lang', 'zh'); });
+    await page.goto(back);
+    await page.waitForSelector('body[data-ready="1"]', { timeout: 30000 });
   });
 
   it('整个过程没有脚本报错', () => {

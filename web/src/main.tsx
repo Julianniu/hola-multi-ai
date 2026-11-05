@@ -1,0 +1,81 @@
+// HolaBot 5.0 新页面入口：编程、创作两个模式（聊天还在原来的页面，左上角切换）。
+// 样式（app.css）、水银（mercury.js）、图标（index.html 里的那组）都和聊天页用同一份，长得一样
+import { createRoot } from 'react-dom/client';
+import { App } from './App.tsx';
+import { connect, onEvent, get } from './api.ts';
+import { useStore, S } from './store.ts';
+import { startChat } from './chat/events.ts';
+import iconsHtml from './ui/hola-icons.html?raw';
+import './styles.css';
+
+function loadCss(href: string) {
+  return new Promise<void>((res) => { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = href; l.onload = l.onerror = () => res(); document.head.prepend(l); });
+}
+function loadScript(src: string) {
+  return new Promise<void>((res) => { const s = document.createElement('script'); s.src = src; s.onload = s.onerror = () => res(); document.head.appendChild(s); });
+}
+
+async function boot() {
+  const fav = document.querySelector('link[rel="icon"]') as HTMLLinkElement | null;
+  if (fav) fav.href = '/favicon.png';
+  // 英文词典（public/i18n.js）只借来查词，不让它自动翻译整页
+  (window as any).HOLA_NO_OBSERVE = true;
+  await Promise.all([loadCss('/app.css'), loadScript('/mercury.js'), loadScript('/i18n.js')]);
+  // 图标：和聊天页同一组 <symbol>（拷在 ui/hola-icons.html 里，不再去老页面取）
+  const holder = document.createElement('div');
+  holder.innerHTML = iconsHtml;
+  if (holder.firstElementChild) document.body.prepend(holder.firstElementChild);
+  try { const th = localStorage.getItem('hola.theme'); if (th) document.documentElement.dataset.theme = th; } catch (_) {}
+  const D = window.holaDesktop;
+  if (D) document.body.classList.add('desktop', 'os-' + D.platform);
+  if (D && D.win) document.body.classList.add('own-ctl');
+  const M = window.Merc;
+  if (M) { try { M.wall(document.getElementById('wall')); M.bead(); } catch (_) {} }
+  const redraw = () => { if (window.Merc) window.Merc.redraw(); syncTitleBar(); };
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', redraw);
+  new MutationObserver(redraw).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+  syncTitleBar();
+
+  onEvent((ev) => {
+    const st = S();
+    switch (ev.type) {
+      case 'init': {
+        // 界面语言：和聊天页同一个选择（存在本机浏览器里 hola.lang；没选过就看设置）
+        let saved = '';
+        try { saved = localStorage.getItem('hola.lang') || ''; } catch (_) {}
+        const lang = (saved || (ev.settings && ev.settings.uiLang)) === 'en' ? 'en' : 'zh';
+        document.documentElement.lang = lang === 'en' ? 'en' : 'zh-CN';
+        st.set({ ready: true, settings: ev.settings || {}, members: ev.members || [], account: ev.account || null, lang });
+        refreshCode();
+        break;
+      }
+      case 'members': st.set({ members: ev.members || [] }); refreshCode(); break;
+      case 'settings': st.set({ settings: ev.settings || st.settings }); break;
+      case 'account': st.set({ account: ev.account || null }); break;
+      case 'codeProjects': st.set({ projects: ev.projects || [] }); break;
+      case 'codeTasks': if (ev.project === st.projectId) st.set({ tasks: ev.tasks || [] }); break;
+    }
+  });
+  startChat();
+  connect();
+  const hash = location.hash.replace('#', '');
+  // 首页就是聊天；#code / #create 打开编程、创作
+  useStore.getState().set({ mode: hash === 'create' || hash === 'code' ? hash : 'chat' });
+  createRoot(document.getElementById('root')!).render(<App />);
+}
+
+export async function refreshCode() {
+  const j = await get('code/state');
+  if (j.status === 200) S().set({ projects: j.projects || [], mates: j.mates || [], termMode: j.termMode || 'line' });
+}
+
+// 桌面版：最上面那条标题栏的颜色跟着背景走（和聊天页一样）
+function syncTitleBar() {
+  const D = window.holaDesktop;
+  if (!D || !D.setTitleBarColors) return;
+  const cs = getComputedStyle(document.documentElement);
+  const v = (k: string) => { const x = cs.getPropertyValue(k).trim(); if (/^#[0-9a-f]{6}$/i.test(x)) return x.toLowerCase(); return '#' + (x.match(/\d+/g) || []).slice(0, 3).map((n) => (+n).toString(16).padStart(2, '0')).join(''); };
+  try { D.setTitleBarColors(v('--wallTop'), v('--ink2')); } catch (_) {}
+}
+
+boot();

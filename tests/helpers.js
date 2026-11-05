@@ -118,13 +118,21 @@ async function startHola(opts = {}) {
     if (i > 100) throw new Error('队友一直在检查中：' + JSON.stringify(m.map((x) => x.problem)));
     await sleep(100);
   }
+  // 5.0 编程 / 创作的接口要带这次启动的口令（新页面从 /web/ 里拿）
+  const token = ((await (await fetch(base + '/web/')).text()).match(/name="hola-token" content="([^"]+)"/) || [])[1] || '';
+  const api = async (p, body) => {
+    const r = await fetch(base + '/api/' + p, body === undefined ? { headers: { 'X-Hola-Token': token } } : { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Hola': '1', 'X-Hola-Token': token }, body: JSON.stringify(body) });
+    const t = await r.text();
+    let j; try { j = JSON.parse(t); } catch (_) { j = { raw: t }; }
+    return { status: r.status, ...j };
+  };
   // 只结束进程、不删数据（测重启后接着做）
   async function kill() { if (child.exitCode === null && child.signalCode === null) { child.kill(); await new Promise((r) => child.once('exit', r)); } }
   async function stop() {
     if (child.exitCode === null && child.signalCode === null) { child.kill(); await new Promise((r) => child.once('exit', r)); }
     fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   }
-  return { base, port, dir, workspace: env.HOLA_WORKSPACE, dataDir: env.HOLA_DATA_DIR, post, conv, newConv, waitIdle, ask, go, init, upload, stop, kill, log: () => log };
+  return { token, api, base, port, dir, workspace: env.HOLA_WORKSPACE, dataDir: env.HOLA_DATA_DIR, post, conv, newConv, waitIdle, ask, go, init, upload, stop, kill, log: () => log };
 }
 
 // Word 测试文件：zip 里装 XML（zip 打包用 tools/zip.js）
