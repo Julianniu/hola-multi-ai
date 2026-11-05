@@ -49,6 +49,7 @@ if (skip && process.env.HOLA_REQUIRE_APP) require('node:test').it('桌面版测�
 
 // 5.0 起首页就是新页面（React）的聊天；HOLA_CHAT=classic 用同一套测试检查留在 /classic 的老聊天页
 const WEB = process.env.HOLA_CHAT !== 'classic';
+const MAC = process.platform === 'darwin';
 
 describe('桌面版', { skip }, () => {
   let app, page, dir, site, errors = [];
@@ -79,7 +80,8 @@ describe('桌面版', { skip }, () => {
     // HOLA_APP_EXE：测打包好的应用（比如 dist/win-unpacked/Hola.exe），确认打包时没漏文件
     const exe = process.env.HOLA_APP_EXE;
     app = await pw._electron.launch({
-      executablePath: exe || electronPath, args: exe ? [] : [ROOT], cwd: exe ? path.dirname(exe) : ROOT,
+      // HOLA_TEST_LOCALE=en-US：装成系统语言是英文的电脑（GitHub 上的测试机就是这样）
+      executablePath: exe || electronPath, args: [...(process.env.HOLA_TEST_LOCALE ? ['--lang=' + process.env.HOLA_TEST_LOCALE] : []), ...(exe ? [] : [ROOT])], cwd: exe ? path.dirname(exe) : ROOT,
       env: { ...process.env, HOLA_DEMO: '1', HOLA_DEMO_FAST: '1', HOLA_TEST_HIDDEN: '1', PORT: String(await freePort()),
         HOLA_DATA_DIR: path.join(dir, 'data'), HOLA_WORKSPACE: path.join(dir, 'workspace'), HOLA_USER_DATA: path.join(dir, 'userdata'),
         HOLA_BROWSER_ALLOW: `http://127.0.0.1:${site.address().port}` },
@@ -552,9 +554,9 @@ describe('桌面版', { skip }, () => {
       await page.click('.tr:has-text("README.md")');
       await page.waitForSelector('.monaco-editor .view-lines');
       await page.click('.monaco-editor .view-lines');
-      await page.keyboard.press('Control+End');
+      await page.keyboard.press(MAC ? 'Meta+ArrowDown' : 'Control+End');
       await page.keyboard.type('\n用户在编辑器里写的');
-      await page.keyboard.press('Control+s');
+      await page.keyboard.press(MAC ? 'Meta+s' : 'Control+s');
       await page.waitForFunction((f) => true, null, { timeout: 500 }).catch(() => {});
       for (let i = 0; i < 50 && !/编辑器里写的/.test(fs.readFileSync(path.join(proj, 'README.md'), 'utf8')); i++) await new Promise((r) => setTimeout(r, 100));
       assert.match(fs.readFileSync(path.join(proj, 'README.md'), 'utf8'), /用户在编辑器里写的/);
@@ -595,7 +597,7 @@ describe('桌面版', { skip }, () => {
   it('5.0 新页面的聊天（搬迁中，/web/#chat）：和老页面一样的结构；发消息、群、私聊折叠都能用，英文没漏翻', { skip: WEB && '上面已经整套跑在新页面上了' }, async () => {
     const back = page.url();
     // 前面的测试可能切过英文：这里先固定中文（新页面跟着本机的 hola.lang 走）
-    await page.evaluate(() => { localStorage.setItem('hola.lang', 'zh'); });
+    await page.evaluate(async () => { await api('settings', { uiLang: 'zh' }); window.setHolaLang('zh'); });
     await page.goto(new URL(`/web/?r=${Date.now()}#chat`, page.url()).href);
     await page.waitForSelector('#hubCard', { timeout: 30000 });
     await page.click('#hubCard');
@@ -629,7 +631,8 @@ describe('桌面版', { skip }, () => {
     await page.waitForFunction(() => document.body.dataset.kind === 'dm');
     assert.match(await page.locator('#input').getAttribute('placeholder'), /直接找/);
     // 英文：看得见的地方没有漏翻的中文（AI 写的、名字这些 data-raw 的不算）
-    await page.evaluate(() => { localStorage.setItem('hola.lang', 'en'); });
+    // 和老页面一样以设置为准：改设置、记本机，再重开
+    await page.evaluate(async () => { await api('settings', { uiLang: 'en' }); window.setHolaLang('en'); });
     await page.reload();
     await page.waitForSelector('#hubCard', { timeout: 30000 });
     await page.click('#hubCard');
@@ -640,7 +643,7 @@ describe('桌面版', { skip }, () => {
       return out;
     });
     assert.deepEqual(left, []);
-    await page.evaluate(() => { localStorage.setItem('hola.lang', 'zh'); });
+    await page.evaluate(async () => { await api('settings', { uiLang: 'zh' }); window.setHolaLang('zh'); });
     await page.goto(back);
     await page.waitForSelector('body[data-ready="1"]', { timeout: 30000 });
   });

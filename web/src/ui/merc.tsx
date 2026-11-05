@@ -1,7 +1,7 @@
 // HolaBot 的水银（public/mercury.js，和聊天页同一份）：会流动的头像、水银按钮、进度条
 import { useEffect, useRef } from 'react';
 
-declare global { interface Window { Merc?: any; holaDesktop?: any } }
+declare global { interface Window { Merc?: any; holaDesktop?: any; HOLA_LANG?: string; setHolaLang?: (l: string) => void } }
 
 // 队友用哪家的标：右下角的小圆标（颜色 + 各家自己的标志，和聊天页一样）
 const BADGE: Record<string, [string, string]> = {

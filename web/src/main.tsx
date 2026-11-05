@@ -2,7 +2,7 @@
 // 样式（app.css）、水银（mercury.js）、图标（index.html 里的那组）都和聊天页用同一份，长得一样
 import { createRoot } from 'react-dom/client';
 import { App } from './App.tsx';
-import { connect, onEvent, get } from './api.ts';
+import { connect, onEvent, get, post } from './api.ts';
 import { useStore, S } from './store.ts';
 import { startChat } from './chat/events.ts';
 import iconsHtml from './ui/hola-icons.html?raw';
@@ -40,10 +40,17 @@ async function boot() {
     const st = S();
     switch (ev.type) {
       case 'init': {
-        // 界面语言：和聊天页同一个选择（存在本机浏览器里 hola.lang；没选过就看设置）
-        let saved = '';
-        try { saved = localStorage.getItem('hola.lang') || ''; } catch (_) {}
-        const lang = (saved || (ev.settings && ev.settings.uiLang)) === 'en' ? 'en' : 'zh';
+        // 界面语言：和老页面一样以设置为准（i18n.js 按本机记下的 hola.lang 或电脑的系统语言猜）。
+        // 设置里还没有就把猜的记进设置；对不上就改本机记录、重开一次（同一次打开只重开一回，免得来回刷新）
+        const have = window.HOLA_LANG === 'en' ? 'en' : 'zh';
+        const want = ev.settings && ev.settings.uiLang;
+        if (!want) post('settings', { uiLang: have }).catch(() => {});
+        else if (want !== have && window.setHolaLang) {
+          let again = true;
+          try { again = sessionStorage.getItem('hola.langFix') !== want; sessionStorage.setItem('hola.langFix', want); } catch (_) {}
+          if (again) { window.setHolaLang(want); location.reload(); return; }
+        }
+        const lang = (want || have) === 'en' ? 'en' : 'zh';
         document.documentElement.lang = lang === 'en' ? 'en' : 'zh-CN';
         st.set({ ready: true, settings: ev.settings || {}, members: ev.members || [], account: ev.account || null, lang });
         refreshCode();
