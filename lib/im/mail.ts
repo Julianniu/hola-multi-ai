@@ -30,7 +30,8 @@ type Acct = { addr: string; name: string; preset: string; imap: string; smtp: st
 let accts: Acct[] = [];
 try { const j = JSON.parse(fs.readFileSync(FILE, 'utf8')); accts = Array.isArray(j && j.accounts) ? j.accounts : j && j.addr ? [j] : []; } catch (_) {}
 function save() { try { if (!accts.length) { fs.rmSync(FILE, { force: true }); return; } fs.writeFileSync(FILE + '.tmp', JSON.stringify({ accounts: accts })); fs.renameSync(FILE + '.tmp', FILE); } catch (_) {} }
-const lc = (s: string) => String(s || '').trim().toLowerCase();
+// 只取地址本身（前后粘了"｜"、尖括号、名字也认得出来）
+const lc = (s: string) => { const t = String(s || '').trim().toLowerCase(); const m = /[^\s｜|,，;；<>"]+@[^\s｜|,，;；<>"]+/.exec(t); return m ? m[0] : t; };
 const byAddr = (addr?: string) => (addr ? accts.find((a) => lc(a.addr) === lc(addr)) : undefined);
 // 指定了就用那个；没指定、只有一个能用的就用它；有好几个就用第一个能用的
 function pick(addr?: string): Acct | null { const a = byAddr(addr); if (a) return a; return addr ? null : (accts.find((x) => x.ok) || accts[0] || null); }
@@ -258,7 +259,7 @@ async function smtpSession(a: Acct, fn: (say: (l: string, code?: RegExp) => Prom
   try { await fn(say, sock); } finally { try { sock.write('QUIT\r\n'); sock.end(); } catch (_) {} }
 }
 const encWord = (s: string) => (/^[\x20-\x7e]*$/.test(s) ? s : `=?UTF-8?B?${Buffer.from(s).toString('base64')}?=`);
-const addrs = (s: string) => String(s || '').split(/[,，;；\s]+/).map((x) => (/<([^>]+)>/.exec(x) || [x, x])[1].trim()).filter((x) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x));
+const addrs = (s: string) => String(s || '').split(/[,，;；\s｜|]+/).map((x) => (/<([^>]+)>/.exec(x) || [x, x])[1].trim()).filter((x) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x));
 export async function send(o: { to: string; subject: string; text: string; inReplyTo?: string; from?: string }) {
   const a = pick(o.from);
   if (!a) return { error: o.from ? T(`没绑 ${o.from} 这个邮箱`, `${o.from} is not linked`) : T('还没绑邮箱', 'No mailbox yet') };

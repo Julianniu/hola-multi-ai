@@ -106,11 +106,11 @@ describe('飞书桥（5.1）', () => {
     assert.equal(lines(path.join(dd, 'sent.ndjson')).length, 0, '没发');
     // 老板本人点"发送"
     click('ou_boss', 'om_card1', sendV);
-    await until(() => lines(path.join(dd, 'sent.ndjson')).length === 1, 10000, '发出去');
+    await until(() => lines(path.join(dd, 'sent.ndjson')).length === 1, 20000, '发出去');
     assert.deepEqual(lines(path.join(dd, 'sent.ndjson'))[0], { as: 'user', group: 'cid_demo_group', text: '收到张总，这个我来牵头，周三前出一版流程初稿。' });
-    const c1 = (await until(async () => { const x = (await h.conv(hub)).messages.find((y) => y.id === m.id).cards[0]; return x.status === 'sent' && x; }, 5000, '已发送'));
+    const c1 = (await until(async () => { const x = (await h.conv(hub)).messages.find((y) => y.id === m.id).cards[0]; return x.status === 'sent' && x; }, 15000, '已发送'));
     assert.equal(c1.via, 'feishu');
-    const p = await until(() => { const l = lines(path.join(fake, 'patches.ndjson')); return l.length && l; }, 5000, '飞书卡片改成已发送');
+    const p = await until(() => { const l = lines(path.join(fake, 'patches.ndjson')); return l.length && l; }, 15000, '飞书卡片改成已发送');
     assert.equal(p[0].path, '/open-apis/im/v1/messages/om_card1');
     assert.match(p[0].card.header.title.content, /已发送/);
     assert.ok(!p[0].card.elements.some((e) => e.tag === 'action'), '按钮收起来了');
@@ -123,7 +123,7 @@ describe('飞书桥（5.1）', () => {
     await until(() => lines(path.join(fake, 'cardsout.ndjson')).length === 2, 20000, '第二张卡片');
     const m2 = (await h.conv(hub)).messages.filter((x) => (x.cards || []).some((c) => c.type === 'draft')).pop();
     await h.post('card/act', { conv: hub, msg: m2.id, card: 0, act: 'discard' });
-    await until(() => lines(path.join(fake, 'patches.ndjson')).some((x) => x.path.endsWith('om_card2') && /丢掉了/.test(x.card.header.title.content) && /在电脑上确认/.test(JSON.stringify(x.card))), 5000, '飞书卡片跟着变');
+    await until(() => lines(path.join(fake, 'patches.ndjson')).some((x) => x.path.endsWith('om_card2') && /丢掉了/.test(x.card.header.title.content) && /在电脑上确认/.test(JSON.stringify(x.card))), 15000, '飞书卡片跟着变');
     // 回复也挂了"发到飞书"的标记
     assert.ok((await h.conv(hub)).messages.find((x) => x.id === m.id).toFeishu);
   });

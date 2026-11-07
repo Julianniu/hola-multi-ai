@@ -57,9 +57,10 @@ export function parse(text: string): { text: string; cards: any[] } {
     if (/草稿|draft/i.test(type)) {
       const channel = /钉钉|dingtalk/i.test(a) ? 'dingtalk' : /飞书|feishu|lark/i.test(a) ? 'feishu' : /邮件|邮箱|mail/i.test(a) ? 'mail' : 'other';
       const t = target(c);
-      const extra = [d, e].join('｜');
+      const extra = [d, e].filter(Boolean).join('｜');
       const re = /回复\s*[:：]\s*(\d+)/.exec(extra);
-      const fm = /发件\s*[:：]\s*(\S+@\S+)/.exec(extra);
+      // 地址里不能带分隔符（2026-11-07 老板那里："发件"后面多粘了一个"｜"，对不上绑定的邮箱）
+      const fm = /发件\s*[:：]\s*([^\s｜|,，;；<>"]+@[^\s｜|,，;；<>"]+)/.exec(extra);
       const body0 = String(body || '').trim();
       if (body0) cards.push({ type: 'draft', channel, channelName: clip(a || T('消息', 'Message'), 12), to: clip(b || '', 120), target: t, ...(re ? { replyUid: Number(re[1]) } : {}), ...(channel === 'mail' ? { from: (fm && fm[1]) || mail.addresses()[0] || '' } : {}), text: clip(body0, 8000), status: 'open' });
       return '';
@@ -205,6 +206,8 @@ export async function send(o: any): Promise<string | null> {
     if (!card.target.mail) err = T('邮件草稿要写"邮箱:对方地址"。', 'A mail draft needs "邮箱:<address>".');
     else {
       if (o.from) card.from = String(o.from);
+      // 老版本存下的草稿可能带着"｜"：发之前清一下
+      if (card.from) card.from = (/[^\s｜|,，;；<>"]+@[^\s｜|,，;；<>"]+/.exec(String(card.from)) || [card.from])[0];
       const inReplyTo = card.replyUid ? await mail.replyId(card.replyUid, card.from) : '';
       const subject = String(card.to || '').replace(/^\s*主题\s*[:：]\s*/, '');
       const r: any = await mail.send({ to: card.target.mail, subject, text: card.text, inReplyTo, from: card.from });

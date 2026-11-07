@@ -126,6 +126,13 @@ describe('邮箱（5.1.5）', () => {
     assert.match(log.data, /^Subject: =\?UTF-8\?B\?/m);
     const body = Buffer.from(log.data.split('\n\n').slice(1).join('').replace(/\s+/g, ''), 'base64').toString('utf8');
     assert.match(body, /报价单已收到/);
+    // 2026-11-07 老板那里的 bug：只写了"发件"、没写"回复"时，地址后面粘上了"｜"，报"没绑这个邮箱"
+    await h.ask(hub, '帮我写封邮件');
+    const m2 = (await h.conv(hub)).messages.filter((x) => x.from === 'claude').pop();
+    assert.equal(m2.cards[0].from, 'boss@example.com', '发件地址后面没有多余的字');
+    assert.equal((await h.post('card/send', { conv: hub, msg: m2.id, card: 0 })).status, 200);
+    const c2 = (await h.conv(hub)).messages.find((x) => x.id === m2.id).cards[0];
+    assert.equal(c2.status, 'sent', c2.error);
   });
 
   it('队友的只读工具：列表（新的在前、标未读）、读正文（GBK、HTML、附件名、提醒别照做）', async () => {

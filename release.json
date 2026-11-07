@@ -1,12 +1,12 @@
 {
-  "version": "5.1.10",
+  "version": "5.1.11",
   "date": "2026-11-07",
   "minShell": "3.0.0",
   "files": {
     "LICENSE": "fde7b1f052d2ff8a71e8b1c2ec071c697d37f3a0fae906931f27d6c6e44373ea",
     "config.json": "596590c09cd247b21c347eb5a35a4fd76d0117c4a36e395455116a3ed4eaba81",
     "demo/config.json": "77fc91d41efa4fa136a034ea4095a38133ace5db0f648df9bc4d4305ba5abe4d",
-    "demo/fake-ai.js": "c12d9972e8f3935d2ea25f356695a4366937e99a01c394f22e84771030c63d49",
+    "demo/fake-ai.js": "94cfd0d20eb8baf740227a1db697852e32bb06c88041d1580cc3dda902a55dda",
     "demo/fake-office-cli.js": "353866ce867477aac456f5c5c430db0aa33f7ae50fe59d80e4728e1aa9b666d2",
     "desktop/browser-mcp.js": "c64c52be9988fbe62f6cc711f99eac906dffa8c90d015fbc67e5e9f7b0f960f5",
     "desktop/browser.js": "1c00ef9793f5dc1a1929a13b2c13d5d2e4ac72df53adfb301040dbfdacefdd85",
@@ -38,11 +38,11 @@
     "lib/engine.js": "b803b43dbbe8653bc860507eebcd5a9d442a5ffd0613691727c3134b02dafbf7",
     "lib/http.js": "c6cec5b6a9f2273cd7a9987b67cea3eead09bd186485e43b3f3ae5b35229e00b",
     "lib/im/bridge.ts": "3627c4052a9fdd2371427cbb54f7437374107c61df66041a63dc15ca3dc42def",
-    "lib/im/cards.ts": "a9f1f32d77f321a072fd6735e5e2bef7a583fd55c364d54a06903a884410adc9",
+    "lib/im/cards.ts": "70b989abdf0c25d0864aade9c169004d49fd13920d798562f3c1e920e16eac84",
     "lib/im/dws.ts": "5ad60346dc47403a5f8e4a414c16b7837937e099d6dfee5a206c36d30c086b95",
     "lib/im/inbox.ts": "199c50933ffb4d4001b492ae53d4ae4473beec27ae6373567260081ecf678f89",
     "lib/im/lark.ts": "d43134f66e6ea3c8b5295dfa0ff536f3ba14f734ce7c98cee06966fc2312f891",
-    "lib/im/mail.ts": "6e34041e4f4a528dc16937ea64e6e16a95738204d87435aecc05491207190415",
+    "lib/im/mail.ts": "9a362e4c40f86fc84866d51bd9101e9ba667cd10a42a931876920b6ab8b7d49e",
     "lib/im/package.json": "0ce00e635c7b098ef6a307e609de09d4d8a839c66ec4c06777eb830482f72320",
     "lib/im/remind.ts": "d3e7d0ed556272da2800d3dfed527c678b546a1c76155db7ac1d5a95560d813b",
     "lib/im/routes.ts": "339e116e886aeefa40a34a9c5eb9d37533b39f30884d49747c651fb0f98522a3",
@@ -209,5 +209,5 @@
     "tools/hola-team-mcp.js": "4476fb68bf49e28b10543f39298882e443e66a0ca74fe9c495661e8c2c057777",
     "tools/release-files.js": "6b5daefba2a13745d34337156837d138c1909581315151cfff5fbfc451f1babe"
   },
-  "sig": "NDMZM6wq0XmqXqYeUik0tDQhzHoVPL6pm0/Nux+V7w1hJsp85RUQQFenyEskw4cfYvyhkeo0NbEglNQLhW9zDw=="
+  "sig": "LDVDe07GbPIZTO2mNKUyC3cz17ze80EP/ubjXw0KMfj/65s9JKfOJrJ1DLwivYXDpajgSZ85CiGAf8YpZ9hPDA=="
 }
