@@ -33,17 +33,24 @@ async function go(r: Json) {
   }
 }
 
-export function SideSearch({ q, setQ }: { q: string; setQ: (v: string) => void }) {
-  const [ok, setOk] = useState(true);
-  const inp = useRef<HTMLInputElement>(null);
+// 这份 HolaBot 能不能搜（用不了数据库时放大镜不出现）
+export function useSearchOk() {
+  const [ok, setOk] = useState(false);
   useEffect(() => { fetch('/api/search?q=').then((r) => r.json()).then((j) => setOk(j.available !== false)).catch(() => setOk(false)); }, []);
-  if (!ok) return null;
+  return ok;
+}
+
+// 5.1.12 搜索框平时收成顶上的放大镜，点开后那一行变成输入框；× 或 Esc 收回
+export function SideSearch({ q, setQ, close }: { q: string; setQ: (v: string) => void; close: () => void }) {
+  const inp = useRef<HTMLInputElement>(null);
+  useEffect(() => { inp.current?.focus(); }, []);
+  const shut = () => { setQ(''); close(); };
   return (
-    <div className="csearch">
+    <div className="csearch top">
       <svg className="i" aria-hidden="true"><use href="#p-search" /></svg>
-      <input ref={inp} id="chatSearch" type="search" value={q} placeholder={tz('搜索所有对话')} aria-label={tz('搜索所有对话')} spellCheck={false}
-        onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') { setQ(''); inp.current?.blur(); } }} />
-      {q ? <button type="button" className="cx" aria-label={tz('清空')} title={tz('清空')} onClick={() => { setQ(''); inp.current?.focus(); }}><svg className="i" aria-hidden="true"><use href="#i-x" /></svg></button> : null}
+      <input ref={inp} id="chatSearch" type="search" value={q} placeholder={tz('搜索')} aria-label={tz('搜索所有对话')} spellCheck={false}
+        onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') shut(); }} />
+      <button type="button" className="cx" id="searchClose" aria-label={tz('关闭搜索')} title={tz('关闭搜索')} onClick={shut}><svg className="i" aria-hidden="true"><use href="#i-x" /></svg></button>
     </div>
   );
 }
@@ -61,8 +68,7 @@ export function SearchResults({ q, done }: { q: string; done: () => void }) {
   const terms = q.trim().split(/\s+/).filter(Boolean);
   return (
     <div className="convs sresults" id="searchResults">
-      <div className="sechead"><span>{res ? tz('找到 ' + res.length + (res.length >= 50 ? '+' : '') + ' 条') : tz('搜索中…')}</span></div>
-      {res && !res.length ? <div className="phint">{tz('没找到。换个说法，或者少打几个字试试。')}</div> : null}
+      {res && !res.length ? <div className="phint">{tz('没找到')}</div> : null}
       {(res || []).map((r) => (
         <button key={r.conv + ':' + r.msg} type="button" className="shit" onClick={() => { go(r); done(); }}>
           <span className="sl"><b data-raw>{r.kind === 'hub' ? mainName() : r.title}</b><span className="tm">{timeOf(r.ts)}</span></span>

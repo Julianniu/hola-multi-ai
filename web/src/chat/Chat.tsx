@@ -5,16 +5,17 @@ import { post, type Json } from '../api.ts';
 import { useStore, S } from '../store.ts';
 import { useChat, C, store } from './cstore.ts';
 import { tz } from './i18n.ts';
-import { renderFeed, onFeedClick } from './feed.ts';
+import { renderFeed, onFeedClick, fileKind } from './feed.ts';
 import * as A from './actions.ts';
-import { SideSearch, SearchResults } from './Search.tsx';
+import { SideSearch, SearchResults, useSearchOk } from './Search.tsx';
+import { WORD_BOX } from '../ui/wordmark.ts';
 import { RoutinesButton } from './Routines.tsx';
 import { MailDialog } from './Mail.tsx';
 import { L } from './legacy/port.ts';
 import { LibHost, DrawerHost, AsksHost } from './islands.tsx';
 import {
   enabledMembers, member, mainId, mainName, isMain, nameOf, vendorOf, badgeBg, modelOf, timeOf, unread, previewOf, busyOf, busyWord, gmem, groupWho,
-  activeFor, toast, dur, colorOf,
+  activeFor, toast, dur, colorOf, esc, fileUrl,
 } from './util.ts';
 
 const T = ({ children }: { children: string }) => <>{tz(children)}</>;
@@ -39,6 +40,8 @@ function Av({ id = '', size, n = 0, busy = false }: { id?: string; size: number;
 const grpN = (c: Json) => Math.max(2, Math.min(4, gmem(c).length));
 
 // ---------------------------------------------------------------- 侧栏
+// 5.1.12 老板："不再区分群聊和队友，头像就能看出区别""类似微信的逻辑"：群和队友排在一个列表里，最近说过话的在上面，还没聊过的队友排最后
+const Svg = ({ id }: { id: string }) => <svg className="i" aria-hidden="true"><use href={'#' + id} /></svg>;
 export function ChatSide({ modes }: { modes: ReactNode }) {
   useChat((s) => s.ver);
   const convs = useChat((s) => s.convs);
@@ -48,89 +51,99 @@ export function ChatSide({ modes }: { modes: ReactNode }) {
   const [menu, setMenu] = useState<'' | 'plus' | 'me'>('');
   const [mailOpen, setMailOpen] = useState(false);
   const [q, setQ] = useState('');
-  const [spend, setSpend] = useState<{ text: string; w: number } | null>(null);
+  const [searching, setSearching] = useState(false);
+  const canSearch = useSearchOk();
   useEffect(() => {
-    const close = (e: MouseEvent) => { if (!(e.target as Element).closest('#plusMenu,#meMenu,#newConv,#meBtn')) setMenu(''); };
+    const close = (e: MouseEvent) => {
+      const t = e.target as Element;
+      if (t.closest && t.closest('#openMail')) setMailOpen(true);
+      if (!t.closest || !t.closest('#plusMenu,#meMenu,#newConv,#meBtn')) setMenu('');
+    };
     document.addEventListener('click', close);
     return () => document.removeEventListener('click', close);
   }, []);
-  useEffect(() => {
-    if (menu !== 'me') return;
-    fetch('/api/spend').then((r) => r.json()).then((j) => { const day = (j.budget && j.budget.perDay) || 0, today = +j.today || 0; setSpend({ text: '¥' + today.toFixed(2) + (day ? ' / ¥' + day : ''), w: day ? Math.min(100, today / day * 100) : 0 }); }).catch(() => setSpend(null));
-  }, [menu]);
   const hc = convs.find((c) => c.kind === 'hub');
+  // 顶栏的"在线"胶囊去掉了：主脑不在线时 Hola 卡片变灰，鼠标放上去看原因（队友不在线，列表里那一行本来就写着）
+  const mainOff = !!(members.length && mainId() && !member(mainId()).online);
   const wait = convs.reduce((n, c) => n + (c.kind ? (c.waiting || 0) : 0), 0);
-  const groups = convs.filter((c) => c.kind === 'group' || !c.kind).sort((a, b) => ((b.standing ? 1 : 0) - (a.standing ? 1 : 0)) || (b.updated - a.updated));
   const dms = new Map(convs.filter((c) => c.kind === 'dm').map((c) => [c.peer, c]));
   const mates = members.filter((m) => m.enabled && m.id !== mainId());
+  const lastTs = (c: Json | undefined) => (c ? (c.last && c.last.ts) || 0 : 0);
+  const rows = [
+    ...convs.filter((c) => c.kind === 'group' || !c.kind).map((c) => ({ key: 'g' + c.id, ts: lastTs(c) || c.updated || 0, c: c as Json | undefined, m: null as Json | null })),
+    ...mates.map((m) => { const c = dms.get(m.id); return { key: 'm' + m.id, ts: lastTs(c), c, m: m as Json | null }; }),
+  ].sort((x, y) => y.ts - x.ts);
   const go = (fn: () => void) => { fn(); document.getElementById('side')!.classList.remove('show'); };
-  const mcpOn = ((C().mcp && C().mcp!.servers) || []).filter((x: Json) => x.on);
-  const sub = [profile.title, profile.org].filter(Boolean).join(' · ');
+  const groupRow = (c: Json) => (
+    <div key={'g' + c.id} className={'conv grp' + (c.id === cur ? ' on' : '')} data-id={c.id} role="button" tabIndex={0}
+      onClick={(e) => { if ((e.target as Element).closest('[data-menu]')) return; go(() => A.openConv(c.id)); }} onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) A.openConv(c.id); }}>
+      <Av size={40} n={grpN(c)} busy={!!c.running} />
+      <span className="cm">
+        <span className="cl"><span className="t" data-raw>{c.title}</span>{c.kind ? null : <em className="classic"><T>经典</T></em>}<span className="tm">{timeOf((c.last && c.last.ts) || c.updated)}</span></span>
+        <span className="cl"><span className={'pv' + (c.running ? ' busy' : '')} data-raw>{c.running ? tz(previewOf(c)) : previewOf(c)}</span>{unread(c) ? <i className="udot" /> : null}</span>
+      </span>
+      {c.standing ? null : <button className="x" data-menu title={tz('更多')} aria-label={tz('更多')} onClick={(e) => { e.stopPropagation(); L.convMenu(e.currentTarget, c); }}><Ic id="i-dots" style={{ width: 15, height: 15 }} /></button>}
+    </div>
+  );
+  const mateRow = (m: Json, c: Json | undefined) => {
+    const busy = busyOf(m.id);
+    const pv = busy ? tz(busyWord(m.id)) : !m.online ? tz(m.problem || '不在线') : c && c.last ? (c.running ? tz(previewOf(c)) : previewOf(c)) : '';
+    return (
+      <div key={'m' + m.id} className={'conv mate' + (c && c.id === cur ? ' on' : '') + (m.online ? '' : ' off')} data-mate={m.id} role="button" tabIndex={0}
+        onClick={() => go(() => { A.openMate(m.id); })} onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) A.openMate(m.id); }}>
+        <Av id={m.id} size={40} busy={busy} />
+        <span className="cm">
+          <span className="cl"><span className="t" data-raw>{m.name}</span>{m.role === 'helper' ? <em className="chip"><T>帮手</T></em> : null}<span className="tm">{c && c.last ? timeOf(c.last.ts) : ''}</span></span>
+          <span className="cl"><span className={'pv' + (busy ? ' busy' : '')} data-raw>{pv}</span>{unread(c) ? <i className="udot" /> : null}</span>
+        </span>
+      </div>
+    );
+  };
+  const ava = profile.avatar ? { backgroundImage: `url('${profile.avatar}')` } : undefined;
   return (
     <>
-      <div className="brand"><svg className="logo" aria-label="HolaBot"><use href="#hola-logo" /></svg><b>HolaBot</b><button className="build" id="buildTag" hidden /><span className="sp" />
-        <button className="ibtn" id="newConv" title={tz('新建群聊 / 添加队友')} aria-label={tz('新建')} aria-haspopup="menu" onClick={(e) => { e.stopPropagation(); setMenu((m) => (m === 'plus' ? '' : 'plus')); }}><Ic id="i-plus" /></button>
-      </div>
-      {modes}
+      {searching && canSearch ? <SideSearch q={q} setQ={setQ} close={() => setSearching(false)} /> : (
+        <div className="brand"><svg className="word" viewBox={WORD_BOX} role="img" aria-label="HolaBot"><use href="#hola-word" /></svg><button className="build" id="buildTag" hidden /><span className="sp" />
+          {canSearch ? <button className="ibtn" id="searchBtn" title={tz('搜索')} aria-label={tz('搜索')} onClick={() => setSearching(true)}><Svg id="p-search" /></button> : null}
+          <button className="ibtn" id="newConv" title={tz('新建群聊 / 添加队友')} aria-label={tz('新建')} aria-haspopup="menu" onClick={(e) => { e.stopPropagation(); setMenu((m) => (m === 'plus' ? '' : 'plus')); }}><Ic id="i-plus" /></button>
+        </div>
+      )}
       <div className="popmenu" id="plusMenu" role="menu" hidden={menu !== 'plus'}>
         <button type="button" role="menuitem" id="newGroup" onClick={() => { setMenu(''); L.openGroupDlg(null); }}><Ic id="i-users" /><span><T>新建群聊</T></span></button>
         <button type="button" role="menuitem" id="addMate" onClick={() => { setMenu(''); L.openMember(null); }}><Ic id="i-plus" /><span><T>添加队友</T></span></button>
         <button type="button" role="menuitem" id="newClassic" onClick={() => { setMenu(''); go(() => { A.newClassic().then(() => document.getElementById('input')?.focus()); }); }}><Ic id="i-new" /><span><T>新建经典对话</T></span></button>
       </div>
-      <button className={'hubcard' + (hc && hc.id === cur ? ' on' : '') + (hc && unread(hc) && !wait ? ' unread' : '')} id="hubCard" type="button" onClick={() => go(() => { A.openHub(); })}>
-        <span className="hcav" id="hubAv"><Av id={mainId()} size={64} busy={busyOf(mainId())} /></span><b id="hubName" data-raw>{mainName()}</b>
-        <span className="hcpend" id="hubPend" hidden={!wait}>{tz(wait + ' 件等你处理')}</span>
-      </button>
-      <RoutinesButton />
-      <SideSearch q={q} setQ={setQ} />
-      {q.trim() ? <SearchResults q={q} done={() => document.getElementById('side')!.classList.remove('show')} /> : null}
-      <div className="convs" id="convs" hidden={!!q.trim()}>
-        <div className="sechead"><span><T>群聊</T></span></div>
-        {groups.map((c) => (
-          <div key={c.id} className={'conv grp' + (c.id === cur ? ' on' : '')} data-id={c.id} role="button" tabIndex={0}
-            onClick={(e) => { if ((e.target as Element).closest('[data-menu]')) return; go(() => A.openConv(c.id)); }} onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) A.openConv(c.id); }}>
-            <Av size={40} n={grpN(c)} busy={!!c.running} />
-            <span className="cm">
-              <span className="cl"><span className="t" data-raw>{c.title}</span>{c.kind ? null : <em className="classic"><T>经典</T></em>}<span className="tm">{timeOf((c.last && c.last.ts) || c.updated)}</span></span>
-              <span className="cl"><span className={'pv' + (c.running ? ' busy' : '')} data-raw>{c.running ? tz(previewOf(c)) : previewOf(c)}</span>{unread(c) ? <i className="udot" /> : null}</span>
-            </span>
-            {c.standing ? null : <button className="x" data-menu title={tz('更多')} aria-label={tz('更多')} onClick={(e) => { e.stopPropagation(); L.convMenu(e.currentTarget, c); }}><Ic id="i-dots" style={{ width: 15, height: 15 }} /></button>}
-          </div>
-        ))}
-        <div className="sechead"><span><T>队友</T></span></div>
-        {mates.map((m) => {
-          const c = dms.get(m.id), busy = busyOf(m.id);
-          const pv = busy ? tz(busyWord(m.id)) : !m.online ? tz(m.problem || '不在线') : c && c.last ? (c.running ? tz(previewOf(c)) : previewOf(c)) : (m.strengths || '');
-          return (
-            <div key={m.id} className={'conv mate' + (c && c.id === cur ? ' on' : '') + (m.online ? '' : ' off')} data-mate={m.id} role="button" tabIndex={0}
-              onClick={() => go(() => { A.openMate(m.id); })} onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) A.openMate(m.id); }}>
-              <Av id={m.id} size={40} busy={busy} />
-              <span className="cm">
-                <span className="cl"><span className="t" data-raw>{m.name}</span>{m.role === 'helper' ? <em className="chip"><T>帮手</T></em> : null}<span className="tm">{c && c.last ? timeOf(c.last.ts) : ''}</span></span>
-                <span className="cl"><span className={'pv' + (busy ? ' busy' : '')} data-raw>{pv}</span>{unread(c) ? <i className="udot" /> : null}</span>
-              </span>
-            </div>
-          );
-        })}
-        {!mates.length ? <div className="phint"><T>还没有别的队友。点上面的 + 添加。</T></div> : null}
+      <div className="hubwrap">
+        <button className={'hubcard' + (hc && hc.id === cur ? ' on' : '') + (hc && unread(hc) && !wait ? ' unread' : '') + (mainOff ? ' off' : '')} id="hubCard" type="button" title={mainOff ? tz(member(mainId()).problem || '不在线') : undefined} onClick={() => go(() => { A.openHub(); })}>
+          <span className="hcav" id="hubAv"><Av id={mainId()} size={64} busy={busyOf(mainId())} /></span><b id="hubName" data-raw>{mainName()}</b>
+          <span className="hcpend" id="hubPend" hidden={!wait}>{tz(wait + ' 件等你处理')}</span>
+        </button>
+        <RoutinesButton />
+      </div>
+      {q.trim() && searching ? <SearchResults q={q} done={() => document.getElementById('side')!.classList.remove('show')} /> : null}
+      <div className="convs" id="convs" hidden={!!(q.trim() && searching)}>
+        {rows.map((r) => (r.m ? mateRow(r.m, r.c) : groupRow(r.c!)))}
       </div>
       <div className="sbot">
         <button className="mebtn" id="meBtn" type="button" title={tz('我的菜单')} aria-label={tz('我的菜单')} aria-haspopup="menu" onClick={(e) => { e.stopPropagation(); setMenu((m) => (m === 'me' ? '' : 'me')); }}>
-          <span className={'ava' + (profile.avatar ? ' pic' : '')} id="meAva" style={profile.avatar ? { backgroundImage: `url('${profile.avatar}')` } : undefined} />
+          <span className={'ava' + (profile.avatar ? ' pic' : '')} id="meAva" style={ava} />
         </button>
-        <button className="connpill" id="connPill" type="button" onClick={() => { document.getElementById('openSettings')!.click(); setTimeout(() => L.goSet('connect'), 0); }}><span><T>连接应用</T></span>
-          <span className="cicons" id="connIcons">{mcpOn.slice(0, 3).map((x: Json, i: number) => <i key={i} data-raw>{[...String(x.name || '?')][0]}</i>)}{mcpOn.length > 3 ? <small>{'+' + (mcpOn.length - 3)}</small> : null}</span>
-        </button>
+        {modes}
       </div>
       <nav className="popmenu memenu" id="meMenu" aria-label={tz('我的菜单')} hidden={menu !== 'me'} onClick={(e) => { if ((e.target as Element).closest('button')) setTimeout(() => setMenu(''), 0); }}>
-        <div className="spend" id="meSpend" hidden={!spend}><div className="sl"><b><T>今天花费</T></b><span id="meSpendText" data-raw>{spend ? spend.text : ''}</span></div><div className="sbar"><i id="meSpendBar" style={{ width: (spend ? spend.w : 0) + '%' }} /></div><small><T>只算按用量收费的 API 队友，订阅制的不按次收钱</T></small></div>
-        <button className="me" id="openProfile" title={tz('个人主页')} aria-label={tz('个人主页')}><span className="sr"><b id="meName" data-raw>{profile.name || tz('你')}</b><small id="meSub" hidden={!sub}>{sub}</small></span></button>
-        <button className="ibtn" id="openSettings" title={tz('设置')} aria-label={tz('设置')}><Ic id="i-gear" /><span><T>设置</T></span></button>
+        <button className="me" id="openProfile" title={tz('个人主页')} aria-label={tz('个人主页')}><span className={'ava' + (profile.avatar ? ' pic' : '')} style={ava} /><span className="sr"><b id="meName" data-raw>{profile.name || tz('你')}</b></span></button>
+        <hr />
         <button className="ibtn" id="openTeam" title={tz('队友')} aria-label={tz('队友')}><Ic id="i-users" /><span><T>队友</T></span></button>
+        <button className="ibtn" id="openSkills" title={tz('技能库')} aria-label={tz('技能库')} onClick={() => L.openSkills()}><Svg id="p-book" /><span><T>技能库</T></span></button>
         <button className="ibtn lib" id="openImages" title={tz('图片库')} aria-label={tz('图片库')}><Ic id="i-image" /><span><T>图片库</T></span></button>
         <button className="ibtn lib" id="openFiles" title={tz('文件库')} aria-label={tz('文件库')}><Ic id="i-file" /><span><T>文件库</T></span></button>
-        <button className="ibtn" id="openMail" title={tz('邮箱')} aria-label={tz('邮箱')} onClick={() => setMailOpen(true)}><svg className="i" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><rect x="3.5" y="5.5" width="17" height="13" rx="2.5" /><path d="M4.5 7l7.5 6 7.5-6" /></svg><span><T>邮箱</T></span></button>
-        <button className="ibtn" id="toggleTheme" title={tz('切换深浅色')} aria-label={tz('切换深浅色')} onClick={toggleTheme}><Ic id="i-moon" /><span><T>深浅色</T></span></button>
+        <hr />
+        <button className="ibtn" id="openConnect" title={tz('连接')} aria-label={tz('连接')} onClick={() => L.goSet('connect')}><Svg id="p-link" /><span><T>连接</T></span></button>
+        <hr />
+        <div className="merow">
+          <button className="ibtn" id="openSettings" title={tz('设置')} aria-label={tz('设置')}><Ic id="i-gear" /><span><T>设置</T></span></button>
+          <button className="ibtn theme" id="toggleTheme" title={tz('切换深浅色')} aria-label={tz('切换深浅色')} onClick={toggleTheme}><Svg id="p-moon" /></button>
+        </div>
       </nav>
       {mailOpen ? <MailDialog close={() => setMailOpen(false)} /> : null}
     </>
@@ -144,23 +157,72 @@ function toggleTheme() {
   if (L.previewTheme) L.previewTheme();
 }
 
-// ---------------------------------------------------------------- 顶栏"在线"那颗水银：每位队友一滴；开会时参会的几滴融了又分，得出共识时融成一滩
-function Lights() {
+// ---------------------------------------------------------------- 这个对话的文件（5.1.12 顶栏文件夹按钮）
+// 老板："现在的文件库是选择工作文件夹，现在还要陈列产出文件"：上面是队友做出来的 / 你发进来的文件，最下面是工作文件夹和「更换」
+function FilesPanel({ close, hooks }: { close: () => void; hooks: Parameters<typeof onFeedClick>[1] }) {
+  useChat((s) => s.ver);
+  const conv = C().conv;
+  const [tab, setTab] = useState<'out' | 'in'>('out');
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const off = (e: MouseEvent) => { const t = e.target as Element; if (!t.closest('#filesPanel,#dirBtn,dialog,.lightbox')) close(); };
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape' && !document.querySelector('dialog[open]')) close(); };
+    document.addEventListener('click', off); document.addEventListener('keydown', esc);
+    return () => { document.removeEventListener('click', off); document.removeEventListener('keydown', esc); };
+  }, [close]);
+  const msgs: Json[] = (conv && conv.messages) || [];
+  const seen = new Set<string>();
+  const list: { f: Json; ts: number }[] = [];
+  for (const m of [...msgs].reverse()) {
+    const fs: Json[] = tab === 'out' ? (m.from !== 'boss' ? m.files || [] : []) : (m.from === 'boss' ? m.attachments || [] : []);
+    for (const f of fs) { const k = (f.conv || '') + '|' + f.path; if (seen.has(k)) continue; seen.add(k); list.push({ f, ts: m.endedAt || m.ts }); }
+  }
+  const cvOf = (f: Json) => f.conv || C().cur || '';
+  const kb = (n: number) => (!n ? '' : n < 1024 * 1024 ? Math.max(1, Math.round(n / 1024)) + ' KB' : (n / 1024 / 1024).toFixed(1) + ' MB');
+  const folder = conv && conv.folder;
+  const html = list.map(({ f, ts }) => {
+    const t = fileKind(f);
+    const open = f.image ? `data-img="${fileUrl(f.path, false, cvOf(f))}" data-rel="${esc(f.path)}"` : f.preview || f.audio || f.video ? `data-preview="${esc(f.path)}"` : `data-reveal="${esc(f.path)}"`;
+    return `<div class="fprow"><button class="fpm" type="button" data-pconv="${cvOf(f)}" ${open} title="${esc(f.name)}"><span class="ft ${t.k}" data-raw>${esc(t.label)}</span><span class="an"><b data-raw>${esc(f.name)}</b><small>${timeOf(ts)}${f.size ? ' · ' + kb(f.size) : ''}</small></span></button><button class="ibtn" type="button" data-reveal="${esc(f.path)}" data-pconv="${cvOf(f)}" title="${tz('在文件夹中显示')}" aria-label="${tz('在文件夹中显示')}"><svg class="i"><use href="#i-folder"/></svg></button></div>`;
+  }).join('');
+  return (
+    <div className="fpanel" id="filesPanel" role="dialog" aria-label={tz('这个对话的文件')}>
+      <div className="fphead">
+        <div className="seg2" role="tablist">
+          <button type="button" role="tab" id="fpOut" aria-selected={tab === 'out'} className={tab === 'out' ? 'on' : ''} onClick={() => setTab('out')}><T>产出</T></button>
+          <button type="button" role="tab" id="fpIn" aria-selected={tab === 'in'} className={tab === 'in' ? 'on' : ''} onClick={() => setTab('in')}><T>附件</T></button>
+        </div>
+        <span className="sp" />
+        <button type="button" className="ibtn" title={tz('关闭')} aria-label={tz('关闭')} onClick={close}><Svg id="p-x" /></button>
+      </div>
+      <div className="fplist" ref={box} onClick={(e) => onFeedClick(e.nativeEvent, hooks)} dangerouslySetInnerHTML={{ __html: html || `<div class="fpempty">${tz('还没有')}</div>` }} />
+      <div className="fpdir">
+        <Svg id="p-folder" />
+        <button type="button" className="fppath" id="fpPath" title={tz('打开文件夹')} onClick={() => post('open', { conv: C().cur })} data-raw>{folder || tz('默认位置')}</button>
+        <button type="button" className="ibtn" id="fpChange" title={tz('更换工作文件夹')} aria-label={tz('更换工作文件夹')} onClick={() => L.changeFolder()}><Svg id="p-pen" /></button>
+      </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- 顶栏头像位置的团队水银（群、经典对话）
+// 5.1.12 顶栏"在线 / 谁在干活"那颗胶囊去掉了，水银挪到标题左边的头像里：每位参与的队友一滴；
+// 开会时参会的几滴融了又分，写结论时、得出共识后 12 秒融成一滩（和原来 Merc.lights 一样，老板 v2.0.1 定的）
+function HeadLights({ conv }: { conv: Json }) {
   useChat((s) => s.ver);
   const members = useStore((s) => s.members);
   const cv = useRef<HTMLCanvasElement>(null);
   const lm = useRef<any>(null);
-  const [pop, setPop] = useState(false);
-  const [cards, setCards] = useState<Json>({});
   const st = C();
-  const cs = st.conv ? st.convs.find((c) => c.id === st.cur) : undefined;
+  const cs = st.convs.find((c) => c.id === conv.id);
   const working: string[] = (cs && cs.working) || [];
-  const act = activeFor(cs), list = members.filter((m) => m.enabled), n = list.length;
-  const r = n <= 1 ? 0 : n === 2 ? 5 : n === 3 ? 6.2 : 7.5, rad = n <= 3 ? 8.5 : n <= 5 ? 7 : 6;
+  const act = activeFor(cs);
+  const inGroup: string[] = conv.kind === 'group' ? (conv.members || act) : [];
+  const list = members.filter((m) => m.enabled && (conv.kind !== 'group' || inGroup.includes(m.id)));
   useEffect(() => {
     const M = (window as any).Merc;
     if (!M || !cv.current) return;
-    if (!lm.current) { lm.current = M.lights(cv.current); document.getElementById('lights')!.classList.add('merc'); }
+    if (!lm.current) lm.current = M.lights(cv.current);
     const ph = cs && cs.phase;
     let mode = 'idle', timer: any = 0;
     if (working.length && (ph === 'initial' || ph === 'discuss')) mode = 'meet';
@@ -170,53 +232,15 @@ function Lights() {
       const left = lc && lc.status === 'done' && lc.consensus && lc.endedAt ? 12000 - (Date.now() - lc.endedAt) : 0;
       if (left > 0) { mode = 'merge'; timer = setTimeout(() => C().set({ ver: C().ver + 1 }), left + 50); }
     }
-    lm.current.set(list.map((m) => ({ id: m.id, color: m.color, on: !!m.online, join: act.includes(m.id) && m.role !== 'helper' && !!m.online })), mode);
+    lm.current.set(list.map((m) => ({ id: m.id, color: m.color, on: !!m.online, join: act.includes(m.id) && (m.role !== 'helper' || conv.kind === 'group') && !!m.online })), mode);
     return () => clearTimeout(timer);
   });
-  useEffect(() => { const close = (e: MouseEvent) => { if (!(e.target as Element).closest('#lights')) setPop(false); }; document.addEventListener('click', close); return () => document.removeEventListener('click', close); }, []);
-  const on = list.filter((m) => m.online).length;
-  const PH: Record<string, string> = { initial: '各自思考中', discuss: '内部讨论中', conclusion: '整理结论中', decided: '按你的拍板分工中', memory: '整理记忆中', skill: '整理技能中' };
-  const who = working.length ? ((cs && PH[cs.phase]) || (working.length > 1 ? `${working.length} 位在干活` : `${member(working[0]).name} 在干活`)) : list.some((m) => m.problem === '检查中…') ? '检查中' : `${on}/${n} 在线`;
-  return (
-    <button className="lights" id="lights" aria-label={tz('队友状态')} onClick={(e) => { if ((e.target as Element).closest('.pop')) return; const show = !pop; setPop(show); if (show) fetch('/api/cards').then((r) => r.json()).then((j) => setCards(j.cards || {})).catch(() => {}); }}>
-      <canvas id="lightsMerc" ref={cv} aria-hidden="true" />
-      <svg viewBox="0 0 40 32" aria-hidden="true" id="lightsSvg">
-        {list.map((m, i) => {
-          const a = -Math.PI / 2 + (2 * Math.PI * i) / Math.max(n, 1), x = 20 + r * Math.cos(a), y = 16 + r * Math.sin(a);
-          const cls = !m.online ? 'off' : working.includes(m.id) ? 'work' : working.length || !act.includes(m.id) ? 'dim' : '';
-          return <circle key={m.id} cx={x.toFixed(1)} cy={y.toFixed(1)} r={rad} fill="#9AA0A9" className={cls} />;
-        })}
-      </svg>
-      <span className="who" id="whoText">{tz(who)}</span>
-      <div className={'pop' + (pop ? ' show' : '')} id="memberPop">
-        {list.map((m) => (
-          <div key={m.id} className="mem-row"><span className={'orb' + (m.online ? '' : ' off')}><svg viewBox="0 0 24 24" aria-hidden="true"><use href={'#v-' + vendorOf(m)} /></svg></span><div><b>{m.name}</b>{tz(m.type === 'api' ? ' · API' : m.access === 'full' ? ' · 完全权限' : m.readOnly ? ' · 只读' : '')}<p>{tz(m.strengths || '')}</p>
-            <p className={m.online ? '' : 'bad'}>{m.online ? tz('在线 ') + (m.version || '') : tz(m.problem || '不在线')}{m.model && m.model !== m.version ? <> · <span data-raw>{m.model}</span></> : null}</p>
-            {cards[m.id] && cards[m.id].line ? <p className="card" data-raw>{cards[m.id].line}</p> : null}
-          </div></div>
-        ))}
-        <UsageSum />
-        <div style={{ padding: '6px 8px 4px', display: 'flex', gap: 6 }}>
-          <span className="btn" id="popRecheck" role="button" onClick={(e) => { e.stopPropagation(); post('recheck'); toast('正在重新检查队友'); }}><T>重新检查</T></span>
-          <span className="btn" id="popTeam" role="button" onClick={(e) => { e.stopPropagation(); setPop(false); L.openTeam(); }}><T>管理队友</T></span>
-        </div>
-      </div>
-    </button>
-  );
-}
-// 本对话里每位队友的用量合计
-function UsageSum() {
-  const conv = C().conv;
-  const tot: Record<string, Json> = {};
-  for (const x of (conv && conv.messages) || []) if (x.usage) { const t = tot[x.from] || (tot[x.from] = { input: 0, cached: 0, output: 0 }); t.input += x.usage.input || 0; t.cached += x.usage.cached || 0; t.output += x.usage.output || 0; }
-  const ids = Object.keys(tot); if (!ids.length) return null;
-  const en = S().lang === 'en';
-  const fk = (n: number) => (n < 1000 ? String(n) : n < 1e6 ? (n / 1000).toFixed(n < 1e4 ? 1 : 0).replace(/\.0$/, '') + 'k' : (n / 1e6).toFixed(1).replace(/\.0$/, '') + 'M');
-  return <div className="usage-sum"><b><T>本对话用量</T></b>{ids.map((id) => <div key={id} data-raw><span>{nameOf(id)}</span><span>{(en ? 'in ' : '输入 ') + fk(tot[id].input) + (en ? ' · out ' : ' · 输出 ') + fk(tot[id].output)}</span></div>)}<small><T>用订阅时计入订阅额度，不另外收费。</T></small></div>;
+  return <span className="hlights" title={tz(working.length ? '开会中' : '团队')}><canvas id="lightsMerc" ref={cv} aria-hidden="true" /></span>;
 }
 
 // ---------------------------------------------------------------- 主区：顶栏 + 聊天记录 + 输入框
-const WIDTHS = ['normal', 'wide', 'full'], WIDTH_LABEL: Record<string, string> = { normal: '标准宽度', wide: '加宽', full: '铺满' };
+// 5.1.12 聊天区宽度不再放在顶栏，默认「宽」，设置 → 通用里改（data-chatw 按钮）；老的 hola.width 每个人都存成了 normal，所以换一个键
+const WIDTHS = ['normal', 'wide', 'full'];
 export function ChatMain() {
   // 5.1 群里直接发 = 干活，要开会就点这个按钮（派活方式选"先确认"时，群里直接发还是开会，按钮照旧不显示）
   const groupMeet = useStore((s) => (s.settings || {}).workMode) !== 'confirm';
@@ -227,30 +251,40 @@ export function ChatMain() {
   const pending = useChat((s) => s.pending);
   const lib = useChat((s) => s.lib);
   const members = useStore((s) => s.members);
-  const [width, setWidth] = useState(() => (WIDTHS.includes(store.get('hola.width') || '') ? store.get('hola.width')! : 'normal'));
+  const [width, setWidth] = useState(() => (WIDTHS.includes(store.get('hola.chatw') || '') ? store.get('hola.chatw')! : 'wide'));
   const [text, setText] = useState('');
   const [drag, setDrag] = useState(false);
-  const [notice, setNotice] = useState(() => store.get('hola.notice51') || '');
+  const [files, setFiles] = useState(false);
   const input = useRef<HTMLTextAreaElement>(null);
   const fileIn = useRef<HTMLInputElement>(null);
   const dragN = useRef(0);
-  useEffect(() => { document.body.dataset.width = width; store.set('hola.width', width); }, [width]);
+  useEffect(() => {
+    document.body.dataset.width = width; store.set('hola.chatw', width);
+    document.querySelectorAll<HTMLElement>('[data-chatw]').forEach((b) => b.classList.toggle('on', b.dataset.chatw === width));
+  }, [width]);
+  useEffect(() => {
+    const pick = (e: MouseEvent) => { const b = (e.target as Element).closest && (e.target as Element).closest<HTMLElement>('[data-chatw]'); if (b) setWidth(b.dataset.chatw || 'wide'); };
+    document.addEventListener('click', pick);
+    return () => document.removeEventListener('click', pick);
+  }, []);
   useEffect(() => { renderFeed(); }, []);
+  useEffect(() => { setFiles(false); }, [cur]);
   const k = conv && conv.kind;
   useEffect(() => { document.body.dataset.kind = k || ''; return () => { document.body.dataset.kind = ''; }; }, [k]);
   const cs = convs.find((x) => x.id === cur);
   const running = !!(cs && cs.running);
-  // 顶部和输入框：跟着对话种类变
-  let title = conv ? conv.title : 'HolaBot', sub = '', edit = false, ph = '说说要做什么，@ 谁就让谁来', head: ReactNode = null;
-  if (k === 'hub') { title = mainName(); sub = '主脑 · 现在用 ' + modelOf(mainId()); head = <Av id={mainId()} size={36} busy={busyOf(mainId())} />; edit = true; ph = '跟 ' + mainName() + ' 说…（不用 @，有事都找我）'; }
-  else if (k === 'dm') { const m = member(conv!.peer); title = m.name; sub = (m.role === 'helper' ? '帮手 · 只接活，不开会' : '大脑 · 参加开会') + ' · 现在用 ' + modelOf(conv!.peer); head = <Av id={conv!.peer} size={36} busy={busyOf(conv!.peer)} />; edit = true; ph = '直接找 ' + m.name + '（' + mainName() + ' 也看得到）'; }
-  else if (k === 'group') { sub = groupWho(conv!); head = <Av size={36} n={grpN(conv!)} busy={running} />; edit = true; ph = groupMeet ? '有事直接说，Hola 交给合适的人去做' : '在群里说话 = 这几位一起讨论'; }
+  // 顶部和输入框：跟着对话种类变（5.1.12 去掉了标题下面那行说明，输入框只留「跟谁说…」）
+  let title = conv ? conv.title : 'HolaBot', ph = '说点什么…', head: ReactNode = null;
+  if (k === 'hub') { title = mainName(); head = <Av id={mainId()} size={36} busy={busyOf(mainId())} />; ph = '跟 ' + mainName() + ' 说…'; }
+  else if (k === 'dm') { const m = member(conv!.peer); title = m.name; head = <Av id={conv!.peer} size={36} busy={busyOf(conv!.peer)} />; ph = '跟 ' + m.name + ' 说…'; }
+  else if (k === 'group') { head = <HeadLights conv={conv!} />; ph = '在群里说…'; }
+  else if (conv && !lib) head = <HeadLights conv={conv} />;
   const canSend = !!(text.trim() || pending.some((p) => p.done)) && !pending.some((p) => !p.done);
   const grow = () => { const el = input.current; if (!el) return; el.style.height = 'auto'; el.style.height = Math.min(el.scrollHeight, 220) + 'px'; };
   useEffect(grow, [text]);
   const doSend = async (mode?: 'discuss') => { const v = text.trim(); if (!v && !pending.some((p) => p.done)) return; setText(''); await A.send(v, mode); };
   const act = activeFor(cs);
-  const folder = conv && conv.folder, fname = folder ? folder.replace(/[\\/]+$/, '').split(/[\\/]/).pop() || folder : '';
+  const folder = conv && conv.folder;
   const hooks = { openConv: (id: string) => A.openConv(id), openMate: (id: string) => A.openMate(id), openFile: (rel: string) => L.openFileLink(rel), openPreview: (rel: string, cv: string) => L.openPreview(rel, cv), setInput: (v: string) => { setText(v); input.current?.focus(); }, openSkill: (k: any) => L.openSkill(k), distillSkill: (id: string) => L.distillSkill(id), openMemory: () => { if (!document.getElementById('drawer')!.classList.contains('show')) document.getElementById('memBtn')!.click(); } };
   const isFiles = (e: React.DragEvent) => [...e.dataTransfer.types].includes('Files');
   return (
@@ -262,21 +296,18 @@ export function ChatMain() {
       <header>
         <button className="ibtn menu" id="menuBtn" aria-label={tz('收起 / 展开对话列表')} title={tz('收起 / 展开对话列表')} onClick={() => { if (matchMedia('(max-width:760px)').matches) { document.getElementById('side')!.classList.toggle('show'); return; } store.set('hola.sideOff', document.body.classList.toggle('side-off') ? '1' : ''); }}><Ic id="i-menu" /></button>
         <span className="hav" id="headAv">{head}</span>
-        <div className="ttl"><div className="title" id="title" data-raw>{lib ? tz(lib === 'images' ? '图片库' : '文件库') : title}</div><div className="tsub" id="tSub" data-raw hidden={!sub}>{tz(sub)}</div></div>
-        <button className="hbtn" id="editThread" title={tz('编辑')} hidden={!edit}><Ic id="i-pen" /><span><T>编辑</T></span></button>
-        <Lights />
-        <button className="hbtn" id="widthBtn" title={tz('聊天区宽度：标准 / 宽 / 铺满')} onClick={() => setWidth(WIDTHS[(WIDTHS.indexOf(width) + 1) % WIDTHS.length])}><Ic id="i-width" /><span id="widthLabel">{tz(WIDTH_LABEL[width])}</span></button>
-        <button className="hbtn" id="skillsBtn" title={tz('团队共用的技能库')}><Ic id="i-book" /><span><T>技能库</T></span></button>
-        <button className="hbtn" id="memBtn" title={tz('对话记忆')}><Ic id="i-brain" /><span><T>对话记忆</T></span></button>
-        <button className={'hbtn' + (folder ? ' on' : '')} id="dirBtn" title={folder ? tz('工作文件夹') + '：' + folder : tz('工作文件夹')}><Ic id="i-folder" /><span><T>文件夹</T></span></button>
-        <button className="hbtn" id="browserBtn" hidden title={tz('内置浏览器：你和队友都能用')}><Ic id="i-globe" /><span><T>浏览器</T></span></button>
+        <div className="ttl"><div className="title" id="title" data-raw>{lib ? tz(lib === 'images' ? '图片库' : '文件库') : title}</div></div>
+        {/* 老代码还给这两个按钮挂了点击：改名挪到侧栏 ⋯ 和设置里，技能库挪到"我"的菜单，按钮留着但不显示 */}
+        <span style={{ display: 'none' }}><button id="editThread" type="button" /><button id="skillsBtn" type="button" /></span>
+        <button className="hbtn" id="memBtn" title={tz('对话记忆')} aria-label={tz('对话记忆')}><Ic id="i-brain" /></button>
+        <button className={'hbtn' + (folder ? ' on' : '') + (files ? ' open' : '')} id="dirBtn" title={tz('这个对话的文件')} aria-label={tz('这个对话的文件')} aria-expanded={files} onClick={() => { if (lib) { post('open', { library: true }); return; } setFiles((v) => !v); }}><Ic id="i-folder" /></button>
+        <button className="hbtn" id="browserBtn" hidden title={tz('内置浏览器')} aria-label={tz('内置浏览器')}><Ic id="i-globe" /></button>
+        {files && conv ? <FilesPanel close={() => setFiles(false)} hooks={hooks} /> : null}
       </header>
 
       <div className="scroll" id="scroll"><div className="feed" id="feed" onClick={(e) => onFeedClick(e.nativeEvent, hooks)} /></div>
       <LibHost />
       <AsksHost />
-
-      <div className="notice" id="v12Notice" hidden={!!notice}><b><T>新的用法</T></b><T>有事直接跟主脑 Hola 说：它自己答，或者交给合适的队友直接开干，做完结果交回这里。要大家讨论出结论，点它回答下面的「让大家讨论一下」，或者在群里点「开会讨论」。</T><button className="btn" id="v12Ok" onClick={() => { store.set('hola.notice51', '1'); setNotice('1'); }}><T>知道了</T></button></div>
 
       <div className="composer-wrap">
         <Board />
@@ -288,19 +319,18 @@ export function ChatMain() {
             ))}
           </div>
           <div className="inrow">
-            <button className="ibtn" id="attachBtn" title={tz('添加图片或文件')} onClick={() => fileIn.current?.click()}><Ic id="i-clip" /></button>
+            <button className="ibtn" id="attachBtn" title={tz('添加图片或文件')} aria-label={tz('添加图片或文件')} onClick={() => fileIn.current?.click()}><Ic id="i-clip" /></button>
             <input type="file" id="fileInput" multiple hidden ref={fileIn} onChange={(e) => { A.addFiles([...(e.target.files || [])]); e.target.value = ''; }} />
             <textarea id="input" rows={1} ref={input} value={text} placeholder={tz(ph)}
               onChange={(e) => setText(e.target.value)}
               onPaste={(e) => { const fs = [...(e.clipboardData?.files || [])]; if (fs.length) { e.preventDefault(); A.addFiles(fs); } }}
               onKeyDown={(e) => { if ((window as any).__mpopKey && (window as any).__mpopKey(e)) return; if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); doSend(); } }} />
-            <button className={'stop' + (running ? ' show' : '')} id="stopBtn" onClick={A.stop}><Ic id="i-stop" /><T>叫停</T></button>
-            <button className="meet" id="meetBtn" disabled={!canSend} hidden={k === 'dm' || (k === 'group' && !groupMeet)} title={tz(k === 'hub' ? '拉群讨论：拿到全员讨论组里开会' : k === 'group' ? '开会讨论：让群里的大脑各自作答、讨论出团队结论' : '开会讨论：让几位大脑讨论出团队结论')} aria-label={tz('开会讨论')} onClick={() => doSend('discuss')}><Ic id="i-meet" /></button>
-            <SendButton disabled={!canSend} title={tz(k === 'dm' ? '发送：由 Ta 回答' : k === 'group' ? (groupMeet ? '发送：Hola 交给合适的人去做' : '发送：大家一起讨论') : '发送：由主脑回答')} onClick={() => doSend()} />
+            <button className={'stop' + (running ? ' show' : '')} id="stopBtn" title={tz('叫停')} onClick={A.stop}><Ic id="i-stop" /><T>叫停</T></button>
+            <button className="meet" id="meetBtn" disabled={!canSend} hidden={k === 'dm' || (k === 'group' && !groupMeet)} title={tz(k === 'hub' ? '拉群讨论' : '开会讨论')} aria-label={tz('开会讨论')} onClick={() => doSend('discuss')}><Ic id="i-meet" /></button>
+            <SendButton disabled={!canSend} title={tz('发送')} onClick={() => doSend()} />
           </div>
         </div>
         <div className="under" id="under">
-          <span className="lbl"><T>参与</T></span>
           {members.filter((m) => m.enabled).map((m) => {
             const on = act.includes(m.id);
             return (
@@ -309,17 +339,14 @@ export function ChatMain() {
               </button>
             );
           })}
-          <button className={'dirchip' + (folder ? ' on' : '')} id="dirChip" title={folder ? tz('工作文件夹') + '：' + folder : tz('点这里换成你电脑上的文件夹')} onClick={() => document.getElementById('dirBtn')?.click()}><Ic id="i-folder" /><span><T>工作文件夹</T></span>{folder ? <b data-raw>{fname}</b> : <b><T>默认位置</T></b>}</button>
-          <span className="hint"><T>发送：主脑回答 · 开会讨论：大脑们讨论出团队结论 · @ 某人：按 @ 的顺序来</T></span>
         </div>
       </div>
 
       <DrawerHost />
-      <div className={'drop' + (drag ? ' show' : '')} id="drop"><div><T>松手就能添加到这条消息</T></div></div>
+      <div className={'drop' + (drag ? ' show' : '')} id="drop"><div><T>松手添加</T></div></div>
     </main>
   );
 }
-
 function SendButton({ disabled, title, onClick }: { disabled: boolean; title: string; onClick: () => void }) {
   const ref = useRef<HTMLButtonElement>(null);
   useEffect(() => { const M = (window as any).Merc; if (ref.current && M && M.button) M.button(ref.current); }, []);

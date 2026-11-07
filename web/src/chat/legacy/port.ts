@@ -16,6 +16,20 @@ document.addEventListener('click',e=>{ if(!e.target.closest('#cmenu')) closeMenu
 window.addEventListener('blur',closeMenu);
 function convMenu(btn, c){
   const m=$('#cmenu'); const P=S.projects||[];
+  // 5.1.12 群聊的 ⋯：改名字和成员（顶栏的"编辑"去掉了）、删除；经典对话照旧
+  if(c.kind==='group'){
+    m.innerHTML=`<button data-ge>编辑群聊</button><hr><button data-dl class="danger">删除群聊</button>`;
+    const r=btn.getBoundingClientRect(); m.classList.add('show');
+    const mh=m.offsetHeight, mw=m.offsetWidth;
+    m.style.left=Math.min(r.left, innerWidth-mw-8)+'px'; m.style.top=(r.bottom+4+mh>innerHeight? Math.max(8,r.top-mh-4) : r.bottom+4)+'px';
+    m.querySelector('[data-ge]').onclick=()=>{ closeMenu(); openGroupDlg(c) };
+    m.querySelector('[data-dl]').onclick=async()=>{ closeMenu();
+      if(!await ask(`彻底删除「${c.title}」？
+
+聊天记录、对话记忆、附件和队友做出来的文件都会一起永久删除，无法恢复。`,{ok:'删除',tone:'danger'}))return;
+      await api('conv/delete',{conv:c.id}); if(S.cur===c.id){S.cur=null;S.conv=null;store.set('hola.cur','');renderConv()} };
+    return;
+  }
   m.innerHTML=`<small>移到项目</small>${P.map(p=>`<button data-mv="${p.id}" class="${c.project===p.id?'on':''}"><span class="pnm" data-raw>${esc(p.name)}</span></button>`).join('')}<button data-mv="" class="${c.project?'':'on'}">不放进项目</button><button data-mvnew>新建项目并移入…</button><hr>
     <button data-st>${c.status==='done'?'标为进行中':'标为完成'}</button><button data-rn>重命名</button><hr><button data-dl class="danger">删除对话</button>`;
   const r=btn.getBoundingClientRect(); m.classList.add('show');
@@ -349,7 +363,8 @@ function openFileLink(rel){
   if(PREVIEW_RE.test(rel)||IMG_RE.test(rel)) return openPreview(rel);
   location.href=fileUrl(rel,true);
 }
-$('#dirBtn').onclick=async()=>{ if(LIB.kind) return api('open',{library:true}); await ensureConv(); openFolderDlg() };
+// 5.1.12 #dirBtn 改成这个对话的文件面板（Chat.tsx FilesPanel），面板里的「更换」才打开这个窗口
+async function changeFolder(){ await ensureConv(); openFolderDlg() }
 // ---------- 这个对话的工作文件夹（3.2）：默认在 Hola 的工作区里；可以换成自己电脑上的任意文件夹，队友就在那里干活
 function openFolderDlg(){
   const c=S.conv||{}, d=$('#folderDlg');
@@ -1158,7 +1173,7 @@ function onInit(ev){ renderBuild(ev.build); renderAccount(ev.account); whatsNew(
 // 新页面：改名用输入框弹窗（老页面是在侧栏里就地改）
 async function renameConv(c){ const v=await ask('重命名\n\n给这个对话起个新名字',{ok:'保存',input:c.title}); if(typeof v==='string'&&v.trim()&&v.trim()!==c.title) await api('conv/rename',{conv:c.id,title:v.trim()}) }
 
-Object.assign(L, { renderBuild, renderAccount, whatsNew, renderBrowser, renderMcp, renderSkills, renderTeam, openTeam, openMember, openProfile, openSkill, openSkills, distillSkill, goSet, showSet, openLib, libReload, libUploadFiles, openPreview, openPreviewUrl, closePreview, previewTheme, openFileLink, openFolderDlg, openGroupDlg, openHubDlg, convMenu, LIB, onEvent, onInit, setWebMode, syncWeb, webState, renderHints, showRules, showDest, loadDevices });
+Object.assign(L, { changeFolder, renderBuild, renderAccount, whatsNew, renderBrowser, renderMcp, renderSkills, renderTeam, openTeam, openMember, openProfile, openSkill, openSkills, distillSkill, goSet, showSet, openLib, libReload, libUploadFiles, openPreview, openPreviewUrl, closePreview, previewTheme, openFileLink, openFolderDlg, openGroupDlg, openHubDlg, convMenu, LIB, onEvent, onInit, setWebMode, syncWeb, webState, renderHints, showRules, showDest, loadDevices });
 // 老页面的这几个是全局函数，自动测试（app.test.js）会直接调用：新页面也照样挂在 window 上
 Object.assign(window, { api, openConv, goSet, saveMemberRaw, S });
 // 后台说"没登录"（别处退出了、被停用）：直接在这一页弹登录，不再跳回老页面

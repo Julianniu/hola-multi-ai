@@ -1,4 +1,5 @@
 // 编程模式：左边项目和文件树，中间编辑器（标签页、对比）和终端，右边跟搭子对话（改了什么、撤销、审一下）
+import { Grip } from '../ui/Grip.tsx';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { get, post, rawUrl, type Json } from '../api.ts';
 import { useStore, useT, S, t as tr } from '../store.ts';
@@ -132,7 +133,6 @@ export function CodeMain() {
         <div className="welcome">
           <Icon id="p-code" className="i big" />
           <h2>{t('编程', 'Code')}</h2>
-          <p>{t('打开电脑上的一个代码文件夹，就能在这里看代码、改代码、跑命令；右边让搭子（Claude Code、Codex、Gemini、CodeBuddy，或你配的 API 模型）帮你干活，每一轮改了什么都能看对比、一键撤销。', 'Open a code folder on your computer. Read and edit code, run commands, and let a teammate work on it; every change can be compared and undone.')}</p>
           <button className="btn pri" onClick={() => A.openFolder()}>{t('打开文件夹', 'Open folder')}</button>
         </div>
       </main>
@@ -165,7 +165,7 @@ export function CodeMain() {
         {f && f.diskChanged ? <span className="warnline">{t('磁盘上的文件被改过了', 'Changed on disk')} <button className="lk" onClick={() => A.loadFile(tab!.path, true)}>{t('用磁盘上的', 'Use disk version')}</button></span> : null}
       </div>
       <div className="edarea">
-        {!tab ? <div className="edempty">{t('从左边的文件树里点一个文件打开；Ctrl+S 保存。', 'Pick a file on the left to open it. Ctrl+S saves.')}</div>
+        {!tab ? <div className="edempty"><Icon id="p-code" className="i big" /></div>
           : tab.kind === 'diff' ? <DiffView key={tab.key} task={tab.task!} msg={tab.msg!} path={tab.path} />
           : tab.kind === 'web' ? <WebPreview url={tab.url!} />
           : !f ? <div className="edempty">…</div>
@@ -174,7 +174,7 @@ export function CodeMain() {
           : f.tooBig ? <div className="edempty">{t('这个文件太大（超过 4 MB），不在编辑器里打开。', 'This file is too big (over 4 MB) to open here.')}</div>
           : <Editor path={tab.path} />}
       </div>
-      {termOpen ? <TerminalPanel /> : null}
+      {termOpen ? <><Grip name="code.term" cssVar="--term-h" axis="y" dir={-1} min={110} max={() => innerHeight * 0.75} target={() => document.querySelector('.codemain .term')} /><TerminalPanel /></> : null}
     </main>
   );
 }
@@ -201,7 +201,6 @@ function WebPreview({ url }: { url: string }) {
         <a className="lk" href={url} target="_blank" rel="noreferrer">{t('在浏览器打开', 'Open in browser')}</a>
       </form>
       <iframe key={url + '#' + n} src={url} title={t('网页预览', 'Web preview')} sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-modals allow-downloads" />
-      <p className="wnote">{t('一片空白？先在终端里把项目跑起来（比如 npm run dev），再点刷新。', 'Blank? Start your project in the terminal first (e.g. npm run dev), then reload.')}</p>
     </div>
   );
 }
@@ -265,7 +264,7 @@ export function AiPanel() {
       <div className="aih">
         <button className="mate" type="button" aria-haspopup="menu" onClick={() => setPick((v) => !v)}>
           <Avatar size={40} vendor={vendorOf(mate)} busy={running} />
-          <span className="nm"><b>{mate ? mate.name : t('还没有搭子', 'No teammate yet')}</b><small>{mate ? (mate.kind === 'cli' ? (mate.login === 'no' ? t('没登录', 'Not signed in') : t('已登录 · 用它自己的本事', 'Signed in · its own tools')) : t('你的 API · HolaBot 的 Wick 引擎带着干活', 'Your API · run by HolaBot’s Wick engine')) : t('登录一个命令行工具，或在设置里加 API 模型', 'Sign in to a CLI or add an API model')}</small></span>
+          <span className="nm"><b>{mate ? mate.name : t('还没有搭子', 'No teammate yet')}</b>{mate && mate.kind === 'cli' && mate.login === 'no' ? <small>{t('没登录', 'Not signed in')}</small> : null}</span>
           <Icon id="i-chev" className="i chev90" />
         </button>
         <label className="freebox" title={t('放手干：项目文件夹里直接改、直接跑命令；每轮都能撤销', 'Hands-off: edit and run commands in the project; every turn can be undone')}>
@@ -274,19 +273,19 @@ export function AiPanel() {
         </label>
         {pick ? (
           <div className="popmenu pick" role="menu">
-            <h6>{t('电脑上的 AI 工具（用它们自己的本事）', 'AI tools on this computer (their own tools)')}</h6>
+            <h6>{t('本机工具', 'On this computer')}</h6>
             {clis.length ? clis.map((m) => (
               <button key={m.id} type="button" className={m.id === mateId ? 'on' : ''} disabled={!m.online || m.login === 'no'} onClick={() => chooseMate(m.id)}>
                 <Avatar size={22} vendor={vendorOf(m)} /> {m.name}
                 <span className={'st' + (m.online && m.login !== 'no' ? '' : ' off')}>{!m.online ? t('没装好', 'Not installed') : m.login === 'no' ? t('没登录', 'Not signed in') : m.login === 'yes' ? t('已登录', 'Signed in') : t('可能已登录', 'Maybe signed in')}</span>
               </button>
-            )) : <p className="none">{t('一个都没有：装好并登录 Claude Code / Codex / Gemini / CodeBuddy 之后会出现在这里', 'None yet')}</p>}
-            <h6>{t('你配的 API 模型（HolaBot 的 Wick 引擎带着干活）', 'Your API models (run by HolaBot’s Wick engine)')}</h6>
+            )) : <p className="none">—</p>}
+            <h6>API</h6>
             {apis.length ? apis.map((m) => (
               <button key={m.id} type="button" className={m.id === mateId ? 'on' : ''} disabled={!m.online} onClick={() => chooseMate(m.id)}>
                 <Avatar size={22} vendor={vendorOf(m)} /> {m.name}<span className="st off">{m.model}</span>
               </button>
-            )) : <p className="none">{t('还没有：在聊天页的 设置 → 队友 里加一个（比如 DeepSeek）', 'None yet: add one in Settings → Teammates')}</p>}
+            )) : <p className="none">—</p>}
           </div>
         ) : null}
       </div>
@@ -299,15 +298,7 @@ export function AiPanel() {
       </div>
       <div className="afeed" ref={feed}>
         {!task || !task.messages.length ? (
-          <div className="ahint">
-            <p>{t('跟搭子说你要做什么，比如：', 'Tell your teammate what to do, e.g.:')}</p>
-            <ul>
-              <li>{t('看一下这个项目是做什么的，怎么跑起来', 'Explain this project and how to run it')}</li>
-              <li>{t('把购物车的数量改成可以直接输入，超过库存要提示，再补上测试', 'Let users type cart quantities, warn above stock, add tests')}</li>
-              <li>{t('跑一下测试，有失败的帮我修好', 'Run the tests and fix failures')}</li>
-            </ul>
-            <p className="muted">{t('每一轮改了哪些文件都会列出来，能看对比、一键撤销。', 'Every changed file is listed; compare or undo with one click.')}</p>
-          </div>
+          <div className="ahint" />
         ) : task.messages.filter((m: Json) => m.from !== 'system').map((m: Json) => <Msg key={m.id} m={m} task={task} showProc={!!settings.showProcess} />)}
       </div>
       {task && (task.asks || []).length ? <div className="asks">{task.asks.map((a: Json) => <AskCard key={a.id} a={a} />)}</div> : null}
@@ -319,7 +310,6 @@ export function AiPanel() {
           {running ? <button className="stop" onClick={() => A.stop()}><Icon id="i-stop" />{t('叫停', 'Stop')}</button> : null}
           <MercButton className="send" busy={running} disabled={!text.trim() || running || !mate} onClick={go} aria-label={t('发送', 'Send')} title={t('发送', 'Send')}><Icon id="i-send" /></MercButton>
         </div></div>
-        <div className="under"><span>{proj && proj.free === false ? t('放手干已关：搭子要跑命令时会先问你（Claude Code、CodeBuddy、API 模型）', 'Hands-off is off: commands need your OK') : t('放手干：直接改、直接跑；每轮都能撤销', 'Hands-off: every turn can be undone')}</span></div>
       </div>
     </section>
   );
@@ -390,8 +380,7 @@ function Changes({ m, task }: { m: Json; task: Json }) {
       ))}
       {m.changesPartial ? <div className="fr"><span className="d">{t('项目太大，只记了一部分文件（超过 2 MB 的和太多的文件撤销不了）', 'Project too big; some files are not tracked')}</span></div> : null}
       <div className="cf">
-        <button className="btn" onClick={() => setPick((v) => !v)}><Icon id="p-search" />{t('审一下', 'Review')}</button>
-        <small>{t('想审再点：找另一位队友看看这些改动（只看不改）', 'Ask another teammate to look over these changes')}</small>
+        <button className="btn" title={t('找另一位队友看看这些改动（只看不改）', 'Ask another teammate to look over these changes')} onClick={() => setPick((v) => !v)}><Icon id="p-search" />{t('审一下', 'Review')}</button>
       </div>
       {pick ? (
         <div className="revpick"><span>{t('请谁来审？', 'Who reviews?')}</span>

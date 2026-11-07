@@ -39,7 +39,6 @@ export function CreateSide() {
   return (
     <div className="side-body">
       <div className="convs" style={{ flex: 'none', overflow: 'visible' }}>
-        <div className="sechead"><span>{t('画布', 'Canvases')}</span><button title={t('新画布', 'New canvas')} aria-label={t('新画布', 'New canvas')} onClick={() => newCanvas()}><Icon id="i-plus" /></button></div>
         {canvases.map((c) => (
           <div key={c.id} className={'cvrow' + (c.id === id ? ' on' : '')} role="button" tabIndex={0} onClick={() => openCanvas(c.id)} onKeyDown={(e) => { if (e.key === 'Enter') openCanvas(c.id); }}>
             <span className="th" style={c.thumb ? { backgroundImage: `url("${fileUrl(c.id, c.thumb)}")`, backgroundSize: 'cover', backgroundPosition: 'center' } : { background: 'linear-gradient(135deg,var(--wash2),var(--wash))' }} />
@@ -48,7 +47,7 @@ export function CreateSide() {
           </div>
         ))}
         {!canvases.length ? <button className="openbig" onClick={() => newCanvas()}><Icon id="p-spark" />{t('新建一块画布', 'New canvas')}</button> : null}
-        {id ? <div className="sechead"><span>{t('这块画布的素材', 'Assets on this canvas')}</span></div> : null}
+        {id ? <div className="cvsep" /> : null}
       </div>
       {id ? (
         <>
@@ -59,11 +58,9 @@ export function CreateSide() {
             })}
             <UploadTile />
           </div>
-          <div className="where">{t('图、视频和画布都存在你电脑上：', 'Everything is stored on your computer:')}<br /><button className="lk" onClick={() => post('create/reveal', { canvas: id })}>{t('打开这块画布的文件夹', 'Open this canvas folder')}</button></div>
         </>
       ) : null}
       <div style={{ flex: 1 }} />
-      <div style={{ padding: '0 10px 6px' }}><button className="btn" style={{ width: '100%' }} onClick={() => C().set({ settings: true })}><Icon id="i-gear" style={{ width: 15, height: 15, verticalAlign: -3, marginRight: 6 }} />{t('创作模型（填 Key）', 'Create models (keys)')}</button></div>
     </div>
   );
 }
@@ -73,7 +70,7 @@ function UploadTile() {
   const inp = useRef<HTMLInputElement>(null);
   return (
     <>
-      <button className="up" onClick={() => inp.current!.click()}>{t('上传', 'Upload')}</button>
+      <button className="up" title={t('上传图片或视频', 'Upload')} aria-label={t('上传图片或视频', 'Upload')} onClick={() => inp.current!.click()}><Icon id="i-plus" /></button>
       <input ref={inp} type="file" multiple accept="image/*,video/*" hidden onChange={(e) => { addFiles([...(e.target.files || [])]); e.target.value = ''; }} />
     </>
   );
@@ -206,7 +203,7 @@ export function CreateMain() {
   const settings = useCreate((s) => s.settings);
   const t = useT();
   if (settings) return <ModelSettings />;
-  if (!id) return <main><div className="welcome"><Icon id="p-spark" className="i big" /><h2>{t('创作', 'Create')}</h2><p>{t('一块无限画布：放上商品图、写几句卖点，连到“图片生成 / 视频生成”节点，用你自己在各家拿的 Key 出图出视频。每次的结果都留在节点里，还能接着连到下一个节点。', 'An infinite canvas: drop in product shots and notes, wire them into image / video generators that use your own keys. Every result stays in the node and can feed the next one.')}</p><button className="btn pri" onClick={() => newCanvas()}>{t('新建一块画布', 'New canvas')}</button></div></main>;
+  if (!id) return <main><div className="welcome"><Icon id="p-spark" className="i big" /><h2>{t('创作', 'Create')}</h2><button className="btn pri" onClick={() => newCanvas()}>{t('新建一块画布', 'New canvas')}</button></div></main>;
   return <main className="cvmain"><ReactFlowProvider><Board key={id} /></ReactFlowProvider></main>;
 }
 
@@ -247,17 +244,17 @@ function Board() {
         {editing ? <input className="cvtitle" autoFocus defaultValue={title} onBlur={(e) => { C().set({ title: e.target.value.trim() || title }); setEditing(false); saveSoon(); setTimeout(loadList, 800); }} onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} aria-label={t('画布名字', 'Canvas name')} />
           : <b role="button" tabIndex={0} title={t('点一下改名', 'Click to rename')} onClick={() => setEditing(true)}>{title}</b>}
         <span className="sep" />
-        <button className="ibtn" title={t('文字', 'Text')} aria-label={t('文字', 'Text')} onClick={() => add('note', { text: '' })}><Icon id="p-note" /></button>
-        <button className="ibtn" title={t('分组框', 'Group')} aria-label={t('分组框', 'Group')} onClick={() => add('frame', { title: '' })}><Icon id="p-frame" /></button>
-        <button className="ibtn" title={t('上传图片或视频', 'Upload')} aria-label={t('上传图片或视频', 'Upload')} onClick={() => inp.current!.click()}><Icon id="p-upload" /></button>
+        <button className="ibtn" id="cvKeys" title={t('创作模型（填 Key）', 'Create models (keys)')} aria-label={t('创作模型（填 Key）', 'Create models (keys)')} onClick={() => C().set({ settings: true })}><Icon id="p-key" /></button>
+        <button className="ibtn" id="cvFolder" title={t('打开这块画布的文件夹', 'Open this canvas folder')} aria-label={t('打开这块画布的文件夹', 'Open this canvas folder')} onClick={() => post('create/reveal', { canvas: C().id })}><Icon id="p-folder" /></button>
         <input ref={inp} type="file" multiple accept="image/*,video/*" hidden onChange={(e) => { addFiles([...(e.target.files || [])], center()); e.target.value = ''; }} />
       </div>
-      <div className="cvbar addbar">
-        <button className="btn" onClick={() => inp.current!.click()}>+ {t('图片 / 视频', 'Image / video')}</button>
-        <button className="btn" onClick={() => add('note', { text: '' })}>+ {t('文字', 'Text')}</button>
-        <button className="btn pri" onClick={() => addGen('image')}>+ {t('图片生成', 'Image generator')}</button>
-        <button className="btn pri" onClick={() => addGen('video')}>+ {t('视频生成', 'Video generator')}</button>
-        <span className="hint">{t('双击空白处加文字 · 从节点右边的 + 拖出连线', 'Double-click to add text · drag from + to connect')}</span>
+      {/* 5.1.12 底部工具条只剩图标（老板："纯图标引导"），名字在鼠标放上去时出 */}
+      <div className="cvbar addbar icons">
+        <button className="ibtn" title={t('图片 / 视频', 'Image / video')} aria-label={t('图片 / 视频', 'Image / video')} onClick={() => inp.current!.click()}><Icon id="p-upload" /></button>
+        <button className="ibtn" title={t('文字', 'Text')} aria-label={t('文字', 'Text')} onClick={() => add('note', { text: '' })}><Icon id="p-note" /></button>
+        <button className="ibtn" title={t('图片生成', 'Image generator')} aria-label={t('图片生成', 'Image generator')} onClick={() => addGen('image')}><Icon id="p-spark" /></button>
+        <button className="ibtn" title={t('视频生成', 'Video generator')} aria-label={t('视频生成', 'Video generator')} onClick={() => addGen('video')}><Icon id="p-video" /></button>
+        <button className="ibtn" title={t('分组框', 'Group')} aria-label={t('分组框', 'Group')} onClick={() => add('frame', { title: '' })}><Icon id="p-frame" /></button>
       </div>
     </div>
   );
@@ -299,17 +296,9 @@ function NodePanel() {
   if (!n || n.type !== 'gen') {
     return (
       <>
-        <div className="sph"><b>{n ? (n.type === 'asset' ? t('素材', 'Asset') : n.type === 'note' ? t('文字', 'Text') : t('分组框', 'Group')) : t('画布', 'Canvas')}</b></div>
+        {n ? <div className="sph"><b>{n.type === 'asset' ? t('素材', 'Asset') : n.type === 'note' ? t('文字', 'Text') : t('分组框', 'Group')}</b></div> : null}
         <div className="ib">
-          {!n ? <div className="ihint">
-            <p>{t('点一个“生成”节点，在这里选模型、写提示词、点生成。', 'Select a generator node to pick a model, write a prompt and generate.')}</p>
-            <ol>
-              <li>{t('放素材：上传商品图，或者直接把图片拖进画布', 'Add assets: upload or drag images onto the canvas')}</li>
-              <li>{t('加一个“图片生成”，从素材右边的 + 拖一根线连过去：它就是参考图', 'Add an image generator and connect the asset to it as a reference')}</li>
-              <li>{t('写提示词，点水银生成；满意的结果再连到“视频生成”当首帧', 'Write a prompt and generate; feed a result into a video generator as the first frame')}</li>
-            </ol>
-          </div> : n.type === 'asset' ? <div className="ihint"><p>{(n.data as any).name || (n.data as any).file}</p><p className="muted">{t('从右边的 + 拖线连到生成节点：图片当参考图，视频生成里第一张当首帧。', 'Connect it to a generator: images become references; for video the first one is the first frame.')}</p></div>
-            : <div className="ihint"><p className="muted">{n.type === 'note' ? t('直接在画布上的框里打字。连到生成节点后，这段文字会接在提示词后面。', 'Type in the box on the canvas. Connected to a generator, the text is appended to its prompt.') : t('拖动边角改大小；把节点放进框里整理画布。', 'Drag corners to resize; put nodes inside to organise.')}</p></div>}
+          {!n ? null : n.type === 'asset' ? <div className="ihint"><p>{(n.data as any).name || (n.data as any).file}</p></div> : null}
         </div>
       </>
     );
@@ -372,7 +361,6 @@ function NodePanel() {
       <div className="go">
         {running ? <button className="btn" onClick={() => post('create/stop', { canvas: id, node: n.id })}>{t('叫停', 'Stop')}</button>
           : <button className="btn pri" disabled={!model || !prov.ready} onClick={() => runNode(n.id)}>{d.kind === 'video' ? t('生成视频', 'Generate video') : t(`生成 ${d.n || 1} 张`, `Generate ${d.n || 1}`)}</button>}
-        <small>{prov ? t(`用你自己的 ${prov.name} Key，钱扣在你那边的账户，HolaBot 不经手。每次的结果都留在这个节点里。`, `Uses your own ${prov.name} key; billed by them, not HolaBot. Every result stays in the node.`) : t('先选一个模型。', 'Pick a model first.')}</small>
       </div>
     </>
   );
@@ -409,8 +397,7 @@ function ModelSettings() {
       <div className="setbody">
         <dialog open><div className="dlg">
           <h3>{t('创作模型', 'Create models')}</h3>
-          <p>{t('出图、出视频用的模型。填你自己在各家拿的 Key，钱直接扣在你那边的账户，HolaBot 不经手。Key 只存在这台电脑上，页面上只露末尾 4 位。', 'Image and video models. Use your own keys; you are billed by each provider, not HolaBot. Keys stay on this computer and only the last 4 characters are shown.')}</p>
-          <div className="mkhead"><b>{t(`已接好 ${ready} 家`, `${ready} ready`)}</b><span>{t('点一张卡片填 Key', 'Click a card to add a key')}</span><span className="sp" /><button className="btn" onClick={() => C().set({ settings: false })}>{t('回到画布', 'Back to canvas')}</button></div>
+          <div className="mkhead"><b>{t(`已接好 ${ready} 家`, `${ready} ready`)}</b><span className="sp" /><button className="btn" onClick={() => C().set({ settings: false })}>{t('回到画布', 'Back to canvas')}</button></div>
           <div className="provgrid">
             {providers.map((x) => (
               <button key={x.id} type="button" className={'mkcard prov' + (open === x.id ? ' on' : '')} onClick={() => pick(x)}>

@@ -104,7 +104,9 @@ describe('桌面版', { skip }, () => {
     assert.equal(await page.locator('#buildTag').isHidden(), true);
     assert.match(await page.locator('#sVersion').textContent(), /(开发版|官方版)/);
     assert.equal(await page.locator('#meSub').isHidden(), true, '没填职位时不显示"点这里设置"之类的提示');
-    await page.waitForFunction(() => /3\/3/.test(document.querySelector('#whoText').textContent), null, { timeout: 15000 });
+    // 5.1.12 新页面顶栏不再有"3/3 在线"：看侧栏里的两位队友（第三位是主脑，在最上面）都在线
+    if (WEB) await page.waitForFunction(() => document.querySelectorAll('#convs .conv.mate:not(.off)').length === 2, null, { timeout: 15000 });
+    else await page.waitForFunction(() => /3\/3/.test(document.querySelector('#whoText').textContent), null, { timeout: 15000 });
   });
 
   it('开会讨论：讨论出结论，接力做出文件，主脑验收，在右侧分屏预览', async () => {
@@ -364,21 +366,34 @@ describe('桌面版', { skip }, () => {
   it('直接发送：主脑一个人回答；点"让大家讨论一下"再开会', async () => {
     await newClassic();
     await ask('新品耳机首发该怎么推广');
-    const btn = page.locator('[data-escalate]');
-    await btn.waitFor({ timeout: 30000 });
+    // 5.1.12 新页面："让大家讨论一下"收进回复旁边的 ⋯
+    const btn = page.locator(WEB ? '[data-mmore][data-meet="1"]' : '[data-escalate]');
+    await btn.waitFor({ state: 'attached', timeout: 30000 });
     assert.equal(await page.locator('.row .meta').filter({ hasText: '主脑' }).count(), 1);
+    if (WEB) assert.equal(await page.locator('#feed .took').count(), 0, '回复下面不再有"忙活了 / token"那行');
     await btn.click();
+    if (WEB) await page.click('#msgMenu [data-mm="meet"]');
     await page.waitForSelector('.row.concl .concl-head', { timeout: 30000 });
     await page.locator('[data-plan][data-act="go"]').click({ timeout: 30000 });
     await page.waitForSelector('.review.pass', { timeout: 30000 });
     await waitIdle();
-    assert.equal(await page.locator('[data-escalate]').count(), 0, '讨论过的回答不再显示按钮');
+    assert.equal(await page.locator(WEB ? '[data-mmore][data-meet="1"]' : '[data-escalate]').count(), 0, '讨论过的回答不再显示按钮');
   });
 
   it('布局：宽度按钮、收起侧栏', async () => {
     const w0 = await page.evaluate(() => document.body.dataset.width);
-    await page.click('#widthBtn');
-    assert.notEqual(await page.evaluate(() => document.body.dataset.width), w0);
+    if (WEB) {
+      // 5.1.12 聊天区宽度默认"宽"，在 设置 → 通用 里改
+      assert.equal(w0, 'wide');
+      await click('#openSettings');
+      await page.click('[data-chatw="normal"]');
+      assert.equal(await page.evaluate(() => document.body.dataset.width), 'normal');
+      await page.click('[data-chatw="wide"]');
+      await page.click('#setBack');
+    } else {
+      await page.click('#widthBtn');
+      assert.notEqual(await page.evaluate(() => document.body.dataset.width), w0);
+    }
     await page.click('#menuBtn');
     assert.equal(await page.locator('#side').isHidden(), true);
     await page.click('#menuBtn');
@@ -386,8 +401,14 @@ describe('桌面版', { skip }, () => {
   });
 
   it('水银：顶栏"在线"那颗水银在画，验收通过前面是水银对勾，聊天里没有别的水银', async () => {
-    assert.equal(await page.locator('#lights.merc #lightsMerc').isVisible(), true);
-    assert.ok(await page.evaluate(() => document.querySelector('#lightsMerc').width > 0));
+    if (WEB) {
+      // 5.1.12 顶栏的"在线"胶囊去掉了：那颗团队水银挪到标题左边的头像位置（群、经典对话），开会时照旧融合
+      assert.equal(await page.locator('#headAv .hlights #lightsMerc').isVisible(), true);
+      assert.ok(await page.evaluate(() => document.querySelector('#lightsMerc').width > 0));
+    } else {
+      assert.equal(await page.locator('#lights.merc #lightsMerc').isVisible(), true);
+      assert.ok(await page.evaluate(() => document.querySelector('#lightsMerc').width > 0));
+    }
     assert.ok(await page.locator('.rv canvas.merc[data-merc="check"]').count() >= 1);
     assert.equal(await page.locator('#feed canvas.merc:not([data-merc="check"])').count(), 0);
     // V3：背景的液态银画好了；发送键是一颗水银珠；队友头像是各家自己的标志
@@ -404,12 +425,12 @@ describe('桌面版', { skip }, () => {
     await page.click('#hubCard');
     await page.waitForFunction(() => document.body.dataset.kind === 'hub');
     assert.equal(await $text('#title'), 'Hola');
-    assert.match(await $text('#tSub'), /主脑 · 现在用/);
+    if (!WEB) assert.match(await $text('#tSub'), /主脑 · 现在用/);
     assert.equal(await page.locator('#hubAv .av2 canvas.avc').count(), 1, '主脑头像是会动的水银');
     assert.ok(await page.locator('.conv.grp').count() >= 1, '有全员讨论组');
     await page.locator('.conv.mate').first().click();
     await page.waitForFunction(() => document.body.dataset.kind === 'dm');
-    assert.match(await page.locator('#input').getAttribute('placeholder'), /直接找/);
+    assert.match(await page.locator('#input').getAttribute('placeholder'), WEB ? /^跟 .+ 说…$/ : /直接找/);
     await page.click('#newConv');
     await page.click('#newGroup');
     await page.waitForSelector('#groupDlg[open]');
@@ -418,7 +439,8 @@ describe('桌面版', { skip }, () => {
     await page.click('#gSave');
     await page.waitForFunction(() => document.body.dataset.kind === 'group' && /界面测试群/.test(document.querySelector('#title').textContent), null, { timeout: 10000 });
     assert.equal(await page.locator('.conv.grp', { hasText: '界面测试群' }).count(), 1);
-    assert.equal(await page.locator('#meetBtn').isHidden(), false, '5.1：群里直接发是交给人干活，要开会点"开会讨论"');
+    // 老页面（/classic）没跟着 5.1 改这个按钮，只在新页面上查
+    if (WEB) assert.equal(await page.locator('#meetBtn').isHidden(), false, '5.1：群里直接发是交给人干活，要开会点"开会讨论"');
   });
 
   it('队友列表：不用的自定义队友能直接删掉（内置的不能删）', async () => {
@@ -525,15 +547,23 @@ describe('桌面版', { skip }, () => {
     try {
       // 还没发过消息的新对话也能先选文件夹：入口在输入框下面，看得见字
       await page.evaluate(async () => { await openConv(null); });
-      await page.click('#dirChip');
+      // 5.1.12 新页面：顶栏的文件夹按钮打开这个对话的文件（产出 / 附件），最下面是工作文件夹和「更换」
+      if (WEB) { await newClassic(); await page.click('#dirBtn'); await page.waitForSelector('#filesPanel'); await page.click('#fpChange'); }
+      else await page.click('#dirChip');
       await page.waitForSelector('#folderDlg[open]');
       assert.equal(await page.locator('#fdPick').isVisible(), true, '桌面版能弹出系统的选文件夹窗口');
       await page.fill('#fdPath', dir);
       await page.click('#fdSave');
       await page.waitForFunction(() => document.querySelector('#dirBtn').classList.contains('on') && !document.querySelector('#folderDlg').open);
-      assert.match(await page.getAttribute('#dirBtn', 'title'), /hola-ui-folder-/);
-      assert.equal(await page.locator('#dirChip b').textContent(), path.basename(dir));
-      await page.click('#dirBtn');
+      if (WEB) {
+        assert.equal(await page.locator('#fpPath').textContent(), dir);
+        await page.click('#fpChange');
+        await page.waitForSelector('#folderDlg[open]');
+      } else {
+        assert.match(await page.getAttribute('#dirBtn', 'title'), /hola-ui-folder-/);
+        assert.equal(await page.locator('#dirChip b').textContent(), path.basename(dir));
+        await page.click('#dirBtn');
+      }
       await page.click('#fdReset');
       await page.waitForFunction(() => !document.querySelector('#dirBtn').classList.contains('on'));
     } finally { fs.rmSync(dir, { recursive: true, force: true }); }
@@ -613,26 +643,28 @@ describe('桌面版', { skip }, () => {
     await page.waitForFunction((n) => document.querySelectorAll('#feed .row.mem').length > n && !document.querySelector('#feed .row .working'), n0, { timeout: 30000 });
     assert.match(await page.locator('#feed .row.boss').last().innerText(), /新页面测试/);
     // 搜索所有对话：搜到刚才那句，点一下跳过去、那句话闪一下
+    await page.click('#searchBtn');
     await page.fill('#chatSearch', '新页面测试');
     const hit = page.locator('#searchResults .shit').first();
     await hit.waitFor({ timeout: 15000 });
     await hit.click();
     await page.waitForSelector('#feed .row.hit', { timeout: 10000 });
-    await page.fill('#chatSearch', '');
-    assert.equal(await page.locator('#searchResults').count(), 0, '清空后回到对话列表');
+    if (await page.locator('#chatSearch').count()) await page.click('#searchClose');
+    assert.equal(await page.locator('#searchResults').count(), 0, '关掉搜索后回到对话列表');
     // @ 名单
     await page.fill('#input', '@Co');
     await page.waitForSelector('#mpop.show button');
     await page.press('#input', 'Escape');
     await page.fill('#input', '');
     // 群：没有"开会"按钮，直接说就是开会
-    await page.locator('.conv.grp').first().click();
+    // 5.1.12 群和队友按时间混排，前面建的经典对话也在里面：挑一个不是经典的群
+    await page.locator('.conv.grp').filter({ hasNot: page.locator('.classic') }).first().click();
     await page.waitForFunction(() => document.body.dataset.kind === 'group');
-    assert.equal(await page.locator('#meetBtn').isHidden(), true);
+    assert.equal(await page.locator('#meetBtn').isHidden(), false, '5.1：群里直接发是交给人干活，要开会点"开会讨论"');
     // 队友私聊：主脑派的活折叠成一行
     await page.locator('.conv.mate').first().click();
     await page.waitForFunction(() => document.body.dataset.kind === 'dm');
-    assert.match(await page.locator('#input').getAttribute('placeholder'), /直接找/);
+    assert.match(await page.locator('#input').getAttribute('placeholder'), /跟 .+ 说…|直接找/);
     // 英文：看得见的地方没有漏翻的中文（AI 写的、名字这些 data-raw 的不算）
     // 和老页面一样以设置为准：改设置、记本机，再重开
     await page.evaluate(async () => { await api('settings', { uiLang: 'en' }); window.setHolaLang('en'); });

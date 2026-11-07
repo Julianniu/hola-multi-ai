@@ -32,7 +32,7 @@ const { providerOf } = m27;
 import m28 from '../wick-team.js';
 const { callTeamTool } = m28;
 import m29 from '../wick-api.js';
-const { spentToday } = m29;
+const { spentToday, spendByDay } = m29;
 import m30 from '../library.js';
 const { LIBRARY_DIR, PIN_BUDGET, attachFromLibrary, deleteFromLibrary, libraryFile, listLibrary, setPinned } = m30;
 import m31 from '../build-check.js';
@@ -120,6 +120,25 @@ export async function handleGet(req: any, res: any, url: URL, json: (o: any, cod
       const hits = searchDb.search(url.searchParams.get('q') || '', +(url.searchParams.get('limit') || 30));
       if (hits === null) return done({ available: false, results: [] });
       return done({ available: true, results: hits.map((h) => { const c = convs.get(h.conv); return c ? { ...h, title: c.title, kind: c.kind || '', parent: c.parent || '', peer: c.peer || '' } : null; }).filter(Boolean) });
+    }
+    // 5.1.12 设置 → 用量：每天每位队友用了多少 token、花了多少钱（从所有对话的消息里现算，含派出去的活和会议）
+    if (url.pathname === '/api/usage') {
+      const days = Math.max(1, Math.min(90, Number(url.searchParams.get('days')) || 14));
+      const key = (t: number) => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+      const list: string[] = [];
+      const now = new Date(); now.setHours(12, 0, 0, 0);
+      for (let i = days - 1; i >= 0; i--) list.push(key(now.getTime() - i * 864e5));
+      const want = new Set(list);
+      const by: Record<string, Record<string, any>> = {};
+      for (const c of convs.values()) for (const m of (c.messages || [])) {
+        if (!m || m.from === 'boss' || m.from === 'system' || !(m.usage || m.cost)) continue;
+        const k = key(m.endedAt || m.ts || 0); if (!want.has(k)) continue;
+        const d = by[k] || (by[k] = {}); const x = d[m.from] || (d[m.from] = { input: 0, output: 0, cached: 0, cost: 0 });
+        if (m.usage) { x.input += m.usage.input || 0; x.output += m.usage.output || 0; x.cached += m.usage.cached || 0; }
+        if (m.cost) x.cost += m.cost;
+      }
+      const sp = spendByDay();
+      return done({ days: list.map((d) => ({ day: d, by: by[d] || {}, spend: sp[d] || 0 })), today: spentToday(), budget: settings.budget || {} });
     }
     if (url.pathname === '/api/spend') { const c = convs.get(url.searchParams.get('conv') || ''); return done({ today: spentToday(), conv: c ? c.cost || 0 : null, budget: settings.budget || {} }); }
     mt = url.pathname.match(/^\/files\/([\w-]+)\/(.+)$/);

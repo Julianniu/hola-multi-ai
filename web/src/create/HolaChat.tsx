@@ -60,27 +60,18 @@ export function HolaChat() {
     <>
       <div className="afeed" ref={feed}>
         {!msgs.length ? (
-          <div className="ahint">
-            <p>{t('跟 Hola 说你要什么画面，它在画布上写好提示词、用你的 Key 生成，比如：', 'Tell Hola what you want; it writes the prompts on the canvas and generates with your key, e.g.:')}</p>
-            <ul>
-              <li>{t('给这款耳机做一张小红书封面，暖色调，留出标题位置', 'A cover for this headphone, warm tones, room for a title')}</li>
-              <li>{t('用左边的产品图出三个不同场景的主图', 'Three product shots in different scenes from the photo on the left')}</li>
-              <li>{t('第二张背景换成蓝色，再出两张', 'Make the second one blue and do two more')}</li>
-            </ul>
-            <p className="muted">{t('拖进来的图片会当素材，Hola 能拿来当参考。', 'Images you drop on the canvas become assets Hola can use as references.')}</p>
-          </div>
+          <div className="ahint" />
         ) : msgs.map((m: Json) => <Msg key={m.id} m={m} canvas={id} members={members} onNode={focusNode} />)}
       </div>
       {typing ? <div className="typing"><span className="dots"><i /><i /><i /></span><span>{t('Hola 正在输入…', 'Hola is typing…')}</span></div> : null}
       <div className="composer-wrap">
         <div className="composer"><div className="inrow">
-          <textarea id="canvasInput" rows={1} value={text} placeholder={t('跟 Hola 说要什么画面…', 'Tell Hola what to make…')} aria-label={t('给 Hola 的话', 'Message')}
+          <textarea id="canvasInput" rows={1} value={text} placeholder={t('跟 Hola 说…', 'Tell Hola…')} aria-label={t('给 Hola 的话', 'Message')}
             onChange={(e) => { setText(e.target.value); e.target.style.height = 'auto'; e.target.style.height = Math.min(200, e.target.scrollHeight) + 'px'; }}
             onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); go(); } }} />
           {running && conv ? <button className="stop" onClick={() => post('stop', { conv: conv.id })}><Icon id="i-stop" />{t('叫停', 'Stop')}</button> : null}
           <MercButton className="send" busy={running} disabled={!text.trim() || running || !main} onClick={go} aria-label={t('发送', 'Send')} title={t('发送', 'Send')}><Icon id="i-send" /></MercButton>
         </div></div>
-        <div className="under"><span>{t('出图花的是你自己的 Key；生成的图都存在这块画布的"结果"文件夹里', 'Generating uses your own key; results are saved in this canvas’s results folder')}</span></div>
       </div>
     </>
   );

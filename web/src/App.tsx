@@ -9,6 +9,9 @@ import { ChatSide, ChatMain } from './chat/Chat.tsx';
 import { SetPageHost, SplitHost } from './chat/islands.tsx';
 import { startChatPanels } from './chat/events.ts';
 import { useEffect } from 'react';
+import { WORD_BOX } from './ui/wordmark.ts';
+import { Grip } from './ui/Grip.tsx';
+import { newCanvas } from './create/state.ts';
 
 
 export function ModeSwitch() {
@@ -20,12 +23,24 @@ export function ModeSwitch() {
     if (m === 'chat' || mode === 'chat') { location.hash = m; location.reload(); return; }
     set({ mode: m }); history.replaceState(null, '', '#' + m);
   };
+  // 5.1.12 搬到左下角头像旁边，只留图标（三个页面一样）
+  const b = (m: 'chat' | 'code' | 'create', icon: string, label: string) => <button type="button" data-m={m} className={mode === m ? 'on' : ''} title={label} aria-label={label} onClick={() => go(m)}><Icon id={icon} /></button>;
   return (
     <nav className="modes" aria-label={t('模式', 'Mode')}>
-      <button type="button" data-m="chat" className={mode === 'chat' ? 'on' : ''} onClick={() => go('chat')}><Icon id="p-chat" />{t('聊天', 'Chat')}</button>
-      <button type="button" data-m="create" className={mode === 'create' ? 'on' : ''} onClick={() => go('create')}><Icon id="p-spark" />{t('创作', 'Create')}</button>
-      <button type="button" data-m="code" className={mode === 'code' ? 'on' : ''} onClick={() => go('code')}><Icon id="p-code" />{t('编程', 'Code')}</button>
+      {b('chat', 'p-chat', t('聊天', 'Chat'))}{b('create', 'p-spark', t('创作', 'Create'))}{b('code', 'p-code', t('编程', 'Code'))}
     </nav>
+  );
+}
+
+// 编程、创作的左下角：头像（这两页没有搬来的设置和菜单，点头像回聊天）+ 模式切换
+function SideBottom() {
+  const t = useT();
+  const pic = useStore((s) => s.avatar);
+  return (
+    <div className="sbot">
+      <a className="mebtn" href="/" title={t('回到聊天', 'Back to chat')} aria-label={t('回到聊天', 'Back to chat')}><span className={'ava' + (pic ? ' pic' : '')} style={pic ? { backgroundImage: `url('${pic}')` } : undefined} /></a>
+      <ModeSwitch />
+    </div>
   );
 }
 
@@ -57,23 +72,22 @@ export function App() {
     <>
       <Sprite />
       <aside id="side">
-        <div className="brand"><svg className="logo" viewBox="0 0 24 24" aria-hidden="true" style={{ width: 24, height: 24 }}><use href="#hola-logo" /></svg><b>HolaBot</b><span className="sp" /></div>
-        <ModeSwitch />
-        {mode === 'code' ? <CodeSide /> : <CreateSide />}
-        <div className="sbot">
-          <a className="connpill" href="/" style={{ textDecoration: 'none' }}><span>{t('回到聊天', 'Back to chat')}</span></a>
+        <div className="brand"><svg className="word" viewBox={WORD_BOX} role="img" aria-label="HolaBot"><use href="#hola-word" /></svg><span className="sp" />
+          {mode === 'create' ? <button className="ibtn" id="newCanvas" title={t('新画布', 'New canvas')} aria-label={t('新画布', 'New canvas')} onClick={() => newCanvas()}><Icon id="i-plus" /></button> : null}
         </div>
+        {mode === 'code' ? <CodeSide /> : <CreateSide />}
+        <SideBottom />
       </aside>
-      <div className="grip" aria-hidden="true" />
+      <Grip name={mode + '.side'} cssVar="--side-w" min={200} max={() => Math.min(480, innerWidth * 0.4)} target={() => document.getElementById('side')} />
       {!ready ? <main><div className="empty-big">{t('正在连接 HolaBot…', 'Connecting to HolaBot…')}</div></main> : mode === 'code' ? (
         <>
           <CodeMain />
-          {showAi ? <><div className="grip" aria-hidden="true" /><AiPanel /></> : null}
+          {showAi ? <><Grip name="code.right" cssVar="--right-w" dir={-1} min={300} max={() => innerWidth * 0.6} target={() => document.querySelector('.split.side2')} /><AiPanel /></> : null}
         </>
       ) : (
         <>
           <CreateMain />
-          <div className="grip" aria-hidden="true" />
+          <Grip name="create.right" cssVar="--right-w" dir={-1} min={300} max={() => innerWidth * 0.6} target={() => document.querySelector('.split.cvside')} />
           <Inspector />
         </>
       )}
