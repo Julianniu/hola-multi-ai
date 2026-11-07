@@ -133,6 +133,8 @@ function meetCardHTML(m: Json, conv?: string) { return '<div class="tcard meetc"
 export function msgHTML(m: Json, conv?: string): string {
   const running = m.status === 'running';
   const cur = C().cur;
+  // 5.1 像聊天软件：队友还没开口之前不出空框，只在输入框上方显示"X 正在输入…"（「经典」对话、显示后台过程时照旧）
+  if (running && !m.text && !m.draft && m.from !== 'boss' && m.from !== 'system' && m.reason !== 'memory' && !!(C().conv || {} as Json).kind && !showProc()) return `<div class="row waiting" hidden data-wait="${esc(m.from)}"></div>`;
   if (m.from === 'system' && m.taskRef) return taskCardHTML(m, conv);
   if (m.from === 'system' && m.meetingRef) return meetCardHTML(m, conv);
   if (m.from === 'system' && !m.divider) return `<div class="sys">${esc(m.text)}</div>`;
@@ -183,7 +185,7 @@ export function msgHTML(m: Json, conv?: string): string {
   const last = proc0.length ? proc0[proc0.length - 1] : null;
   const latest = !running ? '' : sp ? (last ? `<div class="latest" data-raw>${esc(tz(KIND[last.k] || ''))}　${esc(String(last.t).split('\n')[0])}</div>` : '') : (m.text ? `<div class="latest" data-raw data-fun="${m.id}">${esc(funLabel(m))}</div>` : '');
   const steps = proc0.filter((it: Json) => it.k !== 'say');
-  const proc = !sp ? (!running && m.endedAt && m.startedAt && m.from !== 'boss' ? `<div class="took">${EN() ? 'Worked for ' : '忙活了 '}${dur(m.endedAt - m.startedAt)}${usageLine(m)}</div>` : '') : steps.length ? `<details class="proc"><summary><svg class="i"><use href="#i-chev"/></svg>${'过程 ' + steps.length + ' 步' + (m.endedAt && m.startedAt ? ' · 用时 ' + dur(m.endedAt - m.startedAt) : '')}${usageLine(m)}</summary><div class="steps">${steps.map(stepHTML).join('')}</div></details>` : '';
+  const proc = !sp ? (!running && m.endedAt && m.startedAt && m.from !== 'boss' && (!(C().conv || {} as Json).kind || m.endedAt - m.startedAt >= 30000) ? `<div class="took">${EN() ? 'Worked for ' : '忙活了 '}${dur(m.endedAt - m.startedAt)}${usageLine(m)}</div>` : '') : steps.length ? `<details class="proc"><summary><svg class="i"><use href="#i-chev"/></svg>${'过程 ' + steps.length + ' 步' + (m.endedAt && m.startedAt ? ' · 用时 ' + dur(m.endedAt - m.startedAt) : '')}${usageLine(m)}</summary><div class="steps">${steps.map(stepHTML).join('')}</div></details>` : '';
   const state = m.status === 'stopped' ? ' · 已叫停' : m.status === 'error' ? ' · 出错' : '';
   const files = m.from === 'boss' ? filesHTML(m.attachments, true, conv) : '';
   const out = m.from !== 'boss' && m.files && m.files.length ? `<div class="filebar">${'产出 ' + m.files.length + ' 个文件'}</div>${filesHTML(m.files, false, conv)}` : '';
@@ -237,6 +239,24 @@ export function putMsg(m: Json, stick?: boolean, conv?: string) {
   nodes.set(key, el);
   scan(el);
   if (keep) scrollDown();
+  typingSoon();
+}
+// 消息列表最后一行：现在谁在"输入"（还没开口的队友），像聊天软件那样
+let typingT: any = null;
+function typingSoon() { if (!typingT) typingT = setTimeout(() => { typingT = null; updateTyping(); }, 30); }
+export function updateTyping() {
+  const f = feedEl();
+  if (!f) return;
+  const ids = [...new Set([...f.querySelectorAll<HTMLElement>('.row.waiting')].map((x) => x.dataset.wait || ''))].filter(Boolean);
+  let box = f.querySelector(':scope > #typing') as HTMLElement | null;
+  if (!ids.length) { if (box) box.remove(); return; }
+  if (!box) { box = document.createElement('div'); box.id = 'typing'; box.className = 'typing'; box.setAttribute('aria-live', 'polite'); }
+  const keep = nearBottom();
+  f.appendChild(box);
+  if (keep) scrollDown();
+  const names = ids.map((id) => esc(isMain(id) ? mainName() : nameOf(id)));
+  box.innerHTML = `<span class="dots"><i></i><i></i><i></i></span><span data-raw>${names.slice(0, 3).join('、')}${names.length > 3 ? ' …' : ''}</span> <span>${EN() ? (names.length > 1 ? 'are typing…' : 'is typing…') : '正在输入…'}</span>`;
+  box.hidden = false;
 }
 export function addStep(id: string, item: Json, conv?: string) {
   const st = C();
@@ -303,10 +323,12 @@ export function renderFeed() {
       else putMsg(it.m);
     }
     scrollDown();
+    typingSoon();
     return;
   }
   if (!c || !c.messages.length) renderEmpty(); else { c.messages.forEach((m: Json) => putMsg(m)); scrollDown(); }
   if (c && c.kind === 'dm') loadFolds();
+  typingSoon();
 }
 
 // 队友私聊：主脑和这位队友的工作往来折叠成一行，点开才看

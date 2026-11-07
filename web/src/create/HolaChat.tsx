@@ -52,7 +52,10 @@ export function HolaChat() {
     if (j.error) { toast(j.error); setText(v); }
   };
   const focusNode = (node: string) => C().set({ sel: node, nodes: C().nodes.map((n) => ({ ...n, selected: n.id === node })) });
-  const msgs = (conv ? conv.messages : []).filter((m: Json) => m.from !== 'system' || m.text);
+  const all = (conv ? conv.messages : []).filter((m: Json) => m.from !== 'system' || m.text);
+  // 还没开口的不出空框，底下显示"Hola 正在输入…"
+  const msgs = all.filter((m: Json) => !(m.status === 'running' && !m.text && !m.draft));
+  const typing = all.length !== msgs.length;
   return (
     <>
       <div className="afeed" ref={feed}>
@@ -68,6 +71,7 @@ export function HolaChat() {
           </div>
         ) : msgs.map((m: Json) => <Msg key={m.id} m={m} canvas={id} members={members} onNode={focusNode} />)}
       </div>
+      {typing ? <div className="typing"><span className="dots"><i /><i /><i /></span><span>{t('Hola 正在输入…', 'Hola is typing…')}</span></div> : null}
       <div className="composer-wrap">
         <div className="composer"><div className="inrow">
           <textarea id="canvasInput" rows={1} value={text} placeholder={t('跟 Hola 说要什么画面…', 'Tell Hola what to make…')} aria-label={t('给 Hola 的话', 'Message')}

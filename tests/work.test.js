@@ -47,6 +47,11 @@ describe('帮你干活（5.1 默认）', () => {
     const pr = fs.readFileSync(path.join(h.workspace, g, '.hola', 'prompt-Claude.txt'), 'utf8');
     assert.match(pr, /负责把这件事交给群里最合适的人/);
     assert.match(pr, /- Claude（就是你）：[^\n]*【这次没有参与】/, '名单上看得出 Hola 自己不在这个群');
+    // 说话要短（老板 2026-11-07："Grok 群里聊得快、消息短，我们的又臭又长"）：接手干活的那位也是，而且不写四段交付单
+    const prc = fs.readFileSync(path.join(h.workspace, g, '.hola', 'prompt-Codex.txt'), 'utf8');
+    assert.match(prc, /【怎么说话】像在微信群里回同事/);
+    assert.match(prc, /做完回一两句话：做了什么、文件叫什么/);
+    assert.doesNotMatch(prc, /【交付单】/);
     // 打招呼：Hola 自己回，不派人
     const r2 = await h.ask(g, '你好');
     assert.deepEqual(said({ messages: r2.added }), ['claude:route']);
@@ -94,7 +99,7 @@ describe('帮你干活（5.1 默认）', () => {
     const id = await h.newConv();
     await h.ask(id, '帮我把推广要点做成表格', { go: true });
     const pr = fs.readFileSync(path.join(h.workspace, id, '.hola', 'prompt-Claude.txt'), 'utf8');
-    assert.doesNotMatch(pr, /你自己的记忆|【记住】老板让你记住/);
+    assert.doesNotMatch(pr, /你自己的记忆|【记住】老板让你记住|【怎么说话】/);
     const c = await h.conv(id);
     assert.ok(c.messages.some((m) => m.plan), '「经典」对话照旧先出开工卡');
   });
