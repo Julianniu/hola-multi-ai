@@ -216,3 +216,151 @@ body.own-ctl .split.cvside .cvtabs{padding-right:140px}
 .cvres img,.cvres video{width:100%;border-radius:10px;display:block}
 .cvres .phb{padding:0;border:0;background:none;cursor:pointer}
 .nd.gen .gname{margin-left:6px;color:var(--ink);font-weight:600}
+
+/* ================================================================ 5.1.12 界面精简（老板 2026-11-07 的 12 条） */
+/* 文字 logo：Fraunces，Hola 正体 + Bot 斜体 */
+#side .brand{gap:2px;padding:12px 8px 8px 16px}
+#side .brand .word{height:21px;width:auto;flex:none;color:var(--ink);overflow:visible}
+#side .brand .ibtn{width:34px;height:34px}
+/* 搜索：平时是放大镜，点开后顶上那一行变成输入框 */
+#side .csearch.top{margin:10px 10px 8px;height:38px;flex:none}
+#side .csearch.top input{padding-right:34px}
+/* Hola 卡片右上角的小时钟 = 动态 */
+.hubwrap{position:relative;flex:none}
+.rtclock{position:absolute;top:6px;right:16px;width:30px;height:30px;border-radius:9px;display:grid;place-items:center;color:var(--ink3);z-index:2}
+.rtclock:hover{background:var(--wash2,rgba(127,127,127,.12));color:var(--ink)}
+.rtclock .i{width:17px;height:17px}
+.rtclock .rdot{position:absolute;top:5px;right:5px;width:8px;height:8px;border-radius:50%;background:#F97316;box-shadow:0 0 0 2px var(--mat,#F6F7F9)}
+/* 一个列表：群和队友混排 */
+#convs{padding-top:6px}
+/* 左下角：头像 + 模式切换（三个页面一样） */
+.sbot{gap:10px}
+.sbot .modes{margin:0;flex:none;padding:3px;border-radius:13px}
+.sbot .modes button{flex:none;width:42px;height:32px;border-radius:10px;gap:0}
+.sbot .modes svg.i{width:18px;height:18px}
+.sbot a.mebtn{text-decoration:none}
+/* "我"的菜单 */
+.memenu hr{border:0;height:1px;background:var(--line);margin:4px 6px}
+.memenu .me{display:flex;align-items:center;gap:10px}
+.memenu .me .ava{width:32px;height:32px}
+.memenu .merow{display:flex;align-items:center;gap:2px}
+.memenu .merow #openSettings{flex:1}
+.memenu .merow .theme{flex:none;width:38px;justify-content:center;padding:0}
+.memenu .merow .theme span{display:none}
+/* 顶栏：只剩记忆、文件、浏览器（左边收起侧栏的按钮照旧） */
+#main>header{position:relative}
+#dirBtn.open{background:var(--sel);box-shadow:var(--selSh)}
+/* 这个对话的文件 */
+.fpanel{position:absolute;top:calc(100% - 4px);right:12px;width:340px;max-width:calc(100vw - 24px);max-height:min(70vh,560px);display:flex;flex-direction:column;gap:8px;padding:10px;border-radius:18px;background:var(--float);-webkit-backdrop-filter:blur(24px) saturate(150%);backdrop-filter:blur(24px) saturate(150%);box-shadow:var(--floatSh),0 0 0 .5px var(--ring);z-index:45;-webkit-app-region:no-drag}
+.fphead{display:flex;align-items:center;gap:6px}
+.fphead .sp{flex:1}
+.seg2{display:flex;gap:2px;padding:3px;border-radius:12px;background:var(--groove,rgba(127,127,127,.12))}
+.seg2 button{height:30px;padding:0 14px;border-radius:9px;font-size:13px;color:var(--ink2)}
+.seg2 button.on{background:var(--sel);color:var(--ink);font-weight:600;box-shadow:var(--selSh)}
+.fplist{flex:1;min-height:60px;overflow:auto;display:flex;flex-direction:column;gap:2px}
+.fprow{display:flex;align-items:center;gap:4px;border-radius:12px}
+.fprow:hover{background:var(--wash)}
+.fprow .fpm{flex:1;min-width:0;display:flex;align-items:center;gap:10px;padding:7px 8px;text-align:left}
+.fprow .an{min-width:0;display:flex;flex-direction:column}
+.fprow .an b{font-size:13.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fprow .an small{font-size:12px;color:var(--ink3)}
+.fprow .ibtn{opacity:.6}
+.fprow:hover .ibtn{opacity:1}
+.fpempty{padding:22px 0;text-align:center;color:var(--ink3);font-size:13px}
+.fpdir{display:flex;align-items:center;gap:8px;padding:6px 6px 6px 12px;border-radius:12px;background:var(--wash)}
+.fpdir>.i{width:16px;height:16px;color:var(--ink3);flex:none}
+.fppath{flex:1;min-width:0;text-align:left;font-size:12.5px;color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fppath:hover{color:var(--ink);text-decoration:underline}
+/* 回复右边的 ⋯（鼠标移上去才出现） */
+.bline{display:flex;align-items:flex-end;gap:4px;max-width:100%}
+.bline>.bubble{min-width:0;flex:0 1 auto}
+.row.concl .bline>.bubble{flex:1 1 auto}
+.row .col>.bubble.say+.bline{margin-top:6px}
+.mmore{flex:none;width:28px;height:28px;border-radius:8px;display:grid;place-items:center;color:var(--ink3);opacity:0;transition:opacity .15s}
+.mmore .i{width:16px;height:16px}
+.row:hover .mmore,.mmore:focus-visible{opacity:1}
+.mmore:hover{background:var(--wash);color:var(--ink)}
+.msgmenu{position:fixed;min-width:180px}
+.msgmenu[hidden]{display:none}
+.msgmenu button{display:flex;align-items:center;gap:10px;height:36px;padding:0 12px;border-radius:10px;font-size:13.5px;color:var(--ink);text-align:left}
+.msgmenu button:hover{background:var(--wash)}
+.msgmenu .i{width:16px;height:16px;color:var(--ink2)}
+/* 说明文字收成 ⓘ */
+.tipd{display:none!important}
+.tipi{display:inline-grid;place-items:center;width:16px;height:16px;margin-left:6px;vertical-align:-3px;color:var(--ink3);cursor:help;border-radius:50%}
+.tipi svg{width:15px;height:15px}
+.tipi:hover,.tipi:focus-visible{color:var(--ink)}
+/* 统一的下拉框：原来的 <select> 看不见（还在，值和事件照旧），旁边是自己画的按钮和菜单 */
+select.hsel-native{position:absolute!important;width:1px!important;height:1px!important;min-width:0!important;min-height:0!important;padding:0!important;margin:0!important;border:0!important;opacity:0!important;pointer-events:none!important;overflow:hidden}
+.hsel{display:inline-flex;align-items:center;gap:8px;min-height:36px;padding:0 10px 0 12px;border-radius:10px;background:var(--wash);box-shadow:inset 0 0 0 .5px var(--line);font:inherit;font-size:13.5px;color:var(--ink);text-align:left;cursor:pointer;max-width:100%;box-sizing:border-box}
+.hsel:hover{background:var(--wash2,rgba(127,127,127,.14))}
+.hsel:focus-visible{outline:2px solid var(--btn,#2563EB);outline-offset:1px}
+.hsel[aria-expanded="true"]{box-shadow:inset 0 0 0 1.5px var(--btn,#2563EB)}
+.hsel:disabled{opacity:.5;cursor:default}
+.hsel[hidden]{display:none}
+.hsel .hsl{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hsel .hsc{width:14px;height:14px;flex:none;color:var(--ink3)}
+.field .hsel{width:100%}
+.hselmenu{position:fixed;z-index:2147483000;max-height:320px;overflow:auto;padding:5px;border-radius:14px;background:var(--float);-webkit-backdrop-filter:blur(24px) saturate(150%);backdrop-filter:blur(24px) saturate(150%);box-shadow:var(--floatSh),0 0 0 .5px var(--ring);font-size:13.5px;color:var(--ink)}
+.hselmenu[hidden]{display:none}
+.hselmenu .hso{padding:8px 30px 8px 10px;border-radius:9px;cursor:pointer;white-space:nowrap;position:relative}
+.hselmenu .hso:hover,.hselmenu .hso.hot{background:var(--wash)}
+.hselmenu .hso.on{color:var(--btn,#2563EB);font-weight:600}
+.hselmenu .hso.on::after{content:"";position:absolute;right:10px;top:50%;width:12px;height:12px;margin-top:-6px;background:currentColor;-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12l4.5 4.5L19 7'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12l4.5 4.5L19 7'/%3E%3C/svg%3E") center/contain no-repeat}
+.hselmenu .hso[aria-disabled]{opacity:.45;cursor:default}
+.hselmenu .hsg{padding:8px 10px 4px;font-size:12px;color:var(--ink3)}
+/* 设置 · 用量 */
+.seg2.wide3{align-self:flex-start}
+.usagef{gap:14px}
+.usage{display:flex;flex-direction:column;gap:14px}
+.ushead{display:flex;align-items:center;gap:8px}
+.ustiles{display:flex;gap:10px}
+.ustile{flex:1;min-width:0;padding:12px 14px;border-radius:14px;background:var(--wash);display:flex;flex-direction:column;gap:2px}
+.ustile span{font-size:12px;color:var(--ink3)}
+.ustile b{font-size:22px;font-weight:700;font-variant-numeric:tabular-nums}
+.uslegend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:12.5px;color:var(--ink2)}
+.uslegend>span{display:inline-flex;align-items:center;gap:6px}
+.uslegend i,.usrow>i,.ustip i{width:10px;height:10px;border-radius:3px;flex:none;display:inline-block}
+.uschart{position:relative}
+.uschart svg{width:100%;height:auto;display:block}
+.usgrid{stroke:var(--line);stroke-width:1}
+.usax{font-size:11px;fill:var(--ink3)}
+.ustip{position:absolute;top:0;transform:translateX(-50%);min-width:130px;padding:8px 10px;border-radius:10px;background:var(--float);box-shadow:var(--floatSh),0 0 0 .5px var(--ring);font-size:12.5px;pointer-events:none;display:flex;flex-direction:column;gap:3px}
+.ustip div{display:flex;align-items:center;gap:6px}
+.ustip em{margin-left:auto;font-style:normal;font-variant-numeric:tabular-nums;color:var(--ink2)}
+.usnone{color:var(--ink3)}
+.usrows{display:flex;flex-direction:column}
+.usrow{display:flex;align-items:center;gap:12px;padding:9px 2px;border-top:1px solid var(--line);font-size:13.5px}
+.usrow b{width:110px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.usbar{flex:1;height:6px;border-radius:3px;background:var(--wash);overflow:hidden}
+.usbar i{display:block;height:100%;border-radius:3px}
+.usn{width:64px;text-align:right;font-variant-numeric:tabular-nums}
+.usc{width:64px;text-align:right;color:var(--ink3);font-variant-numeric:tabular-nums}
+.usempty{padding:24px 0;color:var(--ink3);font-size:13px}
+/* 编程、创作：每一块都能拖（侧栏宽、右边面板宽、终端高），拖的时候显示大小 */
+.split.side2{width:var(--right-w,420px);min-width:0}
+.split.insp{width:var(--right-w,372px);min-width:0}
+.split.cvside{width:var(--right-w,400px);min-width:0}
+.codemain .term{height:var(--term-h,236px)}
+.grip[data-size]::before{content:attr(data-size);position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);padding:2px 7px;border-radius:6px;background:var(--btn,#2563EB);color:#fff;font-size:11px;white-space:nowrap;z-index:2;pointer-events:none}
+.grip.drag::after{background:var(--btn,#2563EB)!important}
+.hgrip{width:auto;height:10px;cursor:row-resize;margin:0 10px}
+.hgrip::after{top:4px;bottom:auto;left:30%;right:30%;width:auto;height:2px}
+body.dragging-x,body.dragging-x *{cursor:col-resize!important;user-select:none}
+body.dragging-y,body.dragging-y *{cursor:row-resize!important;user-select:none}
+body.dragging-x iframe,body.dragging-y iframe{pointer-events:none}
+/* 创作：工具条只剩图标；素材格子里的"上传"是一个 + */
+.addbar.icons{gap:2px;padding:5px;border-radius:16px}
+.addbar.icons .ibtn{width:38px;height:38px;border-radius:11px}
+.addbar.icons .ibtn svg.i{width:19px;height:19px}
+.cvsep{height:1px;background:var(--line);margin:8px 14px}
+.assets .up svg.i{width:18px;height:18px}
+.edempty .i.big{width:42px;height:42px;opacity:.25}
+/* 内置浏览器空白时那段用法说明不要了 */
+#spWeb #bTip{display:none}
+.hubwrap{display:flex;flex-direction:column}
+/* 顶栏标题左边的团队水银（群、经典对话） */
+header .hlights{display:grid;place-items:center;width:46px;height:40px;flex:none;margin:0 -4px 0 -6px}
+header .hlights #lightsMerc{width:46px;height:40px;margin:0}
+header .hav:has(.hlights){width:auto;height:auto}
+.hubcard.off .hcav{opacity:.45;filter:grayscale(1)}

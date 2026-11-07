@@ -44,9 +44,8 @@ export function MailDialog({ close }: { close: () => void }) {
   return createPortal(
     <div className="rtwrap mlwrap" onClick={(e) => { if (e.target === e.currentTarget) close(); }}>
       <div className="mlbox" role="dialog" aria-label={tz('邮箱')}>
-        <div className="rthead"><b><T>邮箱</T></b><span className="sp" /><button type="button" className="ibtn" aria-label={tz('关闭')} title={tz('关闭')} onClick={close}><svg className="i" aria-hidden="true"><use href="#i-x" /></svg></button></div>
+        <div className="rthead"><b><T>邮箱</T></b><span className="tipi" tabIndex={0} role="img" title={tz('可以绑好几个邮箱。绑好以后，队友能看这些邮箱里的邮件（只读，不会标成已读）；回信、发信都会先写成草稿卡，你点"发送"才发。授权码只存在这台电脑上。')} aria-label={tz('说明')}><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" strokeWidth="1.8" /><path d="M12 11v5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /><circle cx="12" cy="7.8" r="1.2" fill="currentColor" /></svg></span><span className="sp" /><button type="button" className="ibtn" aria-label={tz('关闭')} title={tz('关闭')} onClick={close}><svg className="i" aria-hidden="true"><use href="#i-x" /></svg></button></div>
         <div className="mlbody">
-          <p className="rtnote"><T>可以绑好几个邮箱。绑好以后，队友能看这些邮箱里的邮件（只读，不会标成已读）；回信、发信都会先写成草稿卡，你点"发送"才发。授权码只存在这台电脑上。</T></p>
           {accounts.length ? <div className="rtlist">{accounts.map((a) => (
             <div key={a.addr} className="rtrow">
               <div className="rtmain"><div className="rtname"><b data-raw>{a.addr}</b><span className={'rtst s-' + (a.ok ? 'on' : 'proposed')}>{tz(a.ok ? '已连上' : '没连上')}</span></div>

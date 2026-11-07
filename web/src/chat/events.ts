@@ -8,6 +8,7 @@ import { markSeen } from './util.ts';
 import { L, startLegacy } from './legacy/port.ts';
 import { mountOverlays } from './islands.tsx';
 import { startFeishu } from './feishu.ts';
+import { startSetExtra } from './setExtra.tsx';
 
 // 搬来的老代码（设置页、弹窗、预览……）：聊天模式第一次出现时放上弹窗、启动；后台已经连上的话补做一遍连上时的事
 let lastInit: Json | null = null, panels = false;
@@ -19,6 +20,7 @@ export function startChatPanels() {
   startLegacy();
   if (lastInit) L.onInit(lastInit);
   startFeishu();
+  startSetExtra();
 }
 
 let started = false;

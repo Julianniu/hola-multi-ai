@@ -11,6 +11,7 @@ type State = {
   settings: Json;
   members: Json[];
   account: Json | null;
+  avatar: string; // 老板的头像（init 里的 profile.avatar），编程 / 创作左下角用
   lang: 'zh' | 'en';
   mode: Mode;
   // 编程
@@ -31,7 +32,7 @@ type State = {
 };
 
 export const useStore = create<State>((set) => ({
-  ready: false, settings: {}, members: [], account: null, lang: 'zh', mode: 'chat',
+  ready: false, settings: {}, members: [], account: null, avatar: '', lang: 'zh', mode: 'chat',
   projects: [], mates: [], termMode: 'line', projectId: '', tasks: [], taskId: '', task: null,
   tabs: [], active: '', files: {}, treeVer: 0, showAi: true, lastLocalUrl: '',
   set: (p) => set(p),

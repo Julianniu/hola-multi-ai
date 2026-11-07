@@ -45,7 +45,7 @@ function stepHTML(it: Json) { return `<div class="step ${it.k}"><span class="k">
 
 // 附件和队友做的文件：图片、视频是一排缩略图；其他文件是小卡片（类型色块 + 名字 + 大小）
 const FT: [RegExp, string][] = [[/^pdf$/, 'pdf'], [/^pptx?$|^key$/, 'ppt'], [/^docx?$|^rtf$|^pages$/, 'doc'], [/^xlsx?$|^csv$|^tsv$|^numbers$/, 'xls'], [/^(zip|rar|7z|tar|gz)$/, 'zip'], [/^(md|txt|json|log)$/, 'txt']];
-function fileKind(f: Json) {
+export function fileKind(f: Json) {
   const ext = ((f.name.match(/\.([A-Za-z0-9]{1,8})$/) || [, ''])[1] as string).toLowerCase();
   const k = f.video ? 'vid' : f.audio ? 'aud' : (FT.find((x) => x[0].test(ext)) || [, 'etc'])[1];
   return { ext, k, label: (ext || 'FILE').slice(0, 4).toUpperCase() };
@@ -71,7 +71,7 @@ function decideHTML(m: Json) {
   const open = !m.decided, opts = m.options || [];
   const head = open ? `<div class="decide-h">请你拍板</div>` : m.decided === 'other' ? '' : `<div class="decide-h done">${m.decided === 'custom' ? '你已拍板，队友按你的话执行' : '你已拍板，队友按这个方案执行'}</div>`;
   const list = opts.map((o: Json) => `<button class="opt${m.decided === o.key ? ' on' : ''}" ${open ? `data-decide="${m.id}" data-key="${esc(o.key)}"` : 'disabled'}><b>${esc(o.key)}</b><span data-raw>${esc(o.text)}</span></button>`).join('');
-  const hint = open ? `<small>${opts.length ? '点一个方案，或者直接在下面输入框里说你的决定（不用 @）。' : '直接在下面输入框里说你的决定（不用 @）。'}</small>` : '';
+  const hint = '';
   return `<div class="decide${open ? ' open' : ''}">${head}${list}${hint}</div>`;
 }
 // 开工确认卡：主脑 / 团队结论要派活时，先列出分工，老板点"开工"才动（之后全自动）
@@ -133,7 +133,7 @@ function cardsHTML(m: Json) {
         : `<div class="hc-kv"><span>发到</span><span data-raw>${esc(c.to || '（没写）')}</span><span>身份</span><span>你本人的账号</span></div>`;
       // 行数按全文算好（老的内核不认 field-sizing 时也能整封看到）
       const rows = String(c.text || '').split('\n').reduce((n: number, l: string) => n + Math.max(1, Math.ceil(l.length / 60)), 0) + 1;
-      const body = open ? `<textarea class="hc-ed" rows="${Math.max(4, rows)}" data-hcbody="${esc(m.id)}:${i}" aria-label="消息内容" data-raw>${esc(c.text)}</textarea>${c.status === 'failed' && c.error ? `<div class="hc-err" data-raw>${esc(c.error)}</div>` : ''}<div class="hc-actrow">${canSend ? `<button type="button" class="btn pri small" ${at(i, ' data-hcsend="1"')}>发送</button>` : `<button type="button" class="btn pri small" ${at(i, ' data-hccopy="1"')}>复制内容</button>`}<button type="button" class="btn small" ${at(i, ' data-hcact="redo"')}>换个说法</button><button type="button" class="btn ghost small" ${at(i, ' data-hcact="discard"')}>丢弃</button><span class="hc-sp"></span><small>${canSend ? '点发送才会发出去' : '这条 Hola 不能替你发，复制了自己发'}</small></div>`
+      const body = open ? `<textarea class="hc-ed" rows="${Math.max(4, rows)}" data-hcbody="${esc(m.id)}:${i}" aria-label="消息内容" data-raw>${esc(c.text)}</textarea>${c.status === 'failed' && c.error ? `<div class="hc-err" data-raw>${esc(c.error)}</div>` : ''}<div class="hc-actrow">${canSend ? `<button type="button" class="btn pri small" ${at(i, ' data-hcsend="1"')}>发送</button>` : `<button type="button" class="btn pri small" title="这条 Hola 不能替你发，复制了自己发" ${at(i, ' data-hccopy="1"')}>复制内容</button>`}<button type="button" class="btn small" ${at(i, ' data-hcact="redo"')}>换个说法</button><button type="button" class="btn ghost small" ${at(i, ' data-hcact="discard"')}>丢弃</button><span class="hc-sp"></span></div>`
         : `<div class="hc-sent" data-raw>${esc(c.text)}</div>`;
       return `<div class="hcard"><div class="hc-head"><b data-raw>${esc(c.channelName || '消息')}</b>${st}</div><div class="hc-pad">${meta}${body}</div></div>`;
     }
@@ -157,7 +157,7 @@ function routineHTML(m: Json) {
     const st = r.status === 'on' ? `<span class="hc-chip ok">已开启${r.next ? ' · 下次 ' + fmtTime(r.next) : ''}</span>` : r.status === 'off' ? '<span class="hc-chip muted">停着</span>' : r.status === 'ended' ? '<span class="hc-chip muted">已到期</span>' : r.status === 'dropped' ? '<span class="hc-chip muted">没开启</span>' : '<span class="hc-chip warn">等你开启</span>';
     const btns = r.status === 'proposed' ? `<button type="button" class="btn pri small" data-rtid="${esc(r.id)}" data-rtact="on">开启</button><button type="button" class="btn small" data-rtid="${esc(r.id)}" data-rtact="off">不要</button>` : r.status === 'on' ? `<button type="button" class="btn ghost small" data-rtid="${esc(r.id)}" data-rtact="off">停用</button>` : '';
     const what = r.kind === 'watch' ? `<code class="rtcmd" data-raw>${esc(r.what)}</code>` : `<div class="hc-text" data-raw>${esc(r.what)}</div>`;
-    return `<div class="hcard"><div class="hc-head"><b data-raw>${esc(r.name)}</b><span class="hc-chip blue">${r.kind === 'watch' ? '监控' : '定时'}</span>${st}</div><div class="hc-pad"><div class="hc-kv"><span>时间</span><span data-raw>${esc(r.when)}</span>${r.until ? `<span>截止</span><span>${new Date(r.until).getMonth() + 1}/${new Date(r.until).getDate()}</span>` : ''}<span>${r.kind === 'watch' ? '命令' : '到点做'}</span><span>${what}</span></div><div class="hc-actrow">${btns}<span class="hc-sp"></span><small>${r.kind === 'watch' ? 'Hola 自己跑这条命令，有新情况才告诉你' : '到点由 Hola 做一轮'}，在"动态"里随时能停</small></div></div></div>`;
+    return `<div class="hcard"><div class="hc-head"><b data-raw>${esc(r.name)}</b><span class="hc-chip blue">${r.kind === 'watch' ? '监控' : '定时'}</span>${st}</div><div class="hc-pad"><div class="hc-kv"><span>时间</span><span data-raw>${esc(r.when)}</span>${r.until ? `<span>截止</span><span>${new Date(r.until).getMonth() + 1}/${new Date(r.until).getDate()}</span>` : ''}<span>${r.kind === 'watch' ? '命令' : '到点做'}</span><span>${what}</span></div><div class="hc-actrow">${btns}<span class="hc-sp"></span></div></div></div>`;
   }).join('');
 }
 // 5.1 主脑私聊里：开了一块画布 / 画布那边出好的图（点一下去创作模式接着改）
@@ -174,7 +174,7 @@ function planHTML(m: Json) {
   const open = p.status === 'proposed';
   const head = open ? '分工方案，等你开工' : ({ approved: '已开工', cancelled: '没有开工', changed: '你提了修改意见，正在调整', dropped: '方案没用上' } as any)[p.status] || '';
   const steps = (p.steps || []).map((s: Json) => `<div class="pstep" style="--mc:${colorOf(s.member)}"><i></i><b>${esc(nameOf(s.member))}</b><span data-raw>${esc(s.task || '按上面说的分工')}</span></div>`).join('');
-  const btns = open ? `<div class="pbtns"><button class="btn pri" data-plan="${m.id}" data-act="go">开工</button><button class="btn" data-plan="${m.id}" data-act="cancel">先不做</button></div><small>开工后接力、验收、返工都自动进行，不再问你。想改分工，直接在下面输入框里说（不用 @）。</small>` : '';
+  const btns = open ? `<div class="pbtns"><button class="btn pri" data-plan="${m.id}" data-act="go">开工</button><button class="btn" data-plan="${m.id}" data-act="cancel">先不做</button></div>` : '';
   return `<div class="plan${open ? ' open' : ''}"><div class="decide-h${open ? '' : ' done'}">${head}</div>${steps}${btns}</div>`;
 }
 // 主脑私聊里："已开工"的事项进度卡（读事项的任务板）、"已拉群讨论"卡
@@ -183,7 +183,7 @@ function taskCardHTML(m: Json, conv?: string) {
   const k = C().kids.get(m.taskRef.conv), items = ((k && k.board && k.board.items) || []).filter((x: Json) => x.member);
   const open = items.some((x: Json) => x.status === 'queued' || x.status === 'running');
   const rows = items.map((x: Json) => '<button class="trow s-' + x.status + '" data-gomate="' + x.member + '">' + stillImg(x.member, 24) + '<span class="tn"><b data-raw>' + esc(nameOf(x.member)) + '</b><small data-raw>' + esc(x.title || '') + '</small></span>' + (x.status === 'running' ? '<span class="dots"><i></i><i></i><i></i></span>' : x.status === 'done' ? '<svg class="i ok"><use href="#i-check"/></svg>' : '') + '<span class="ts">' + (T_ST[x.status] || '') + '</span></button>').join('');
-  return '<div class="tcard" data-conv="' + (conv || C().cur) + '" data-task="' + m.taskRef.conv + '"><div class="th"><b>' + (open ? '在办' : '事项') + ' · <span data-raw>' + esc(m.taskRef.title || '') + '</span></b><small>点一行，进那位队友的私聊看看</small></div>' + (rows || '<div class="sys">准备开工…</div>') + '</div>';
+  return '<div class="tcard" data-conv="' + (conv || C().cur) + '" data-task="' + m.taskRef.conv + '"><div class="th"><b>' + (open ? '在办' : '事项') + ' · <span data-raw>' + esc(m.taskRef.title || '') + '</span></b></div>' + (rows || '<div class="sys">准备开工…</div>') + '</div>';
 }
 function meetCardHTML(m: Json, conv?: string) { return '<div class="tcard meetc" data-conv="' + (conv || C().cur) + '"><div class="th"><b data-raw>' + esc(m.text) + '</b><small data-raw>议题：' + esc(m.meetingRef.title || '') + '</small></div><button class="btn" data-openmeet="' + m.meetingRef.group + '">进群看看</button></div>'; }
 
@@ -254,8 +254,6 @@ export function msgHTML(m: Json, conv?: string): string {
   const quietWait = chatty && running && !m.text && says.length > 0 && !draftLeft;
   if (running && !m.text) body = chatty && says.length ? (draftLeft ? `<div class="md draft" data-raw>${md(draftLeft)}</div>` : '') : `<div class="working"><span class="beam"></span>${wlabel} · <span class="timer" data-start="${m.startedAt}">${dur(Date.now() - m.startedAt)}</span></div>` + (m.draft ? `<div class="md draft" data-raw>${md(m.draft)}</div>` : '');
   else body = conclHead + reviewHead + `<div class="md${viaIco && memb0 ? ' has-via' : ''}" data-raw>${md(m.status === 'error' && !sp ? friendlyErr(mainText) : mainText)}${memb0 ? viaIco : ''}</div>` + decideHTML(m) + planHTML(m) + cardsHTML(m) + routineHTML(m)
-    // 主脑的回答下面：老板觉得需要，再请大家开会
-    + (m.reason === 'main' && m.status === 'done' && !m.escalated ? `<button class="escalate" data-escalate="${m.id}" title="其他大脑先各自独立作答，再和主脑一起讨论出团队结论">让大家讨论一下</button>` : '')
     + (m.replanned ? `<div class="mnote">已转到「<span data-raw>${esc(m.replanned.title)}</span>」那件事，按新要求调整</div>` : '')
     + (m.newMates || []).map((x: Json) => `<div class="nmcard">${stillImg(x.id, 34)}<span class="nmt"><b><span>已新建</span> <span data-raw>${esc(x.name)}</span></b><small><span>底座</span> <span data-raw>${esc(x.base)}${x.model ? ' · ' + esc(x.model) : ''}</span></small></span><button type="button" class="btn pri small" data-gomate="${esc(x.id)}">去私聊</button></div>`).join('')
     + (m.meetingRef && m.from !== 'system' ? `<button class="linkbtn" data-openmeet="${m.meetingRef.group}">看讨论过程</button>` : '')
@@ -264,17 +262,19 @@ export function msgHTML(m: Json, conv?: string): string {
   const last = proc0.length ? proc0[proc0.length - 1] : null;
   const latest = !running ? '' : sp ? (last ? `<div class="latest" data-raw>${esc(tz(KIND[last.k] || ''))}　${esc(String(last.t).split('\n')[0])}</div>` : '') : (m.text ? `<div class="latest" data-raw data-fun="${m.id}">${esc(funLabel(m))}</div>` : '');
   const steps = proc0.filter((it: Json) => it.k !== 'say');
-  const proc = !sp ? (!running && m.endedAt && m.startedAt && m.from !== 'boss' && (!(C().conv || {} as Json).kind || m.endedAt - m.startedAt >= 30000) ? `<div class="took">${EN() ? 'Worked for ' : '忙活了 '}${dur(m.endedAt - m.startedAt)}${usageLine(m)}</div>` : '') : steps.length ? `<details class="proc"><summary><svg class="i"><use href="#i-chev"/></svg>${'过程 ' + steps.length + ' 步' + (m.endedAt && m.startedAt ? ' · 用时 ' + dur(m.endedAt - m.startedAt) : '')}${usageLine(m)}</summary><div class="steps">${steps.map(stepHTML).join('')}</div></details>` : '';
+  const proc = !sp ? '' : steps.length ? `<details class="proc"><summary><svg class="i"><use href="#i-chev"/></svg>${'过程 ' + steps.length + ' 步' + (m.endedAt && m.startedAt ? ' · 用时 ' + dur(m.endedAt - m.startedAt) : '')}</summary><div class="steps">${steps.map(stepHTML).join('')}</div></details>` : '';
   const state = m.status === 'stopped' ? ' · 已叫停' : m.status === 'error' ? ' · 出错' : '';
   const files = m.from === 'boss' ? filesHTML(m.attachments, true, conv) : '';
   const out = m.from !== 'boss' && m.files && m.files.length ? `<div class="filebar">${'产出 ' + m.files.length + ' 个文件'}</div>${filesHTML(m.files, false, conv)}` : '';
   const showBubble = (m.text || running || m.from !== 'boss') && !quietWait;
+  const canMeet = m.reason === 'main' && m.status === 'done' && !m.escalated;
+  const more = !running && m.text && memb0 && m.from !== 'system' ? `<button class="mmore" type="button" data-mmore="${m.id}" data-meet="${canMeet ? '1' : ''}" title="更多" aria-label="更多"><svg class="i"><use href="#p-dots"/></svg></button>` : '';
   const memb = m.from !== 'boss';
   const pf = C().profile;
   const bossPic = !memb && pf.avatar ? ` pic" style="background-image:url('${pf.avatar}')` : '';
   return `<div class="row ${memb ? 'mem' : 'boss'}${concl ? ' concl' : ''}${quietWait ? ' waiting' : ''}" data-conv="${conv || cur}" data-ts="${m.ts}"${quietWait ? ` data-wait="${esc(m.from)}"` : ''}${memb ? ` style="--mc:${colorOf(m.from)}"` : ''}><span class="av ${memb ? 'mem' : 'boss'}${bossPic}">${memb ? avStillHTML(m.from) : ''}</span><div class="col">
     <div class="meta"><span class="who">${esc(nameOf(m.from))}</span>${tag ? `<span>${tag}</span>` : ''}${stance}${reviewTag}${(m.skills || []).map((k: Json) => `<span class="skilltag" data-openskill="${esc(k.id)}" title="用了技能库里的这个技能"><svg class="i"><use href="#i-book"/></svg><span data-raw>${esc(k.name)}</span></span>`).join('')}<span>${fmtTime(m.ts) + state}</span></div>
-    ${files}${pre}${showBubble ? `<div class="bubble${m.status === 'error' ? ' err' : ''}${!memb0 && viaIco ? ' has-via' : ''}">${body}${latest}${!memb0 ? viaIco : ''}</div>` : ''}${out}${proc}</div></div>`;
+    ${files}${pre}${showBubble ? `<div class="bline"><div class="bubble${m.status === 'error' ? ' err' : ''}${!memb0 && viaIco ? ' has-via' : ''}">${body}${latest}${!memb0 ? viaIco : ''}</div>${more}</div>` : ''}${out}${proc}</div></div>`;
 }
 
 // ---------------------------------------------------------------- 往 #feed 里放消息
@@ -364,10 +364,7 @@ function renderEmpty() {
   const st = C(), k = st.conv && st.conv.kind, pf = st.profile, f = feedEl();
   if (k === 'dm' || k === 'hub') {
     const who = k === 'hub' ? mainName() : member(st.conv!.peer).name;
-    const p = k === 'hub'
-      ? '有事直接跟 ' + mainName() + ' 说：它回答你、给队友派活、替你验收。想听大家一起讨论，点它回答下面的「让大家讨论一下」，会在群里开，结论回到这里。'
-      : '直接找 ' + who + ' 就在这里说。' + mainName() + ' 派给 Ta 的活，会折叠成一行「几条消息往来」放在这里，点开就能看。';
-    f.innerHTML = '<div class="empty"><svg class="glow" viewBox="0 0 256 256" aria-hidden="true"><use href="#hola-logo"/></svg><h2>' + esc((pf.callMe ? pf.callMe + '，' : '') + (k === 'hub' ? '今天要做什么？' : '找 ' + who + ' 做什么？')) + '</h2><p>' + esc(p) + '</p></div>';
+    f.innerHTML = '<div class="empty"><svg class="glow" viewBox="0 0 256 256" aria-hidden="true"><use href="#hola-logo"/></svg><h2>' + esc((pf.callMe ? pf.callMe + '，' : '') + (k === 'hub' ? '今天要做什么？' : '找 ' + who + ' 做什么？')) + '</h2></div>';
     translateIn(f.firstElementChild);
     return;
   }
@@ -377,8 +374,6 @@ function renderEmpty() {
     '@Codex 做一个网页小工具：输入活动预算和达人报价，自动算出投放组合'];
   f.innerHTML = `<div class="empty"><svg class="glow" viewBox="0 0 256 256" aria-hidden="true"><use href="#hola-logo"/></svg>
     <h2>${esc((pf.callMe ? pf.callMe + '，' : '') + '今天让大家一起做什么？')}</h2>
-    <p>直接发送，由主脑回答，最快。值得多想想的问题，点输入框旁三个圆圈的「开会讨论」按钮：几位大脑各自独立作答，再讨论、互相挑战，形成共识后给你一个团队结论。想指定谁做、按什么顺序做，就用 @。图片和文件可以直接拖进来或粘贴。</p>
-    <div class="team">${enabledMembers().map((m) => `<div><b>${orbHTML(m.id, 'sm')}${esc(m.name)}</b><span>${esc(m.strengths)}</span></div>`).join('')}</div>
     <div class="tries">${tries.map((t) => `<button data-try>${esc(t)}</button>`).join('')}</div></div>`;
   translateIn(f.firstElementChild);
 }
@@ -392,9 +387,8 @@ export function renderFeed() {
     // 句子中间夹着名字，整句按界面语言写（翻译表认不出被名字拆开的半句）
     const who = groupWho(c);
     const work = (S().settings || {}).workMode !== 'confirm';
-    if (!meets.length && !(c.messages || []).length) f.innerHTML = '<div class="ghint" data-raw>' + esc(work
-      ? (EN() ? 'Say what you need: Hola hands it to the best fit among ' + who + '. To have them discuss and reach a conclusion, click Meeting or write @all.' : '有事直接说：Hola 会交给 ' + who + ' 里最合适的那位去做。要大家各自作答、讨论出结论，点「开会讨论」或者写 @大家。')
-      : (EN() ? 'Talking here starts a discussion with ' + who + ': each answers on their own first, then they discuss and reach a conclusion.' : '在群里说话，就是 ' + who + ' 一起讨论：各自先独立回答，再讨论出结论。')) + '</div>';
+    // 5.1.12 空群不再写一段用法说明
+    if (!meets.length && !(c.messages || []).length) f.innerHTML = '<div class="ghint"></div>';
     // 5.1 群里既有直接干的活（群自己的消息），也有开过的会：按时间排在一起
     const items = [...meets.map((k) => ({ t: k.created || 0, k })), ...(c.messages || []).map((m: Json) => ({ t: m.ts || 0, m }))].sort((a, b) => a.t - b.t);
     for (const it of items as Json[]) {
@@ -448,8 +442,37 @@ setInterval(() => {
 // ---------------------------------------------------------------- 消息里的按钮（一个监听管全部）
 export type FeedHooks = { openConv: (id: string) => void; openMate: (id: string) => void; openFile: (rel: string, conv: string) => void; openPreview: (rel: string, conv: string) => void; setInput: (text: string) => void; openMemory: () => void; openSkill: (k: Json) => void; distillSkill: (msg: string) => void };
 const convAt = (b: Element) => { const r = b.closest('[data-conv]') as HTMLElement | null; return (r && r.dataset.conv) || C().cur || ''; };
+// 每条回复右边的 ⋯：复制；主脑的回答还能「让大家讨论一下」（其他大脑先各自独立作答，再和主脑一起讨论出团队结论）
+function msgMenu(btn: HTMLElement) {
+  let m = document.getElementById('msgMenu');
+  if (!m) { m = document.createElement('div'); m.id = 'msgMenu'; m.className = 'popmenu msgmenu'; m.setAttribute('role', 'menu'); document.body.appendChild(m); }
+  const box = m;
+  const id = btn.dataset.mmore || '', conv = convAt(btn);
+  const msg = (convMsgs(conv) || []).find((x) => x.id === id);
+  box.innerHTML = (btn.dataset.meet ? `<button type="button" role="menuitem" data-mm="meet"><svg class="i"><use href="#i-meet"/></svg><span>${tz('让大家讨论一下')}</span></button>` : '')
+    + `<button type="button" role="menuitem" data-mm="copy"><svg class="i"><use href="#p-copy"/></svg><span>${tz('复制')}</span></button>`;
+  box.hidden = false; box.classList.add('show');
+  const r = btn.getBoundingClientRect();
+  const w = box.offsetWidth, hh = box.offsetHeight;
+  box.style.left = Math.max(8, Math.min(r.left, innerWidth - w - 8)) + 'px';
+  box.style.top = (r.bottom + 4 + hh > innerHeight ? Math.max(8, r.top - hh - 4) : r.bottom + 4) + 'px';
+  const shut = () => { box.hidden = true; box.classList.remove('show'); document.removeEventListener('mousedown', off, true); document.removeEventListener('keydown', key, true); };
+  const off = (e: Event) => { if (!box.contains(e.target as Node)) shut(); };
+  const key = (e: KeyboardEvent) => { if (e.key === 'Escape') shut(); };
+  setTimeout(() => { document.addEventListener('mousedown', off, true); document.addEventListener('keydown', key, true); }, 0);
+  box.onclick = (e) => {
+    const b = (e.target as Element).closest<HTMLElement>('[data-mm]'); if (!b) return;
+    shut();
+    if (b.dataset.mm === 'copy') { navigator.clipboard.writeText(String((msg && msg.text) || '')).then(() => toast('已复制'), () => toast('复制不了')); return; }
+    btn.dataset.meet = '';
+    post('discuss', { conv, msg: id }).then((j) => { if (j.error) { toast(j.error); btn.dataset.meet = '1'; } });
+  };
+}
+
 export function onFeedClick(e: MouseEvent, h: FeedHooks) {
   const t = e.target as Element;
+  const mm = t.closest('[data-mmore]') as HTMLElement | null;
+  if (mm) { msgMenu(mm); return; }
   const b = t.closest('[data-try],[data-escalate],[data-decide],[data-plan],[data-openmem],[data-img],a.flink,[data-reveal],[data-preview],[data-openmeet],[data-gomate],[data-openskill],[data-saveskill],[data-remcancel],[data-ibsend],[data-ibskip],[data-ibedit],[data-opencanvas],[data-hcmsg],[data-rtid]') as HTMLElement | null;
   if (!b) return;
   const d = b.dataset;

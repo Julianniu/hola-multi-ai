@@ -7,6 +7,7 @@ import { useStore, S } from './store.ts';
 import { startChat } from './chat/events.ts';
 import iconsHtml from './ui/hola-icons.html?raw';
 import './styles.css';
+import { startSelects } from './ui/select.ts';
 
 function loadCss(href: string) {
   return new Promise<void>((res) => { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = href; l.onload = l.onerror = () => res(); document.head.prepend(l); });
@@ -52,13 +53,14 @@ async function boot() {
         }
         const lang = (want || have) === 'en' ? 'en' : 'zh';
         document.documentElement.lang = lang === 'en' ? 'en' : 'zh-CN';
-        st.set({ ready: true, settings: ev.settings || {}, members: ev.members || [], account: ev.account || null, lang });
+        st.set({ ready: true, settings: ev.settings || {}, members: ev.members || [], account: ev.account || null, lang, avatar: (ev.profile && ev.profile.avatar) || '' });
         refreshCode();
         break;
       }
       case 'members': st.set({ members: ev.members || [] }); refreshCode(); break;
       case 'settings': st.set({ settings: ev.settings || st.settings }); break;
       case 'account': st.set({ account: ev.account || null }); break;
+      case 'profile': st.set({ avatar: (ev.profile && ev.profile.avatar) || '' }); break;
       case 'codeProjects': st.set({ projects: ev.projects || [] }); break;
       case 'codeTasks': if (ev.project === st.projectId) st.set({ tasks: ev.tasks || [] }); break;
     }
@@ -69,6 +71,7 @@ async function boot() {
   // 首页就是聊天；#code / #create 打开编程、创作
   useStore.getState().set({ mode: hash === 'create' || hash === 'code' ? hash : 'chat' });
   createRoot(document.getElementById('root')!).render(<App />);
+  try { startSelects(); } catch (e) { console.error(e); }
 }
 
 export async function refreshCode() {

@@ -10,6 +10,7 @@ import dialogsHtml from './markup/dialogs.html?raw';
 import gateHtml from './markup/gate.html?raw';
 import { translateIn } from './i18n.ts';
 import { useStore } from '../store.ts';
+import { watchDeclutter } from './declutter.ts';
 
 const strip = (h: string) => h.replace(/^<!--[\s\S]*?-->\n/, '');
 const watched = new WeakSet<Element>();
@@ -34,11 +35,14 @@ export function autoTranslate(root: Element | null) {
 // 外壳：固定的 id / class，里面是老网页；React 以后重画也不会动里面（内容不变就不重设）
 function Host({ tag = 'section', id, className, label, html, hidden }: { tag?: 'section' | 'div'; id: string; className: string; label?: string; html: string; hidden?: boolean }) {
   const ref = useRef<HTMLElement>(null);
-  useLayoutEffect(() => { const el = ref.current!; if (hidden) el.hidden = true; autoTranslate(el); }, []);
+  useLayoutEffect(() => { const el = ref.current!; if (hidden) el.hidden = true; autoTranslate(el); watchDeclutter(el); }, []);
   const Tag = tag as any;
   return <Tag ref={ref} id={id} className={className} aria-label={label} dangerouslySetInnerHTML={{ __html: html }} />;
 }
-const SETPAGE = strip(setpageHtml), SPLIT = strip(splitHtml), LIBVIEW = strip(libviewHtml), DRAWER = strip(drawerHtml);
+// 5.1.12 放上去之前改几处（markup/*.html 要和老页面一字不差，所以在这里改）：花费 → 用量
+const SETPAGE0 = strip(setpageHtml).replace('<span>花费</span>', '<span>用量</span>').replace('#i-coin', '#p-chart');
+const SETPAGE = SETPAGE0;
+const SPLIT = strip(splitHtml), LIBVIEW = strip(libviewHtml), DRAWER = strip(drawerHtml);
 export const SetPageHost = () => <Host id="setPage" className="setpage" label="设置" html={SETPAGE} hidden />;
 export const SplitHost = () => <Host id="split" className="split" label="文件预览" html={SPLIT} hidden />;
 export const LibHost = () => <Host id="libView" className="libview" label="资料库" html={LIBVIEW} />;
@@ -51,7 +55,21 @@ export function mountOverlays() {
   const box = document.createElement('div');
   box.id = 'chatOverlays';
   box.style.display = 'contents';
-  box.innerHTML = strip(dialogsHtml) + strip(gateHtml);
+  box.innerHTML = moreSettings(strip(dialogsHtml)) + strip(gateHtml);
   document.body.appendChild(box);
   autoTranslate(box);
+  watchDeclutter(box);
+}
+
+// 5.1.12 设置页里新加的几项：通用 → 聊天区宽度；开会与干活 → 主脑的名字（顶栏的"编辑"去掉了）；花费 → 用量（图表放 #usageField）
+function moreSettings(h: string) {
+  const width = '<div class="field" data-sec="general" id="sWidthField"><label>聊天区宽度</label><div class="seg2 wide3"><button type="button" data-chatw="normal">正常</button><button type="button" data-chatw="wide">宽</button><button type="button" data-chatw="full">铺满</button></div></div>';
+  const name = '<div class="field" data-sec="work" id="sMainNameField"><label for="sMainName">主脑的名字</label><input id="sMainName" maxlength="20" placeholder="Hola" autocomplete="off"></div>';
+  // 邮箱从"我"的菜单挪到 设置 → 连接（点了打开原来那个绑邮箱的小窗，Chat.tsx 里统一接 #openMail 的点击）
+  const mail = '<div class="field" data-sec="connect" id="sMailField"><label>邮箱</label><button type="button" class="btn" id="openMail" style="align-self:flex-start"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="5.5" width="17" height="13" rx="2.5"/><path d="M4.5 7l7.5 6 7.5-6"/></svg>管理邮箱</button></div>';
+  return h
+    .replace('<div class="field fsbox" data-sec="connect" id="sFeishuField" hidden>', mail + '\n    <div class="field fsbox" data-sec="connect" id="sFeishuField" hidden>')
+    .replace('<h3 class="sh" data-sec="spend">花费</h3>', '<h3 class="sh" data-sec="spend">用量</h3><div class="field usagef" data-sec="spend" id="usageField"></div>')
+    .replace('<div class="field" data-sec="work">\n      <label for="sConcl">', name + '\n    <div class="field" data-sec="work">\n      <label for="sConcl">')
+    .replace('<select id="sLang"><option value="zh">中文</option><option value="en">English</option></select>\n    </div>', '<select id="sLang"><option value="zh">中文</option><option value="en">English</option></select>\n    </div>\n    ' + width);
 }

@@ -105,7 +105,7 @@ export function TerminalPanel() {
         ))}
         <button className="ibtn" style={{ width: 28, height: 28 }} title={t('新终端', 'New terminal')} aria-label={t('新终端', 'New terminal')} onClick={add}><Icon id="i-plus" style={{ width: 15, height: 15 }} /></button>
         {seen ? <button className="btn small pv" onClick={() => openPreview(seen)} title={seen}><Icon id="p-globe" />{t('预览 ', 'Preview ')}{seen.replace(/^https?:\/\//, '').replace(/\/$/, '')}</button> : null}
-        <span className="hint">{mode === 'pty' ? t('终端和搭子用的是同一个项目文件夹', 'Same folder as your teammate') : t('简化终端：装一次新版安装包就有完整终端', 'Simple terminal; install the latest HolaBot for the full one')}</span>
+        {mode === 'pty' ? null : <span className="hint" title={t('简化终端：装一次新版安装包就有完整终端', 'Simple terminal; install the latest HolaBot for the full one')}>{t('简化终端', 'Simple terminal')}</span>}
       </div>
       <div className="tout">{terms.map((x) => <TermView key={x.id} info={x} visible={x.id === cur} />)}</div>
     </div>
