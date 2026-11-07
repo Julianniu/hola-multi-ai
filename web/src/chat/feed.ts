@@ -103,6 +103,49 @@ function inboxHTML(m: Json) {
   }).join('');
   return `<div class="ibox">${rows}</div>`;
 }
+// 5.1.3 卡片式交互：队友回复里的【卡片】（待处理 / 草稿 / 事情 / 办事），按钮直接点（lib/im/cards.ts）
+const HC_KIND: Record<string, [string, string]> = { reply: ['起草回复', '看原文'], doc: ['读给我听', '打开文档'], image: ['看图片', '让 Hola 说说'], audio: ['听一下', '转成文字'], video: ['看视频', '让 Hola 说说'], file: ['看文件', '让 Hola 说说'] };
+const HC_DONE: Record<string, string> = { skip: '不用回', drafting: '草稿在下面', asked: '交给 Hola 了', replied: '已回复' };
+function cardsHTML(m: Json) {
+  const cs = m.cards || [];
+  if (!cs.length) return '';
+  const at = (i: number, extra = '') => `data-hcmsg="${esc(m.id)}" data-hccard="${i}"${extra}`;
+  return cs.map((c: Json, i: number) => {
+    if (c.type === 'todo') {
+      const left = c.items.filter((x: Json) => !x.status || x.status === 'drafting').length;
+      const rows = c.items.map((x: Json, j: number) => {
+        const [a1, a2] = HC_KIND[x.kind] || HC_KIND.reply;
+        const btns = x.status ? `<span class="hc-chip ${x.status === 'skip' ? 'muted' : x.status === 'drafting' ? 'warn' : 'ok'}">${HC_DONE[x.status] || '已处理'}</span>${x.status === 'skip' ? `<button type="button" class="btn ghost small" ${at(i, ` data-hcitem="${j}" data-hcact="undo"`)}>撤销</button>` : ''}`
+          : `<button type="button" class="btn pri small" ${at(i, ` data-hcitem="${j}" data-hcact="reply"`)}>${a1}</button><button type="button" class="btn small" ${at(i, ` data-hcitem="${j}" data-hcact="look"`)}>${a2}</button><button type="button" class="btn ghost small" ${at(i, ` data-hcitem="${j}" data-hcact="skip"`)}>不用回</button>`;
+        return `<div class="hc-row${x.status && x.status !== 'drafting' ? ' off' : ''}"><span class="hc-ava" aria-hidden="true" data-raw>${esc(String(x.who || '?').slice(0, 1))}</span><div class="hc-main"><div class="hc-meta"><b data-raw>${esc(x.who)}</b>${x.where ? `<span data-raw>${esc(x.where)}</span>` : ''}${x.when ? `<span data-raw>· ${esc(x.when)}</span>` : ''}${x.hot ? '<span class="hc-chip warn">要紧</span>' : ''}</div><div class="hc-text" data-raw>${esc(x.text)}</div></div><div class="hc-btns">${btns}</div></div>`;
+      }).join('');
+      const u = c.unsure;
+      const unsure = u ? `<div class="hc-foot"><span class="hc-ftext"><span>拿不准</span>：<span data-raw>${esc(u.text)}</span></span>${u.status ? `<span class="hc-chip muted">${u.status === 'yes' ? '算回过了' : '加进待处理了'}</span>` : `<button type="button" class="btn small" ${at(i, ' data-hcact="unsure-yes"')}>算回过了</button><button type="button" class="btn small" ${at(i, ' data-hcact="unsure-no"')}>还没回</button>`}</div>` : '';
+      return `<div class="hcard"><div class="hc-head"><b data-raw>${esc(c.title)}</b><span class="hc-chip ${left ? 'warn' : 'ok'}">${left ? '还有 ' + left + ' 条' : '都处理完了'}</span></div>${rows}${unsure}</div>`;
+    }
+    if (c.type === 'draft') {
+      const open = c.status === 'open' || c.status === 'failed';
+      const st = c.status === 'sent' ? `<span class="hc-chip ok">已发送 · ${fmtTime(c.sentAt || Date.now())}</span>` : c.status === 'discarded' ? '<span class="hc-chip muted">已丢弃</span>' : c.status === 'redo' ? '<span class="hc-chip muted">在换说法</span>' : c.status === 'copied' ? '<span class="hc-chip muted">已复制</span>' : c.status === 'failed' ? '<span class="hc-chip bad">没发出去</span>' : '<span class="hc-chip warn">需要你确认</span>';
+      const canSend = !!c.target && (c.channel === 'dingtalk' || c.channel === 'feishu');
+      const meta = `<div class="hc-kv"><span>发到</span><span data-raw>${esc(c.to || '（没写）')}</span><span>身份</span><span>你本人的账号</span></div>`;
+      const body = open ? `<textarea class="hc-ed" data-hcbody="${esc(m.id)}:${i}" aria-label="消息内容" data-raw>${esc(c.text)}</textarea>${c.status === 'failed' && c.error ? `<div class="hc-err" data-raw>${esc(c.error)}</div>` : ''}<div class="hc-actrow">${canSend ? `<button type="button" class="btn pri small" ${at(i, ' data-hcsend="1"')}>发送</button>` : `<button type="button" class="btn pri small" ${at(i, ' data-hccopy="1"')}>复制内容</button>`}<button type="button" class="btn small" ${at(i, ' data-hcact="redo"')}>换个说法</button><button type="button" class="btn ghost small" ${at(i, ' data-hcact="discard"')}>丢弃</button><span class="hc-sp"></span><small>${canSend ? '点发送才会发出去' : '这条 Hola 不能替你发，复制了自己发'}</small></div>`
+        : `<div class="hc-sent" data-raw>${esc(c.text)}</div>`;
+      return `<div class="hcard"><div class="hc-head"><b data-raw>${esc(c.channelName || '消息')}</b>${st}</div><div class="hc-pad">${meta}${body}</div></div>`;
+    }
+    if (c.type === 'task') {
+      const facts = c.facts || [], shown = facts.slice(0, 3), more = facts.slice(3);
+      const kv = (a: string[][]) => a.map((f) => `<span data-raw>${esc(f[0])}</span><span data-raw>${esc(f[1])}</span>`).join('');
+      const steps = (c.steps || []).map((s: Json, j: number) => `<div class="hc-step${s.status === 'done' ? ' done' : ''}"><span class="hc-box" aria-hidden="true">${s.status === 'done' ? '✓' : ''}</span><span class="hc-st" data-raw>${esc(s.text)}</span>${s.status === 'asked' ? '<span class="hc-chip ok">交给 Hola 了</span>' : s.status === 'done' ? '<span class="hc-chip ok">完成</span>' : `<button type="button" class="btn small" ${at(i, ` data-hcitem="${j}" data-hcact="step"`)} data-raw>${esc(s.label)}</button>`}</div>`).join('');
+      return `<div class="hcard"><div class="hc-pad"><div class="hc-tag"><span class="hc-chip blue">事情</span>${c.from ? `<small data-raw>${esc(c.from)}</small>` : ''}</div><div class="hc-title" data-raw>${esc(c.title)}</div>${shown.length ? `<div class="hc-kv">${kv(shown)}</div>` : ''}${more.length ? `<details class="hc-more"><summary>展开全部要点（还有 ${more.length} 项）</summary><div class="hc-kv">${kv(more)}</div></details>` : ''}</div>${steps ? `<div class="hc-steps"><small>下一步</small>${steps}</div>` : ''}</div>`;
+    }
+    if (c.type === 'action') {
+      const st = c.status === 'done' ? `<span class="hc-chip ok">已完成</span>` : c.status === 'started' ? '<span class="hc-chip warn">在设置里完成授权</span>' : c.status === 'error' ? '<span class="hc-chip bad">没完成</span>' : '';
+      const btn = c.status === 'done' ? '' : `<button type="button" class="btn ${c.status ? '' : 'pri '}small" ${at(i, ` data-hcact="go" data-hcgo="${esc(c.action)}"`)} data-raw>${esc(c.status === 'started' ? '去看看' : c.status === 'error' ? '再试一次' : c.label || '去办')}</button>`;
+      return `<div class="hcard hc-actcard"><span class="hc-ico" aria-hidden="true">${c.status === 'done' ? '✓' : '!'}</span><div class="hc-main"><b data-raw>${esc(c.title)}</b><small data-raw>${esc(c.status === 'done' && c.done ? c.done : c.status === 'error' && c.error ? c.error : c.sub || '')}</small></div>${st}${btn}</div>`;
+    }
+    return '';
+  }).join('');
+}
 // 5.1 主脑私聊里：开了一块画布 / 画布那边出好的图（点一下去创作模式接着改）
 function canvasHTML(m: Json) {
   const ref = m.canvasRef, cr = m.createRef;
@@ -174,7 +217,7 @@ export function msgHTML(m: Json, conv?: string): string {
   const wlabel = !sp && anySteps ? `<span class="lbl" data-raw data-fun="${m.id}">${esc(funLabel(m))}</span>` : `<span class="lbl">${WK[m.reason] || '正在做'}</span>`;
   // 边写边显示：队友正在写的字（服务器每 0.25 秒推一次），写完换成正式回复
   if (running && !m.text) body = `<div class="working"><span class="beam"></span>${wlabel} · <span class="timer" data-start="${m.startedAt}">${dur(Date.now() - m.startedAt)}</span></div>` + (m.draft ? `<div class="md draft" data-raw>${md(m.draft)}</div>` : '');
-  else body = conclHead + reviewHead + `<div class="md" data-raw>${md(m.status === 'error' && !sp ? friendlyErr(m.text) : m.text)}</div>` + decideHTML(m) + planHTML(m)
+  else body = conclHead + reviewHead + `<div class="md" data-raw>${md(m.status === 'error' && !sp ? friendlyErr(m.text) : m.text)}</div>` + decideHTML(m) + planHTML(m) + cardsHTML(m)
     // 主脑的回答下面：老板觉得需要，再请大家开会
     + (m.reason === 'main' && m.status === 'done' && !m.escalated ? `<button class="escalate" data-escalate="${m.id}" title="其他大脑先各自独立作答，再和主脑一起讨论出团队结论">让大家讨论一下</button>` : '')
     + (m.replanned ? `<div class="mnote">已转到「<span data-raw>${esc(m.replanned.title)}</span>」那件事，按新要求调整</div>` : '')
@@ -371,7 +414,7 @@ export type FeedHooks = { openConv: (id: string) => void; openMate: (id: string)
 const convAt = (b: Element) => { const r = b.closest('[data-conv]') as HTMLElement | null; return (r && r.dataset.conv) || C().cur || ''; };
 export function onFeedClick(e: MouseEvent, h: FeedHooks) {
   const t = e.target as Element;
-  const b = t.closest('[data-try],[data-escalate],[data-decide],[data-plan],[data-openmem],[data-img],a.flink,[data-reveal],[data-preview],[data-openmeet],[data-gomate],[data-openskill],[data-saveskill],[data-remcancel],[data-ibsend],[data-ibskip],[data-ibedit],[data-opencanvas]') as HTMLElement | null;
+  const b = t.closest('[data-try],[data-escalate],[data-decide],[data-plan],[data-openmem],[data-img],a.flink,[data-reveal],[data-preview],[data-openmeet],[data-gomate],[data-openskill],[data-saveskill],[data-remcancel],[data-ibsend],[data-ibskip],[data-ibedit],[data-opencanvas],[data-hcmsg]') as HTMLElement | null;
   if (!b) return;
   const d = b.dataset;
   if (d.try !== undefined) { h.setInput(b.textContent || ''); return; }
@@ -405,6 +448,19 @@ export function onFeedClick(e: MouseEvent, h: FeedHooks) {
   }
   if (d.opencanvas) { try { localStorage.setItem('hola5.canvas', d.opencanvas); } catch (_) {} location.hash = 'create'; location.reload(); return; }
   if (d.ibedit) { h.setInput(`第 ${d.ibedit} 条改成：`); return; }
+  if (d.hcmsg) {
+    const card = b.closest('.hcard') || b.parentElement!;
+    const ed = card.querySelector('textarea.hc-ed') as HTMLTextAreaElement | null;
+    const base = { conv: convAt(b), msg: d.hcmsg, card: Number(d.hccard) };
+    const lock = (on: boolean) => card.querySelectorAll<HTMLButtonElement>('button').forEach((x) => { x.disabled = on; });
+    if (d.hccopy) { const txt = ed ? ed.value : ''; navigator.clipboard.writeText(txt).then(() => toast('已复制，去发吧'), () => toast('复制没成功，手动选中复制一下')); post('card/act', { ...base, act: 'copied' }); return; }
+    // 办事卡：登录类的同时打开设置 → 连接，让老板看到授权网址
+    if (d.hcgo) { const g = (window as any).goSet; if (typeof g === 'function') g('connect'); if (d.hcgo === 'open-connect' || b.textContent === '去看看') { if (d.hcgo === 'open-connect') post('card/act', { ...base, act: 'go' }); return; } }
+    lock(true);
+    const p = d.hcsend ? post('card/send', { ...base, text: ed ? ed.value : undefined }) : post('card/act', { ...base, act: d.hcact, item: d.hcitem != null ? Number(d.hcitem) : undefined });
+    p.then((j) => { if (j.error) { toast(j.error); lock(false); } });
+    return;
+  }
   if (d.remcancel) { (b as HTMLButtonElement).disabled = true; post('remind/cancel', { id: d.remcancel }).then((j) => { if (j.error) { toast(j.error); (b as HTMLButtonElement).disabled = false; } }); return; }
 }
 

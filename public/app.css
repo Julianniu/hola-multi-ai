@@ -1050,6 +1050,54 @@ body[data-kind="hub"] #under,body[data-kind="dm"] #under,body[data-kind="group"]
 .fspair{font:600 22px/1.2 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:4px;padding:6px 12px;border-radius:10px;background:var(--surface);box-shadow:0 0 0 .5px var(--line)}
 .remcard{display:flex;align-items:center;gap:12px;margin-top:10px;padding:10px 14px;border-radius:16px;background:var(--surface);box-shadow:0 0 0 .5px var(--line);max-width:420px}
 .remcard .rmi{font-size:20px;line-height:1}
+/* 5.1.3 卡片式交互（lib/im/cards.ts）：待处理 / 草稿 / 事情 / 办事 */
+.hcard{margin-top:10px;border-radius:16px;background:var(--paper,#fff);box-shadow:0 0 0 1px var(--line);overflow:hidden;max-width:720px}
+.hcard .btn.small{min-height:30px}
+.hcard .btn.ghost{background:transparent;box-shadow:none}
+.hc-head{display:flex;align-items:center;gap:8px;padding:10px 14px;background:var(--surface);border-bottom:1px solid var(--line)}
+.hc-head b{font-weight:600;font-size:14px}
+.hc-chip{display:inline-flex;align-items:center;font-size:12px;line-height:1;padding:5px 8px;border-radius:999px;white-space:nowrap;background:var(--surface);color:var(--ink2)}
+.hc-chip.warn{background:#FFF1E6;color:#B4400C}
+.hc-chip.ok{background:#E8F6EE;color:#166534}
+.hc-chip.bad{background:#FDECEC;color:#B91C1C}
+.hc-chip.blue{background:#EAF1FF;color:#1E4FD6}
+.hc-chip.muted{background:var(--surface);color:var(--ink2)}
+.hc-row{display:flex;gap:10px;align-items:flex-start;padding:12px 14px;border-top:1px solid var(--line)}
+.hc-head+.hc-row{border-top:0}
+.hc-row.off{opacity:.62}
+.hc-ava{width:28px;height:28px;border-radius:50%;flex:none;display:grid;place-items:center;font-size:12px;font-weight:600;color:#fff;background:#64748B}
+.hc-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.hc-meta{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:12.5px;color:var(--ink2)}
+.hc-meta b{color:var(--ink);font-weight:600;font-size:13.5px}
+.hc-text{font-size:13.5px;line-height:1.55;color:var(--ink)}
+.hc-btns{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end;align-items:center;max-width:280px}
+.hc-foot{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 14px;border-top:1px solid var(--line);background:var(--surface);font-size:13px}
+.hc-ftext{flex:1 1 260px}
+.hc-pad{padding:12px 14px;display:flex;flex-direction:column;gap:10px}
+.hc-kv{display:grid;grid-template-columns:64px minmax(0,1fr);gap:5px 10px;font-size:13.5px;line-height:1.55}
+.hc-kv>span:nth-child(odd){color:var(--ink2)}
+.hc-ed{font:inherit;font-size:14px;line-height:1.6;width:100%;box-sizing:border-box;min-height:96px;resize:vertical;border:1px solid var(--line);border-radius:10px;padding:8px 10px;background:var(--paper,#fff);color:var(--ink)}
+.hc-ed:focus{outline:2px solid var(--accent);outline-offset:-1px}
+.hc-actrow{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.hc-actrow small{color:var(--ink2)}
+.hc-sp{flex:1}
+.hc-err{font-size:12.5px;color:#B91C1C}
+.hc-sent{font-size:14px;line-height:1.6;white-space:pre-wrap;background:var(--surface);border-radius:10px;padding:8px 10px}
+.hc-tag{display:flex;align-items:center;gap:8px}
+.hc-tag small{color:var(--ink2)}
+.hc-title{font-size:16px;font-weight:700;line-height:1.45}
+.hc-more summary{cursor:pointer;color:var(--accent);font-size:13px;margin:2px 0 6px}
+.hc-steps{padding:8px 14px 10px;border-top:1px solid var(--line)}
+.hc-steps>small{color:var(--ink2)}
+.hc-step{display:flex;gap:10px;align-items:center;padding:8px 0;border-top:1px dashed var(--line);font-size:13.5px}
+.hc-steps>small+.hc-step{border-top:0}
+.hc-step.done .hc-st{color:var(--ink2);text-decoration:line-through}
+.hc-box{width:18px;height:18px;border-radius:6px;border:1.5px solid var(--ink3);flex:none;display:grid;place-items:center;font-size:11px;color:#fff}
+.hc-step.done .hc-box{background:#15803D;border-color:#15803D}
+.hc-st{flex:1;min-width:0}
+.hc-actcard{display:flex;align-items:center;gap:12px;padding:10px 14px}
+.hc-actcard .hc-main small{color:var(--ink2);font-size:12.5px}
+.hc-ico{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;flex:none;background:#FFF1E6;color:#B4400C;font-weight:700}
 .remcard .rmt{display:flex;flex-direction:column;gap:2px;flex:1;min-width:0}
 .remcard .rmt b{font-size:14px;font-weight:600}
 .remcard .rmt small{font-size:12px;color:var(--ink3)}

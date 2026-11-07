@@ -160,7 +160,7 @@
     "客户端": "App",
     "最近": "last seen",
     "踢下线": "Sign out",
-    "更新记录": "Release notes", "在官网看全部更新记录": "All release notes on the website", "正在用": "In use", "已更新到": "Updated to", "底座": "Base", "去私聊": "Open chat",
+    "更新记录": "Release notes", "在官网看全部更新记录": "All release notes on the website", "正在用": "In use", "已更新到": "Updated to", "底座": "Base", "去私聊": "Open chat", "起草回复": "Draft reply", "看原文": "Show original", "读给我听": "Read it to me", "打开文档": "Open document", "看图片": "View image", "让 Hola 说说": "Ask Hola", "听一下": "Listen", "转成文字": "Transcribe", "看视频": "Watch video", "看文件": "Open file", "草稿在下面": "Draft below", "交给 Hola 了": "Handed to Hola", "已回复": "Replied", "已处理": "Handled", "撤销": "Undo", "拿不准": "Not sure", "算回过了": "Counts as replied", "还没回": "Not replied yet", "加进待处理了": "Added to the list", "都处理完了": "All handled", "已丢弃": "Discarded", "在换说法": "Rewording", "已复制": "Copied", "没发出去": "Not sent", "需要你确认": "Needs your OK", "发到": "To", "身份": "As", "你本人的账号": "Your own account", "（没写）": "(not given)", "消息内容": "Message", "复制内容": "Copy text", "换个说法": "Reword", "丢弃": "Discard", "点发送才会发出去": "Nothing is sent until you click Send", "这条 Hola 不能替你发，复制了自己发": "Hola can't send this one; copy it and send it yourself", "事情": "Task", "下一步": "Next steps", "完成": "Done", "已完成": "Done", "在设置里完成授权": "Finish signing in in Settings", "没完成": "Not finished", "去看看": "Take a look", "再试一次": "Try again", "去办": "Do it", "要紧": "Urgent", "已复制，去发吧": "Copied. Go send it.", "复制没成功，手动选中复制一下": "Copy failed; select the text and copy it", "消息": "Message",
     "本机命令型的服务（比如钉钉企业应用、飞书）需要电脑装有 Node.js。网址里带钥匙的（钉钉广场、企业微信、魔搭……）也只存在这台电脑上，页面上会遮住。密钥只存在这台电脑的 Hola 数据文件夹里（data\\mcp.json），不会显示在页面上。": "Local-command servers (such as the DingTalk internal app or Feishu) need Node.js on this PC. URLs that carry a key (DingTalk hub, WeCom, ModelScope…) also stay on this PC and are hidden here. Keys are stored only in this PC's Hola data folder (data\\mcp.json) and never shown on this page.",
     "添加应用": "Add app",
     "搜应用，比如 钉钉、飞书、地图": "Search apps, e.g. DingTalk, Feishu, maps",
@@ -406,6 +406,9 @@
   };
 
   const P = [
+    [/^还有 (\d+) 条$/, (m, n) => `${n} left`],
+    [/^已发送 · (.+)$/, (m, x) => `Sent · ${x}`],
+    [/^展开全部要点（还有 (\d+) 项）$/, (m, n) => `Show all points (${n} more)`],
     [/^找到 (\d+\+?) 条$/, (m, n) => `${n} found`],
     [/^授权 (\d+) 天$/, (m, n) => `${n}-day auth`],
     [/^授权还剩 (\d+) 天$/, (m, n) => `Auth: ${n} days left`],

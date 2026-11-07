@@ -46,6 +46,7 @@ import * as create from '../create/routes.ts';
 import * as im from '../im/routes.ts';
 import * as feishu from '../im/bridge.ts';
 import * as canvasChat from '../create/chat.ts';
+import * as cardsMod from '../im/cards.ts';
 import { MIME, sendFile, readBody, readRaw, openPath, previewFile, delConv, providersOf, cloudVersions, sendWebIndex, localHost, PAGE_TOKEN, state } from './shared.ts';
 import { handleGet } from './get.ts';
 import { handleUpload } from './uploads.ts';
@@ -150,6 +151,8 @@ function onListening() {
   feishu.startBridge();
   // 创作画布旁边的 Hola 对话框（5.1）
   canvasChat.startCanvasChat();
+  // 卡片式交互（5.1.3）：队友回复里的【卡片】画成能点的卡片
+  cardsMod.startCards();
 }
 
 server.on('error', (e: any) => {

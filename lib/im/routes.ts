@@ -6,6 +6,7 @@ import * as bridge from './bridge.ts';
 import * as remind from './remind.ts';
 import * as inbox from './inbox.ts';
 import * as dws from './dws.ts';
+import * as cards from './cards.ts';
 
 // 外部消息（钉钉 / 飞书里找老板的消息）的设置状态：两边接没接上、开没开
 async function inboxState() {
@@ -64,6 +65,9 @@ export async function handlePost(url: URL, json: (o: any, code?: number) => void
       json({ ...r, inbox: await inboxState() }, r.error ? 400 : 200); return true;
     }
     case '/api/inbox/set': await inbox.setCfg(body); json({ ok: true, inbox: await inboxState() }); return true;
+    // 5.1.3 卡片上的按钮：替老板说一句 / 不用回 / 发送草稿 / 重新登录
+    case '/api/card/act': { const err = await cards.act(body); json(err ? { error: err } : { ok: true }, err ? 400 : 200); return true; }
+    case '/api/card/send': { const err = await cards.send(body); json(err ? { error: err } : { ok: true }, err ? 400 : 200); return true; }
     case '/api/inbox/act': {
       const err = await inbox.act(String(body.id || ''), String(body.act || ''), body.text != null ? String(body.text) : undefined);
       json(err ? { error: err } : { ok: true }, err ? 400 : 200); return true;
