@@ -591,7 +591,10 @@ describe('桌面版', { skip }, () => {
       await page.evaluate(async (token) => { const st = await (await fetch('/api/code/state', { headers: { 'X-Hola-Token': token } })).json(); for (const p of st.projects) await fetch('/api/code/forget', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Hola': '1', 'X-Hola-Token': token }, body: JSON.stringify({ project: p.id }) }); }, token);
       await page.click('#side .modes button[data-m="chat"]');
       await page.waitForSelector('body[data-ready="1"]', { timeout: 30000 });
-    } finally { fs.rmSync(proj, { recursive: true, force: true, maxRetries: 20, retryDelay: 200 }); }
+    } finally {
+      // 终端进程退得慢时 Windows 还锁着这个临时文件夹：删不掉就留着（只是临时文件），别让测试因为收尾失败
+      try { fs.rmSync(proj, { recursive: true, force: true, maxRetries: 20, retryDelay: 200 }); } catch (e) { if (e.code !== 'EPERM' && e.code !== 'EBUSY') throw e; }
+    }
   });
 
   it('5.0 新页面的聊天（搬迁中，/web/#chat）：和老页面一样的结构；发消息、群、私聊折叠都能用，英文没漏翻', { skip: WEB && '上面已经整套跑在新页面上了' }, async () => {

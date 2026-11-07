@@ -188,7 +188,11 @@ export function msgHTML(m: Json, conv?: string): string {
   const running = m.status === 'running';
   const cur = C().cur;
   // 5.1 像聊天软件：队友还没开口之前不出空框，只在输入框上方显示"X 正在输入…"（「经典」对话、显示后台过程时照旧）
-  if (running && !m.text && !m.draft && m.from !== 'boss' && m.from !== 'system' && m.reason !== 'memory' && !!(C().conv || {} as Json).kind && !showProc()) return `<div class="row waiting" hidden data-wait="${esc(m.from)}"></div>`;
+  // 5.1.7 嘴碎一点（老板 2026-11-07："我觉得嘴碎点回复的快点，让我的等待没那么难熬"）：队友动手前、干活中途说的话（m.says）各占一个气泡，
+  // 马上就出来；最后的回复几段短话拆成几个气泡连着发（聊天模式；「经典」对话、显示后台过程时照旧）
+  const chatty = !!(C().conv || {} as Json).kind && !showProc() && m.from !== 'boss' && m.from !== 'system';
+  const says: string[] = chatty ? (m.says || []).map((x: Json) => String(x.t || '')).filter(Boolean) : [];
+  if (running && !m.text && !m.draft && !says.length && m.from !== 'boss' && m.from !== 'system' && m.reason !== 'memory' && !!(C().conv || {} as Json).kind && !showProc()) return `<div class="row waiting" hidden data-wait="${esc(m.from)}"></div>`;
   if (m.from === 'system' && m.taskRef) return taskCardHTML(m, conv);
   if (m.from === 'system' && m.meetingRef) return meetCardHTML(m, conv);
   if (m.from === 'system' && !m.divider) return `<div class="sys">${esc(m.text)}</div>`;
@@ -227,8 +231,21 @@ export function msgHTML(m: Json, conv?: string): string {
   const sp = showProc(), anySteps = (m.process || []).some((x: Json) => x.k !== 'say');
   const wlabel = !sp && anySteps ? `<span class="lbl" data-raw data-fun="${m.id}">${esc(funLabel(m))}</span>` : `<span class="lbl">${WK[m.reason] || '正在做'}</span>`;
   // 边写边显示：队友正在写的字（服务器每 0.25 秒推一次），写完换成正式回复
-  if (running && !m.text) body = `<div class="working"><span class="beam"></span>${wlabel} · <span class="timer" data-start="${m.startedAt}">${dur(Date.now() - m.startedAt)}</span></div>` + (m.draft ? `<div class="md draft" data-raw>${md(m.draft)}</div>` : '');
-  else body = conclHead + reviewHead + `<div class="md" data-raw>${md(m.status === 'error' && !sp ? friendlyErr(m.text) : m.text)}</div>` + decideHTML(m) + planHTML(m) + cardsHTML(m) + routineHTML(m)
+  // 正在写的字里去掉已经单独发出去的那几句（Claude 的草稿是把每段话接在一起的）
+  let draftLeft = String(m.draft || '');
+  for (const s of says) { const i = draftLeft.indexOf(s.trim()); if (i >= 0) draftLeft = draftLeft.slice(0, i) + draftLeft.slice(i + s.trim().length); }
+  draftLeft = draftLeft.trim();
+  // 最后的回复：两到五段、每段都短、没有标题 / 列表 / 表格 / 代码，就一段一个气泡
+  let mainText = String(m.text || '');
+  let parts: string[] = [];
+  if (chatty && !running && m.status === 'done' && !concl && m.reason !== 'review' && m.reason !== 'memory') {
+    const ps = mainText.split(/\n\s*\n/).map((x) => x.trim()).filter(Boolean);
+    if (ps.length >= 2 && ps.length <= 5 && ps.every((x) => x.length <= 160 && !/^\s*([#>|`*-]|\d+[.、)]|【)/m.test(x))) { parts = ps.slice(0, -1); mainText = ps[ps.length - 1]; }
+  }
+  const pre = [...says, ...parts].map((t) => `<div class="bubble say"><div class="md" data-raw>${md(t)}</div></div>`).join('');
+  const quietWait = chatty && running && !m.text && says.length > 0 && !draftLeft;
+  if (running && !m.text) body = chatty && says.length ? (draftLeft ? `<div class="md draft" data-raw>${md(draftLeft)}</div>` : '') : `<div class="working"><span class="beam"></span>${wlabel} · <span class="timer" data-start="${m.startedAt}">${dur(Date.now() - m.startedAt)}</span></div>` + (m.draft ? `<div class="md draft" data-raw>${md(m.draft)}</div>` : '');
+  else body = conclHead + reviewHead + `<div class="md" data-raw>${md(m.status === 'error' && !sp ? friendlyErr(mainText) : mainText)}</div>` + decideHTML(m) + planHTML(m) + cardsHTML(m) + routineHTML(m)
     // 主脑的回答下面：老板觉得需要，再请大家开会
     + (m.reason === 'main' && m.status === 'done' && !m.escalated ? `<button class="escalate" data-escalate="${m.id}" title="其他大脑先各自独立作答，再和主脑一起讨论出团队结论">让大家讨论一下</button>` : '')
     + (m.replanned ? `<div class="mnote">已转到「<span data-raw>${esc(m.replanned.title)}</span>」那件事，按新要求调整</div>` : '')
@@ -243,13 +260,13 @@ export function msgHTML(m: Json, conv?: string): string {
   const state = m.status === 'stopped' ? ' · 已叫停' : m.status === 'error' ? ' · 出错' : '';
   const files = m.from === 'boss' ? filesHTML(m.attachments, true, conv) : '';
   const out = m.from !== 'boss' && m.files && m.files.length ? `<div class="filebar">${'产出 ' + m.files.length + ' 个文件'}</div>${filesHTML(m.files, false, conv)}` : '';
-  const showBubble = m.text || running || m.from !== 'boss';
+  const showBubble = (m.text || running || m.from !== 'boss') && !quietWait;
   const memb = m.from !== 'boss';
   const pf = C().profile;
   const bossPic = !memb && pf.avatar ? ` pic" style="background-image:url('${pf.avatar}')` : '';
-  return `<div class="row ${memb ? 'mem' : 'boss'}${concl ? ' concl' : ''}" data-conv="${conv || cur}" data-ts="${m.ts}"${memb ? ` style="--mc:${colorOf(m.from)}"` : ''}><span class="av ${memb ? 'mem' : 'boss'}${bossPic}">${memb ? avStillHTML(m.from) : ''}</span><div class="col">
+  return `<div class="row ${memb ? 'mem' : 'boss'}${concl ? ' concl' : ''}${quietWait ? ' waiting' : ''}" data-conv="${conv || cur}" data-ts="${m.ts}"${quietWait ? ` data-wait="${esc(m.from)}"` : ''}${memb ? ` style="--mc:${colorOf(m.from)}"` : ''}><span class="av ${memb ? 'mem' : 'boss'}${bossPic}">${memb ? avStillHTML(m.from) : ''}</span><div class="col">
     <div class="meta"><span class="who">${esc(nameOf(m.from))}</span>${tag ? `<span>${tag}</span>` : ''}${stance}${reviewTag}${(m.skills || []).map((k: Json) => `<span class="skilltag" data-openskill="${esc(k.id)}" title="用了技能库里的这个技能"><svg class="i"><use href="#i-book"/></svg><span data-raw>${esc(k.name)}</span></span>`).join('')}<span>${fmtTime(m.ts) + state}</span></div>
-    ${files}${showBubble ? `<div class="bubble${m.status === 'error' ? ' err' : ''}">${body}${latest}</div>` : ''}${m.via === 'feishu' ? '<div class="via">来自飞书</div>' : ''}${out}${proc}</div></div>`;
+    ${files}${pre}${showBubble ? `<div class="bubble${m.status === 'error' ? ' err' : ''}">${body}${latest}</div>` : ''}${m.via === 'feishu' ? '<div class="via">来自飞书</div>' : ''}${out}${proc}</div></div>`;
 }
 
 // ---------------------------------------------------------------- 往 #feed 里放消息
