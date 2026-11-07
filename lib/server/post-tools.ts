@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import office from '../../office.js';
+import recall from '../recall.js';
 import { spawn } from 'node:child_process';
 import m65 from '../core.js';
 const { EN, ATTACH_DIR, DATA_DIR, HIDDEN, IS_WIN, MEMORY_NAME, PORT, PROFILE_FIELDS, ROOT, T, WORKSPACE, avatarFile, broadcast, clients, fileExists, profile, publicProfile, saveProfile, saveSettings, settings, syncLang } = m65;
@@ -47,6 +48,16 @@ import { MIME, sendFile, readBody, readRaw, openPath, previewFile, delConv, prov
 export async function handle(req: any, res: any, url: URL, json: (o: any, code?: number) => void, body: any, c: any): Promise<any> {
   const done = (o: any, code?: number) => { json(o, code); return true; };
   switch (url.pathname) {
+      // 长期记忆的索引：on / off（老板的开关）、download（再下一次模型）、cancel（停下载）、rebuild（全部重算）
+      case '/api/recall': {
+        const a = String(body.action || '');
+        if (a === 'on' || a === 'off') recall.setOn(a === 'on');
+        else if (a === 'download') { if (recall.enabled()) recall.download(); }
+        else if (a === 'cancel') recall.cancel();
+        else if (a === 'rebuild') { if (recall.enabled()) recall.start(); }
+        else return done({ error: 'bad action' }, 400);
+        return done(recall.pub());
+      }
       case '/api/library/attach': {
         if (!c) return done({ error: 'no conv' }, 404);
         const info = attachFromLibrary(c, body.id);

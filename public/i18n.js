@@ -57,6 +57,11 @@
     // 记忆抽屉
     '只属于这个对话，和其他对话互不相通。聊得多了或者停下来一会儿，队友会在后台自动整理，不耽误你说话；队友每次发言前都会先读它。你也可以直接修改，改动会被保留，旧版本存在对话文件夹的 .hola\\memory-history 里。':
       "Belongs to this chat only and is never shared with other chats. Teammates tidy it up in the background once the chat gets long or goes quiet for a while, so you never wait for it; they read it before they speak. You can edit it directly; your edits are kept and older versions are saved in the chat folder under .hola\\memory-history.",
+    // 长期记忆（本机小模型，设置 → 开会与干活）
+    '长期记忆（本机小模型）': 'Long-term memory (on-device model)',
+    '聊得再久，队友也想得起很早以前说过的事：Hola 用这台电脑上的一个小模型给聊天记录建索引，每次干活前自动找出相关的旧记录附给队友。全程在这台电脑上，不花钱、不用填 Key；第一次会下载约 96 MB 的模型。': 'However long you chat, teammates can still recall things said long ago: Hola indexes your chats with a small model on this PC and, before each piece of work, attaches the older messages that matter. Everything stays on this PC, costs nothing and needs no key; the model (about 96 MB) is downloaded once.',
+    '还没下载模型': "The model isn't downloaded yet", '下载模型': 'Download the model', '正在下载模型': 'Downloading the model', '正在给聊天记录建索引': 'Indexing your chats',
+    '已就绪': 'Ready', '已索引': 'Indexed', '段记录': 'passages', '没开': 'Off', '补一遍索引': 'Re-index', '再试一次': 'Try again', '开着': 'On',
     '重新读取': 'Reload', '保存': 'Save', '已读取最新内容': 'Loaded the latest version', '已保存': 'Saved', '队友刚更新了记忆': 'A teammate just updated the memory',
     '松手就能添加到这条消息': 'Drop to attach to this message',
     // 设置

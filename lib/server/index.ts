@@ -1,5 +1,6 @@
 // Hola · 网页服务：核对门牌和来源，把请求分给各组接口，启动（5.0 起从 lib/http.js 拆出来；代码原样搬过来，只把模块写法换成 ES 模块）
 import searchDb from '../db.js';
+import recall from '../recall.js';
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -148,6 +149,8 @@ function onListening() {
   officeCli.startOfficeCli();
   // 搜索索引（本机数据库）：启动 3 秒后在后台对一遍，不拖慢打开
   setTimeout(() => searchDb.syncAll([...convs.values()]), 3000).unref();
+  // 长期记忆的索引（本机小模型）：模型在就补索引，不在就在后台下载一次
+  setTimeout(() => recall.start(() => [...convs.values()]), Number(process.env.HOLA_RECALL_START_MS) || 6000).unref();
   // 飞书桥和提醒（5.1）：开着就连上飞书；提醒到点由主脑在主脑私聊里说
   feishu.startBridge();
   // 创作画布旁边的 Hola 对话框（5.1）

@@ -2,6 +2,12 @@
 
 Hola is licensed under PolyForm Internal Use 1.0.0 (see `LICENSE`). Parts of Hola are based on the following open-source work.
 
+## BAAI bge-small-zh-v1.5
+
+https://huggingface.co/BAAI/bge-small-zh-v1.5 (mirrored on ModelScope)
+
+Long-term memory (`lib/recall.js`, `lib/bert.js`) runs this embedding model on the user's own PC in plain JavaScript. The model files are not included in Hola: they are downloaded once from ModelScope into the data folder and checked against fixed SHA-256 hashes. The model is released under the MIT License by the Beijing Academy of Artificial Intelligence (BAAI).
+
 ## DeepSeek Harness (dsh)
 
 https://github.com/deepseek-ai/deepseek-harness

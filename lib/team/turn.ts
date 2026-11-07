@@ -6,6 +6,7 @@ import m201 from '../core.js';
 const { ATTACH_DIR, EN, MEMORY_NAME, T, broadcast, settings, wick } = m201;
 import m202 from '../members.js';
 const { cloneMember, enabledIds, findBase, isHelper, killTree, members } = m202;
+import recall from '../recall.js';
 import m203 from '../convs.js';
 const { TEXT_DIR, activeIds, addProc, childrenOf, clearDraft, broadcastConvList, broadcastState, clip, convDir, convSummary, convertOffice, convs, createConv, ensureAllGroup, ensureHub, fileInfo, listFiles, memTemplate, nameOf, newMsg, readMemory, rt, saveConv, sys, update, imageNoteRel, textVersionRel } = m203;
 import m204 from '../library.js';
@@ -94,6 +95,12 @@ export async function agentTurn(c, m, turn, myGen) {
     const lb = [...c.messages].reverse().find((x) => x.from === 'boss');
     const rels = ((lb && lb.attachments) || []).filter((a) => a.image).map((a) => a.path);
     if (rels.length) { await ensureImageNotes(c, rels, myGen); if (myGen !== r.gen) return null; }
+  }
+  // 长期记忆（本机小模型）：先按老板这次说的话找出这个对话较早的相关记录，附在这一轮的说明后面（不存进任务板）
+  if (recall.ready()) {
+    const text = await recall.forTurn(c, turn, nameOf).catch(() => '');
+    Object.defineProperty(turn, 'recallText', { value: text, writable: true, configurable: true, enumerable: false });
+    if (myGen !== r.gen) return null;
   }
   const msg = newMsg(c, m.id, '', { status: 'running', startedAt: Date.now(), reason: turn.reason, by: turn.by || null, round: turn.round, flow: turn.flow || null, consensus: turn.consensus, ...(turn.escalated ? { escalated: true } : {}) });
   if (turn.id) boardSet(c, turn.id, { msg: msg.id });

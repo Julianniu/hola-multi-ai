@@ -1,5 +1,6 @@
 // Hola · GET 接口（页面、文件、预览、对话内容、事件推送）（5.0 起从 lib/http.js 拆出来；代码原样搬过来，只把模块写法换成 ES 模块）
 import searchDb from '../db.js';
+import recall from '../recall.js';
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -112,6 +113,8 @@ export async function handleGet(req: any, res: any, url: URL, json: (o: any, cod
     if (url.pathname === '/api/mcp') return done(mcp.publicMcp());
     if (url.pathname === '/api/office-cli') return done(officeCli.publicState());
     if (url.pathname === '/api/mcp/import') return done({ servers: mcp.importCandidates() });
+    // 长期记忆的索引（本机小模型）：开没开、模型下没下、索引建到哪了
+    if (url.pathname === '/api/recall') return done(recall.pub());
     // 搜索所有对话（本机数据库里的索引）；available:false = 这份 HolaBot 用不了数据库，页面就不显示搜索
     if (url.pathname === '/api/search') {
       const hits = searchDb.search(url.searchParams.get('q') || '', +(url.searchParams.get('limit') || 30));
