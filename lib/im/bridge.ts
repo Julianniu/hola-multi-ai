@@ -14,6 +14,7 @@ import convsMod from '../convs.js';
 import engine from '../engine.js';
 import * as lark from './lark.ts';
 import * as remind from './remind.ts';
+import * as inbox from './inbox.ts';
 
 const { DATA_DIR, T, broadcast, tapBroadcast, clients, DEMO } = core;
 const { convs, ensureHub, newMsg, update, nameOf, clip } = convsMod;
@@ -136,7 +137,7 @@ function fromFeishu(hub: any, m: any) {
   for (let j = i - 1; j >= 0; j--) { const x = hub.messages[j]; if (x.from === 'boss') return x.via === 'feishu'; }
   return false;
 }
-const important = (m: any) => m.reason === 'remind' || (m.plan && m.plan.status === 'proposed') || (m.awaitDecision && !m.decided) || m.reason === 'report';
+const important = (m: any) => m.reason === 'remind' || (m.reason === 'inbox' && (m.inbox || []).some((x: any) => x.status === 'draft' || x.urgent || x.status === 'failed')) || (m.plan && m.plan.status === 'proposed') || (m.awaitDecision && !m.decided) || m.reason === 'report';
 export function shouldSend(hub: any, m: any) {
   if (!m || m.status === 'running' || m.from === 'boss' || m.quiet || NOISE.has(m.reason)) return false;
   if (!String(m.text || '').trim() && !m.plan) return false;
@@ -169,6 +170,11 @@ export function render(hub: any, m: any) {
   if (m.reason !== 'remind' && who && m.reason !== 'report') parts.push(`**${who}**`);
   if (body) parts.push(body);
   if (m.files && m.files.length) parts.push(T('交了这些文件（在电脑上的 HolaBot 里打开）：', 'Files (open them in HolaBot on the computer):') + '\n' + m.files.slice(0, 8).map((f: any) => `- ${f.name || path.basename(f.path || '')}`).join('\n'));
+  if (m.inbox && m.inbox.length) {
+    const ST: any = { fyi: T('知会', 'FYI'), draft: T('等你批', 'Needs you'), replied: T('已回', 'Replied'), assigned: T('已交办', 'Handed out'), skipped: T('不用回', 'No reply'), failed: T('没发出去', 'Not sent') };
+    parts.push(m.inbox.map((x: any) => `- **#${x.n}** ${x.src === 'feishu' ? T('飞书', 'Feishu') : T('钉钉', 'DingTalk')} · ${x.fromName}：${clip(String(x.text).replace(/\s+/g, ' '), 80)}\n　${ST[x.status] || ''}${x.status === 'draft' ? '：' + x.draft : x.status === 'replied' ? '：' + x.sent : ''}`).join('\n'));
+    if (m.inbox.some((x: any) => x.status === 'draft')) parts.push(T('要发就回"第 N 条发"，想改直接说怎么改，不用回就说"第 N 条不用回"。', 'Reply "send #N" to send, say how to change it, or "#N no reply".'));
+  }
   if (m.reminders && m.reminders.length) parts.push(m.reminders.map((r: any) => `⏰ ${T('已设提醒', 'Reminder set')}：${remind.fmt(r.at)}${r.repeat ? `（${remind.repeatName(r.repeat)}）` : ''} ${r.text}`).join('\n'));
   if (m.plan && m.plan.status === 'proposed') {
     parts.push(`**${T('分工方案', 'Plan')}**\n` + m.plan.steps.map((s: any, i: number) => `${i + 1}. ${nameOf(s.member)}：${clip(String(s.task || '').replace(/\s+/g, ' '), 80)}`).join('\n'));
@@ -212,6 +218,7 @@ export function startBridge() {
   started = true;
   tapBroadcast(onBroadcast);
   remind.startReminders();
+  inbox.startInbox(() => { pushState(); });
   start().catch(() => {});
 }
 export function stopBridge() { lark.stopListen(); }

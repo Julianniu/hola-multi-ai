@@ -100,6 +100,7 @@ export function titleOf(c, job) {
   switch (job.type === 'discuss' ? 'discuss' : job.reason) {
     case 'discuss': return T('开会讨论', 'Team meeting');
     case 'main': case 'mention': case 'route': return ask;
+    case 'inbox': return T('整理钉钉 / 飞书里找你的消息', 'Sort messages for you from DingTalk / Feishu');
     case 'handoff': return job.task || taskFor((c.messages.filter((x) => x.from === job.by).pop() || {}).text, job.member) || T('接手队友交的活', 'Take over the handed-off work');
     case 'review': return T('验收交付', 'Review the delivery');
     case 'fix': return T('按检查结果返工', 'Fix what the check found');

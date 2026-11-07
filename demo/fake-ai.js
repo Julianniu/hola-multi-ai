@@ -192,6 +192,30 @@ Gemini 和 Claude 认为不先看真实反馈，成本也估不准；Codex 认�
     if (/退回/.test(q)) return `【验收】退回\n表格少了预算一列。\n\n@Codex 补上预算这一列。`;
     return `【验收】通过\n结论要点.csv 核对过了，三条要点和负责人都对，可以直接用。`;
   }
+  // 5.1 钉钉 / 飞书里找老板的消息：先一句汇总，再每条一个标签（收到吗 → 直接回；问时间 → 起草等老板批；要表格 → 交给帮手）
+  if (p.includes('钉钉 / 飞书里有人找老板')) {
+    const items = [...p.matchAll(/^#(\d+) \[[^\]]*\] ([^（\n]*?)(?: @老板)?（[^）]*）：(.*)$/gm)].map((m) => ({ n: m[1], who: m[2], text: m[3] }));
+    const helper = (p.match(/@帮手（([^）、]+)/) || [])[1] || 'Codex';
+    const lines = items.map((x) => /收到吗|收到了吗/.test(x.text) ? `【回复】#${x.n}｜直接发｜收到，谢谢`
+      : /表格|数据/.test(x.text) ? `@${helper} 把${x.who}要的数据做成表格（#${x.n}）\n【回复】#${x.n}｜等老板批｜在弄了，做好发你`
+      : /什么时候|[?？]/.test(x.text) ? `【回复】#${x.n}｜等老板批｜周三前给你`
+      : `【知会】#${x.n} ${x.who}的通知`);
+    return `这批有 ${items.length} 条消息，${lines.filter((l) => /等老板批/.test(l)).length} 条要你拿主意。\n${lines.join('\n')}`;
+  }
+  if (p.includes('交给队友的活已经做完了')) {
+    const ns = [...p.matchAll(/^#(\d+) \[/gm)].map((m) => m[1]);
+    return `做好了，回复已经替你写好，等你点发送。\n${ns.map((n) => `【回复】#${n}｜等老板批｜做好了：三条要点和负责人都整理好了，文件我稍后发你`).join('\n')}`;
+  }
+  // 5.1 老板在主脑私聊里处理等他批的回复："第 N 条就这么回 / 不用回"
+  if (p.includes('【等老板批的外部消息回复】')) {
+    const mm = q.match(/第\s*(\d+)\s*条/);
+    if (mm && /不用回/.test(q)) return `好，那条不回了。\n【不用回】#${mm[1]}`;
+    if (mm) {
+      const draft = (p.match(new RegExp('^#' + mm[1] + ' [^\\n]*\\n　草稿：([^\\n]*)', 'm')) || [])[1] || '好的';
+      const body = (q.match(/改成[:：]?\s*(.+)$/) || [])[1] || draft;
+      return `好，发了。\n【回复】#${mm[1]}｜直接发｜${body.replace(/[。.]+$/, '')}`;
+    }
+  }
   // 5.1 群里直接发：Hola 挑一个负责人（群里第一位不是自己、这次参与的队友）
   if (p.includes('负责把这件事交给群里最合适的人')) {
     if (/^(hi|hello|你好|大家好|在吗)/i.test(q)) return `老板好，大家都在，有事直接说。`;

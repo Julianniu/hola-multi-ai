@@ -232,3 +232,65 @@ export function install(): Promise<{ ok?: boolean; error?: string }> {
   return installing;
 }
 export const isInstalling = () => !!installing;
+
+// ---------------------------------------------------------------- 你本人的身份（5.1：@我、私聊我的消息转给 Hola，Hola 替你回）
+// 机器人只看得到它在的群，所以"有人 @我"要以你本人的身份去搜。授权走设备码：拿到网址给页面，后台等你在飞书里点确认
+export const USER_SCOPES = 'search:message im:message im:message.send_as_user';
+let uauth: { url: string; error: string; done: boolean; ok: boolean; child: any } | null = null;
+export const userAuthState = () => (uauth ? { url: uauth.url, error: uauth.error, done: uauth.done, ok: uauth.ok } : null);
+export async function startUserAuth(onDone: (ok: boolean) => void) {
+  if (uauth && !uauth.done) return { url: uauth.url };
+  const r = await run(['auth', 'login', '--scope', USER_SCOPES, '--no-wait', '--json'], { timeout: 30000 });
+  const d = (r.json && (r.json.data || r.json)) || {};
+  const url = d.verification_url || d.verification_uri_complete || '';
+  if (r.error || !url || !d.device_code) return { error: r.error ? errText(r.error) : T('飞书命令行没有给出授权网址', 'The Feishu CLI gave no authorization link') };
+  const cli = await findCli();
+  const st = { url, error: '', done: false, ok: false, child: null as any };
+  uauth = st;
+  const child = spawnCli(cli!, ['auth', 'login', '--device-code', String(d.device_code)], { cwd: WORK_DIR, env: childEnv(), stdio: ['ignore', 'pipe', 'pipe'] });
+  st.child = child;
+  let all = '';
+  child.stdout.on('data', (x) => { all += x; });
+  child.stderr.on('data', (x) => { all += x; });
+  const timer = setTimeout(() => { try { child.kill(); } catch (_) {} }, 15 * 60 * 1000);
+  child.on('close', (code) => {
+    clearTimeout(timer);
+    st.done = true;
+    st.ok = code === 0;
+    if (!st.ok) { const ej = parse(all.slice(Math.max(0, all.lastIndexOf('{"ok"')))); st.error = ej && ej.error ? errText(ej.error) : T('没有授权成功（超时或取消了）', 'Authorization did not finish (timed out or cancelled)'); }
+    onDone(st.ok);
+  });
+  return { url };
+}
+// 你本人：{ openId, name } 或 null（没授权 / 过期）
+export async function me(): Promise<{ openId: string; name: string } | null> {
+  const r = await run(['auth', 'status', '--json'], { timeout: 20000 });
+  const d = (r.json && (r.json.data || r.json)) || {};
+  const u = (d.identities && d.identities.user) || d.user || null;
+  if (r.error || !u || !u.openId || (u.status && !/valid|ok|active/i.test(String(u.status)))) return null;
+  return { openId: String(u.openId), name: String(u.userName || u.name || '') };
+}
+const iso = (ms: number) => { const d = new Date(ms), p = (n: number) => String(n).padStart(2, '0'); const off = -d.getTimezoneOffset(); const s = off >= 0 ? '+' : '-'; return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}${s}${p(Math.floor(Math.abs(off) / 60))}:${p(Math.abs(off) % 60)}`; };
+// 从 since 起：@我 的消息，加上别人私聊我的消息（不含我自己发的、不含机器人发的）
+export async function searchMine(since: number): Promise<any[]> {
+  const base = ['im', '+messages-search', '--as', 'user', '--start', iso(since), '--page-size', '50', '--no-reactions', '--format', 'json'];
+  const out: any[] = [];
+  for (const extra of [['--is-at-me'], ['--chat-type', 'p2p', '--exclude-sender-type', 'bot']]) {
+    const r = await run([...base, ...extra], { timeout: 40000 });
+    if (r.error) throw new Error(errText(r.error));
+    const d = (r.json && (r.json.data || r.json)) || {};
+    const list = Array.isArray(d) ? d : (d.messages || d.items || []);
+    for (const m of list) out.push({ ...m, _kind: extra[0] === '--is-at-me' ? 'at' : 'dm' });
+  }
+  return out;
+}
+// 以你本人的身份回复那条消息（引用回复，回到原来的群或私聊）
+export async function replyAsUser(messageId: string, md: string): Promise<{ ok?: boolean; error?: string }> {
+  if (!/^om_[\w-]+$/.test(messageId)) return { error: 'bad message id' };
+  const name = `reply-${process.pid}-${++fileSeq % 50}.md`;
+  fs.writeFileSync(path.join(WORK_DIR, name), md);
+  try {
+    const r = await run(['im', '+messages-reply', '--as', 'user', '--message-id', messageId, '--markdown', '@./' + name], { timeout: 30000 });
+    return r.error ? { error: errText(r.error) } : { ok: true };
+  } finally { try { fs.unlinkSync(path.join(WORK_DIR, name)); } catch (_) {} }
+}

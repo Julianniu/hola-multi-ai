@@ -156,11 +156,14 @@ export function dispatch(c, m, msg, go, taskOf) {
 export function spawnTask(hub, src, srcMsg, steps) {
   // 会议里拍板后派的活：带上会议一开始老板的问题和老板的拍板，标题用议题
   const meet = src.kind === 'meeting';
-  const boss = meet ? src.messages.find((x) => x.from === 'boss') : lastBossBefore(src, srcMsg);
+  // 5.1 外部消息（钉钉 / 飞书里有人要东西）派出去的活：没有老板的原话，标题用交给队友的那件事
+  const fromInbox = srcMsg.reason === 'inbox';
+  const boss = fromInbox ? null : meet ? src.messages.find((x) => x.from === 'boss') : lastBossBefore(src, srcMsg);
   const decision = meet ? lastBossBefore(src, srcMsg) : null;
   const ask = String((boss && boss.text) || srcMsg.text || '').replace(/@\S+/g, '').replace(/\s+/g, ' ').trim();
   const n = EN() ? 40 : 20;
-  const title = (meet && src.title) || (ask.length > n ? ask.slice(0, n) + '…' : ask) || T('事项', 'Task');
+  const first = fromInbox ? String((steps.find((x) => x.task) || {}).task || '').replace(/[（(]\s*#?\s*\d+\s*[)）]\s*$/, '').trim() : '';
+  const title = first ? (first.length > n ? first.slice(0, n) + '…' : first) : (meet && src.title) || (ask.length > n ? ask.slice(0, n) + '…' : ask) || T('事项', 'Task');
   const ids = [...new Set([mainBrain(hub), srcMsg.from, ...steps.map((s) => s.member)].filter((id) => id && members[id]))];
   let folder;
   if (hub.folder) {
@@ -181,6 +184,8 @@ export function spawnTask(hub, src, srcMsg, steps) {
   pump(t);
   return t;
 }
+// 事项有结果后，别的模块（外部消息：替老板起草回给要东西的人）要接着做：在这里登记
+export const reportHooks: Array<(hub: any, t: any, msg: any) => void> = [];
 // 事项告一段落（验收完、停下等老板、出错）：在主脑私聊贴一条结果，文件不复制，卡片直接指向事项里的原件
 export function reportTask(t) {
   const hub = convs.get(t.parent);
@@ -191,8 +196,9 @@ export function reportTask(t) {
   saveConv(t);
   const seen = new Set();
   const files = t.messages.filter((x) => x.from !== 'boss' && !x.copiedFrom).flatMap((x) => x.files || []).filter((f) => !seen.has(f.path) && seen.add(f.path)).slice(-12).map((f) => ({ ...f, conv: t.id }));
-  newMsg(hub, last.from === 'system' ? 'system' : last.from, last.text, { reason: 'report', taskRef: { conv: t.id, title: t.title }, ...(last.review ? { review: last.review } : {}), files });
+  const rep = newMsg(hub, last.from === 'system' ? 'system' : last.from, last.text, { reason: 'report', taskRef: { conv: t.id, title: t.title }, ...(last.review ? { review: last.review } : {}), files });
   broadcastConvList();
+  for (const f of reportHooks) { try { f(hub, t, rep); } catch (_) {} }
 }
 // 主脑判断老板在主脑私聊里说的话是要改哪个事项（回复第一行【改计划】#编号）：把老板的话转进那个事项，主脑在那边重新安排
 export const TAG_REPLAN = /^[ \t>*_]*【\s*改计划\s*】\s*#?\s*(\d+)[^\n]*\n?/;
@@ -217,10 +223,10 @@ export function makeMates(hub, msg) {
   if (miss.length) sys(hub, T(`没找到底座「${miss.join('、')}」：先在"添加队友"里把它接上，再让主脑新建。`, `No base called "${miss.join(', ')}": connect it under "Add teammate" first, then ask again.`));
 }
 // 别的模块（提醒）也要看主脑私聊里主脑的回复：在这里登记，回复写完后按顺序调用（出错不影响别的）
-export const hubHooks: Array<(hub: any, msg: any) => void> = [];
+export const hubHooks: Array<(hub: any, msg: any, job?: any) => void> = [];
 export function afterHubMain(hub, msg, job) {
   makeMates(hub, msg);
-  for (const f of hubHooks) { try { f(hub, msg); } catch (_) {} }
+  for (const f of hubHooks) { try { f(hub, msg, job); } catch (_) {} }
   const mt = msg.status === 'done' && (msg.text || '').match(TAG_REPLAN);
   if (!mt) return;
   const t = convs.get((job.hubTasks || [])[Number(mt[1]) - 1]);

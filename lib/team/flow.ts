@@ -106,7 +106,7 @@ export async function pump(c) {
         if (sub) { boardSet(c, job.id, { note: T(`换 ${nameOf(sub.member)} 顶上`, `${nameOf(sub.member)} takes over`) }); enqueue(c, sub, true); continue; }
       }
       noteBot(c, m, msg, job);
-      if (c.kind === 'hub' && job.reason === 'main') afterHubMain(c, msg, job);
+      if (c.kind === 'hub' && (job.reason === 'main' || job.reason === 'inbox')) afterHubMain(c, msg, job);
       const fix = verifyTurn(c, m, msg, job);
       afterReview(c, msg);
       queueHandoffs(c, m, msg);

@@ -7,6 +7,7 @@ import { translateIn } from './i18n.ts';
 import { openConv } from './actions.ts';
 
 let fs: Json | null = null;
+let ib: Json | null = null; // 外部消息（钉钉 / 飞书里找你的）的状态
 let showKeys = false;
 const box = () => document.getElementById('feishuBox');
 
@@ -34,15 +35,53 @@ function html(s: Json) {
     <div class="fsrow"><span class="fsst">什么时候发到飞书</span><select data-fs="push">${opts}</select></div>
     <div class="fsrow"><button type="button" class="btn" data-fs="test">发一条测试消息</button><button type="button" class="btn" data-fs="unbind">解除绑定</button></div>${s.error ? `<div class="fsst bad" data-raw>${esc(s.error)}</div>` : ''}`;
 }
+// 飞书卡下面：以你本人的身份接 @我、私聊我的消息
+const sw = (k: string, on: boolean, label: string) => `<label class="fsst"><input type="checkbox" data-ib="${k}"${on ? ' checked' : ''} style="width:auto;margin:0 4px 0 0">${label}</label>`;
+function feishuInboxHTML() {
+  if (!fs || !fs.app || !ib) return '';
+  const me = ib.feishu && ib.feishu.me, au = ib.feishu && ib.feishu.auth;
+  const head = '<div class="fsrow"><b class="fsst">@我、私聊我的消息也交给 Hola</b></div>';
+  if (me && ib.cfg.feishu) return head + `<div class="fsrow"><span class="fsst ok"><span>已授权：</span><span data-raw>${esc(me.name || '')}</span></span>${sw('feishu', true, '开启')}${sw('autoReply', ib.cfg.autoReply, '简单的（收到、好的）让 Hola 直接回')}</div>${ib.errors && ib.errors.feishu ? `<div class="fsst bad" data-raw>${esc(ib.errors.feishu)}</div>` : ''}`;
+  if (me) return head + `<div class="fsrow">${sw('feishu', false, '开启')}</div>`;
+  if (au && !au.done && au.url) return head + `<div class="fsrow"><span class="fsst">打开授权页，用飞书确认，Hola 就能看到 @你 和私聊你的消息，并以你的名义回复：</span></div><div class="fsrow"><a class="btn pri" href="${esc(au.url)}" target="_blank" rel="noopener">打开授权页</a></div>`;
+  return head + `<div class="fsrow"><button type="button" class="btn" data-fs="userauth">授权读取</button><span class="fsst">机器人看不到它不在的群，所以要以你本人的身份读</span></div>${au && au.done && !au.ok && au.error ? `<div class="fsst bad" data-raw>${esc(au.error)}</div>` : ''}`;
+}
+function dingHTML() {
+  if (!ib) return '';
+  const d = ib.dingtalk || {};
+  if (!d.installed) return `<div class="fsrow"><span class="fsst">这台电脑还没装钉钉命令行（钉钉官方出的）</span></div><div class="fsrow"><button type="button" class="btn pri" data-ding="install"${d.installing ? ' disabled' : ''}>${d.installing ? '正在安装…' : '一键安装'}</button></div>`;
+  if (!d.loggedIn) {
+    const l = d.login;
+    if (l && !l.done && l.url) return `<div class="fsrow"><span class="fsst">打开登录页，用钉钉扫码确认：</span></div><div class="fsrow"><a class="btn pri" href="${esc(l.url)}" target="_blank" rel="noopener">打开登录页</a></div>`;
+    return `<div class="fsrow"><button type="button" class="btn pri" data-ding="login">用钉钉扫码登录</button></div>${l && l.done && !l.ok && l.error ? `<div class="fsst bad" data-raw>${esc(l.error)}</div>` : ''}`;
+  }
+  const st = d.streams || {}, live = Object.values(st).some((x: any) => x.ready), err = (Object.values(st).find((x: any) => x.error) as any) || null;
+  return `<div class="fsrow"><span class="fsst ${ib.cfg.dingtalk ? (live ? 'ok' : err ? 'bad' : '') : ''}">${ib.cfg.dingtalk ? (live ? '已连上钉钉' : err ? '<span>钉钉连接有问题：</span><span data-raw>' + esc(err.error) + '</span>' : '正在连钉钉…') : '已登录'}</span>${sw('dingtalk', ib.cfg.dingtalk, '开启')}</div>
+    <div class="fsrow">${sw('ding', ib.cfg.ding, '未读的 DING 也交给 Hola（马上提醒你）')}${sw('autoReply', ib.cfg.autoReply, '简单的（收到、好的）让 Hola 直接回')}</div>${ib.errors && ib.errors.dingtalk ? `<div class="fsst bad" data-raw>${esc(ib.errors.dingtalk)}</div>` : ''}`;
+}
 function render() {
   const b = box();
-  if (!b || !fs) return;
-  const f = document.getElementById('sFeishuField');
-  if (f) f.hidden = false;
-  b.innerHTML = html(fs);
-  translateIn(b);
+  if (b && fs) {
+    const f = document.getElementById('sFeishuField');
+    if (f) f.hidden = false;
+    b.innerHTML = html(fs) + feishuInboxHTML();
+    translateIn(b);
+  }
+  const db = document.getElementById('dingBox');
+  if (db && ib) {
+    const f = document.getElementById('sDingField');
+    if (f) f.hidden = false;
+    db.innerHTML = dingHTML();
+    translateIn(db);
+  }
 }
-async function refresh() { try { fs = await get('feishu'); render(); } catch (_) {} }
+async function refresh() { try { [fs, ib] = await Promise.all([get('feishu'), get('inbox')]); render(); } catch (_) {} }
+const ibAct = async (p: string, body: Json = {}) => {
+  const j = await post('inbox/' + p, body);
+  if (j.error) toast(j.error);
+  if (j.inbox) { ib = j.inbox; render(); }
+  return j;
+};
 const act = async (p: string, body: Json = {}) => {
   const j = await post('feishu/' + p, body);
   if (j.error) toast(j.error);
@@ -65,6 +104,18 @@ function onClick(e: Event) {
   }
   else if (k === 'test') act('test').then((j) => { if (j.ok) toast('发过去了，去飞书看看'); });
   else if (k === 'unbind') act('unbind');
+  else if (k === 'userauth') { (b as HTMLButtonElement).disabled = true; ibAct('feishu-auth').then((j) => { if (j.url) window.open(j.url, '_blank', 'noopener'); }); }
+}
+function onDingClick(e: Event) {
+  const b = (e.target as Element).closest('[data-ding]') as HTMLElement | null;
+  if (!b) return;
+  (b as HTMLButtonElement).disabled = true;
+  if (b.dataset.ding === 'install') { b.textContent = '正在安装…'; ibAct('ding/install'); }
+  if (b.dataset.ding === 'login') ibAct('ding/login').then((j) => { if (j.url) window.open(j.url, '_blank', 'noopener'); });
+}
+function onIbChange(e: Event) {
+  const t = e.target as HTMLInputElement;
+  if (t.dataset.ib) ibAct('set', { [t.dataset.ib]: t.checked });
 }
 function onChange(e: Event) {
   const t = e.target as HTMLInputElement;
@@ -96,9 +147,12 @@ export function startFeishu() {
   if (started) return;
   started = true;
   const b = box();
-  if (b) { b.addEventListener('click', onClick); b.addEventListener('change', onChange); }
+  if (b) { b.addEventListener('click', onClick); b.addEventListener('change', onChange); b.addEventListener('change', onIbChange); }
+  const dbx = document.getElementById('dingBox');
+  if (dbx) { dbx.addEventListener('click', onDingClick); dbx.addEventListener('change', onIbChange); }
   onEvent((ev: Json) => {
-    if (ev.type === 'feishu') { fs = ev.feishu; render(); }
+    if (ev.type === 'feishu') { fs = ev.feishu; render(); get('inbox').then((j) => { ib = j; render(); }).catch(() => {}); }
+    if (ev.type === 'inbox') { ib = ev.inbox; render(); }
     if (ev.type === 'notify') notify(ev);
     if (ev.type === 'init') refresh();
   });

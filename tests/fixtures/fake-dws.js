@@ -1,0 +1,48 @@
+// 假的钉钉命令行（dws），给 tests/inbox.test.js 用。照官方技能里的约定：--flatten -f ndjson 一行一个事件，stderr 打 "[event] ready" 后开始；
+// 状态放在 HOLA_FAKE_DWS_DIR：login（测试写它 = 老板扫码登录了）、at-me.ndjson / all-direct.ndjson（有人 @老板 / 私聊老板）、
+// dings.json（未读 DING 列表）、sent.ndjson（Hola 以老板身份发出的消息）
+'use strict';
+const fs = require('fs');
+const path = require('path');
+
+const DIR = process.env.HOLA_FAKE_DWS_DIR;
+const args = process.argv.slice(2);
+const file = (n) => path.join(DIR, n);
+const flag = (name) => { const i = args.indexOf(name); return i >= 0 ? args[i + 1] : undefined; };
+const out = (o) => { process.stdout.write(JSON.stringify(o) + '\n'); process.exit(0); };
+const fail = (code, message) => { process.stderr.write(JSON.stringify({ success: false, error: { message } }) + '\n'); process.exit(code); };
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const logged = () => fs.existsSync(file('login'));
+
+(async () => {
+  const [a, b] = args;
+  if (a === 'auth' && b === 'status') { if (!logged()) fail(3, 'not logged in'); out({ success: true, loggedIn: true, user: { name: '老板' } }); }
+  if (a === 'auth' && b === 'login') {
+    process.stderr.write('请用钉钉扫码或打开链接完成登录：\n  https://login.dingtalk.com/oauth2/device?user_code=DING-1234\n');
+    for (let i = 0; i < 300; i++) { if (logged()) out({ success: true }); await sleep(100); }
+    fail(1, 'login expired');
+  }
+  if (a === 'event' && b === '+listen-im') {
+    if (!logged()) fail(3, 'not logged in');
+    const kind = flag('--kind');
+    process.stderr.write(`[event] ready event_key=user_im_${kind} bus_pid=1 subscribe_id=s1\n`);
+    let pos = 0, stop = false;
+    process.stdin.on('end', () => { stop = true; });
+    process.stdin.resume();
+    while (!stop) {
+      try { const t = fs.readFileSync(file(kind + '.ndjson'), 'utf8'); if (t.length > pos) { process.stdout.write(t.slice(pos)); pos = t.length; } } catch (_) {}
+      await sleep(50);
+    }
+    process.exit(0);
+  }
+  if (a === 'ding' && b === 'message') {
+    let list = [];
+    try { list = JSON.parse(fs.readFileSync(file('dings.json'), 'utf8')); } catch (_) {}
+    out({ success: true, data: { list, hasMore: false } });
+  }
+  if (a === 'chat' && b === '+messages-send') {
+    fs.appendFileSync(file('sent.ndjson'), JSON.stringify({ as: flag('--as'), group: flag('--group'), openId: flag('--open-dingtalk-id'), text: flag('--text') }) + '\n');
+    out({ success: true, messageId: 'm' + Date.now() });
+  }
+  fail(2, 'unknown command: ' + args.join(' '));
+})();

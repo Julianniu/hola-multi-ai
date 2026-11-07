@@ -140,6 +140,7 @@ html[lang="zh-CN"] [data-l="zh"],html[lang="en"] [data-l="en"]{display:block}
 
 <h2>在飞书里找 Hola、到点提醒（5.1）</h2>
 <ul>
+<li><b>钉钉 / 飞书里找你的消息</b>：设置 → 连接 → 钉钉，装好命令行后点"用钉钉扫码登录"（你们组织要先由管理员在钉钉开发者后台打开"CLI 访问管理"，或者登录时点"立即申请"）；飞书卡里点"授权读取"。之后有人 @你、私聊你、DING 你，Hola 收进主脑私聊先整理：一句话汇总；"收到吗"这类简单的直接以你的名义回（不想这样就关掉"简单的让 Hola 直接回"）；别的替你写好草稿，点"发送"、"改一下"、"不用回"，或者直接说"第 13 条就这么回""#13 改成周三给"；要东西的交给队友去做，做完再把回复写好给你批。DING 会马上弹通知。</li>
 <li>打开 <b>设置 → 连接</b>，第一张卡就是 <b>飞书</b>：点"一键安装"装飞书官方命令行（需要电脑装有 Node.js），再点"用飞书扫码，新建我的机器人"，在打开的页面用飞书确认。已经有企业自建应用的，点"填钥匙"填 App ID 和 App Secret（应用里要选"使用长连接接收事件"、加"接收消息"事件并发布）。</li>
 <li>卡片上会出现 6 位配对码：在飞书里找到你的机器人，私聊把这 6 位数字发给它，就绑定好了。只有你能使唤它，别人发的一律不理。</li>
 <li>之后在飞书里跟机器人说话，就是在主脑私聊里跟 Hola 说话。要派活时先发分工方案给你，回"开工"就开工、回"先不做"先放着；大家没谈拢时回"A""B"就是拍板；事项做完会把结果发过去。</li>
@@ -306,6 +307,7 @@ html[lang="zh-CN"] [data-l="zh"],html[lang="en"] [data-l="en"]{display:block}
 
 <h2>Reach Hola from Feishu, reminders (5.1)</h2>
 <ul>
+<li><b>Messages for you in DingTalk / Feishu</b>: Settings → Connections → DingTalk: install the CLI, then "Sign in with DingTalk" (an admin of your organization must first turn on "CLI access" in the DingTalk developer console, or you apply on the sign-in page); in the Feishu card click "Authorize". From then on, when someone @s you, DMs you or DINGs you, Hola sorts it in the main chat: a one-line digest; simple ones like "got it?" answered in your name (turn off "Let Hola answer simple ones" if you'd rather not); the rest drafted, with Send, Edit and No reply buttons, or just say "send #13 as is" / "#13: change it to Wednesday"; requests for something go to a teammate, and the reply is drafted for your approval once it's done. DINGs alert you at once.</li>
 <li>Open <b>Settings → Connections</b>; the first card is <b>Feishu</b>. Click "Install" to install Feishu's official CLI (needs Node.js on this computer), then "Create my bot with Feishu" and confirm on the page that opens. If you already have a custom app, click "enter its keys" and fill in the App ID and App Secret (the app must use the persistent connection for events, have the "Receive messages" event, and be published).</li>
 <li>The card then shows a 6-digit pairing code: find your bot in Feishu and send it those digits. Only you can use it; messages from anyone else are ignored.</li>
 <li>From then on, messaging the bot is talking to Hola in the main chat. Before handing out work it sends you the plan: reply "go" to start or "no" to hold it; when the team couldn't agree, reply "A" or "B" to decide; task results are sent to you when done.</li>

@@ -57,6 +57,30 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     process.stderr.write('[event] exited — received 0 event(s) in 1s (reason: signal)\n');
     process.exit(0);
   }
+  // 你本人的身份（5.1）：设备码授权、身份、搜 @我 / 私聊我、以你的身份回复。search.ndjson 里一行一条消息（kind: at / dm）；测试写 userok = 老板点了授权
+  if (a === 'auth' && b === 'login' && args.includes('--no-wait')) ok({ verification_url: 'https://accounts.feishu.cn/oauth/device?code=USER-5678', device_code: 'dc1', expires_in: 600 });
+  if (a === 'auth' && b === 'login' && args.includes('--device-code')) {
+    for (let i = 0; i < 300; i++) { if (fs.existsSync(file('userok'))) ok({ loggedIn: true }); await sleep(100); }
+    fail(3, { type: 'authentication', message: 'authorization expired' });
+  }
+  if (a === 'auth' && b === 'status') {
+    if (!fs.existsSync(file('userok'))) ok({ identity: 'bot', identities: { bot: { status: 'valid' } } });
+    ok({ identity: 'user', identities: { user: { openId: 'ou_boss', userName: '老板', status: 'valid' } } });
+  }
+  if (a === 'im' && b === '+messages-search') {
+    if (!fs.existsSync(file('userok'))) fail(3, { type: 'authorization', subtype: 'missing_scope', message: 'user not logged in' });
+    const start = Date.parse(flag('--start') || '1970-01-01T00:00:00Z');
+    const want = args.includes('--is-at-me') ? 'at' : 'dm';
+    let list = [];
+    try { list = fs.readFileSync(file('search.ndjson'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)); } catch (_) {}
+    ok({ messages: list.filter((m) => m.kind === want && Number(m.create_time) >= start).map(({ kind, ...m }) => m), has_more: false });
+  }
+  if (a === 'im' && b === '+messages-reply') {
+    const md = flag('--markdown') || '';
+    const text = md.startsWith('@') ? fs.readFileSync(path.resolve(process.cwd(), md.slice(1)), 'utf8') : md;
+    fs.appendFileSync(file('replies.ndjson'), JSON.stringify({ as: flag('--as'), to: flag('--message-id'), text }) + '\n');
+    ok({ message_id: 'om_reply' + Date.now() });
+  }
   if (a === 'im' && b === '+messages-send') {
     const md = flag('--markdown') || '';
     const text = md.startsWith('@') ? fs.readFileSync(path.resolve(process.cwd(), md.slice(1)), 'utf8') : md;

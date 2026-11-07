@@ -88,6 +88,21 @@ function remindHTML(m: Json) {
     return `<div class="remcard${off ? ' off' : ''}"><span class="rmi" aria-hidden="true">⏰</span><span class="rmt"><b><span>${r.cancelled ? '提醒已取消' : r.done ? '已提醒' : '已设提醒'}</span> <span data-raw>${esc(r.text)}</span></b><small>${remAt(r.at)}${r.repeat ? ` · <span>${REPEAT[r.repeat] || ''}</span>` : ''}</small></span>${off ? '' : `<button type="button" class="btn small" data-remcancel="${esc(r.id)}">取消</button>`}</div>`;
   }).join('');
 }
+// 5.1 钉钉 / 飞书里找老板的消息：Hola 整理后一条一行，等你批的带草稿和按钮（发送 / 改一下 / 不用回）
+const IB_ST: Record<string, string> = { fyi: '知会', draft: '等你批', replied: '已回', assigned: '已交办', skipped: '不用回', failed: '没发出去', sorting: '整理中', new: '新消息' };
+function inboxHTML(m: Json) {
+  if (!(m.inbox || []).length) return '';
+  const rows = m.inbox.map((x: Json) => {
+    const src = x.src === 'feishu' ? '飞书' : '钉钉';
+    const where = x.kind === 'ding' ? 'DING' : x.kind === 'dm' ? '私聊' : '';
+    const open = x.status === 'draft' || x.status === 'failed';
+    const reply = open ? `<div class="ibdraft"><span data-raw>${esc(x.draft)}</span></div>${x.status === 'failed' && x.note ? `<div class="ibnote" data-raw>${esc(x.note)}</div>` : ''}<div class="ibbtns"><button type="button" class="btn pri small" data-ibsend="${esc(x.id)}">发送</button><button type="button" class="btn small" data-ibedit="${x.n}">改一下</button><button type="button" class="btn small" data-ibskip="${esc(x.id)}">不用回</button></div>`
+      : x.status === 'replied' ? `<div class="ibsent"><span>${x.auto ? '已自动回' : '已回'}</span>：<span data-raw>${esc(x.sent)}</span></div>`
+      : x.note ? `<div class="ibnote" data-raw>${esc(x.note)}</div>` : '';
+    return `<div class="ibrow s-${x.status}${x.urgent ? ' urgent' : ''}"><div class="ibhead"><b>#${x.n}</b><span class="ibsrc"><span>${src}</span>${where ? ' · <span>' + where + '</span>' : ''}</span><span class="ibwho" data-raw>${esc(x.fromName || '')}${x.kind === 'at' && x.chat ? ' · ' + esc(x.chat) : ''}</span><span class="ibst"><span>${IB_ST[x.status] || ''}</span></span></div><div class="ibtext" data-raw>${esc(x.text)}</div>${reply}</div>`;
+  }).join('');
+  return `<div class="ibox">${rows}</div>`;
+}
 function planHTML(m: Json) {
   const p = m.plan; if (!p) return '';
   const open = p.status === 'proposed';
@@ -134,7 +149,7 @@ export function msgHTML(m: Json, conv?: string): string {
     const txt = (cv.kind || cv.parent) && raw && raw !== mainName() ? String(m.text).split('由 ' + raw + ' ').join('由 ' + mainName() + ' ').split(raw + ' 的回答').join(mainName() + ' 的回答') : m.text;
     return `<div class="divider"><span><i></i>${esc(txt)}</span></div>`;
   }
-  const tag = m.from === 'boss' ? '' : ({ main: '主脑', review: '验收', mention: '被你点名', handoff: `${esc(nameOf(m.by))} 交给 Ta`, initial: '独立作答', discuss: `讨论 · 第 ${m.round} 轮`, conclusion: '', decided: '按你的拍板执行', all: '依次发言', fix: '自查返工', replan: '按你的新要求调整', report: '事项结果', remind: '提醒', route: '派活' } as any)[m.reason] || '';
+  const tag = m.from === 'boss' ? '' : ({ main: '主脑', review: '验收', mention: '被你点名', handoff: `${esc(nameOf(m.by))} 交给 Ta`, initial: '独立作答', discuss: `讨论 · 第 ${m.round} 轮`, conclusion: '', decided: '按你的拍板执行', all: '依次发言', fix: '自查返工', replan: '按你的新要求调整', report: '事项结果', remind: '提醒', route: '派活', inbox: '外部消息' } as any)[m.reason] || '';
   // 退回重做是一个红色小标签；通过时在正文上面流出一个水银对勾
   const reviewTag = m.reason === 'review' && m.status === 'done' && m.review === 'redo' ? `<span class="review redo">退回重做</span>` : '';
   const passed = m.reason === 'review' && m.status === 'done' && (m.review === 'pass' || m.review === 'fixed');
@@ -154,7 +169,7 @@ export function msgHTML(m: Json, conv?: string): string {
     + (m.replanned ? `<div class="mnote">已转到「<span data-raw>${esc(m.replanned.title)}</span>」那件事，按新要求调整</div>` : '')
     + (m.newMates || []).map((x: Json) => `<div class="nmcard">${stillImg(x.id, 34)}<span class="nmt"><b><span>已新建</span> <span data-raw>${esc(x.name)}</span></b><small><span>底座</span> <span data-raw>${esc(x.base)}${x.model ? ' · ' + esc(x.model) : ''}</span></small></span><button type="button" class="btn pri small" data-gomate="${esc(x.id)}">去私聊</button></div>`).join('')
     + (m.meetingRef && m.from !== 'system' ? `<button class="linkbtn" data-openmeet="${m.meetingRef.group}">看讨论过程</button>` : '')
-    + remindHTML(m);
+    + remindHTML(m) + inboxHTML(m);
   const proc0 = m.process || [];
   const last = proc0.length ? proc0[proc0.length - 1] : null;
   const latest = !running ? '' : sp ? (last ? `<div class="latest" data-raw>${esc(tz(KIND[last.k] || ''))}　${esc(String(last.t).split('\n')[0])}</div>` : '') : (m.text ? `<div class="latest" data-raw data-fun="${m.id}">${esc(funLabel(m))}</div>` : '');
@@ -325,7 +340,7 @@ export type FeedHooks = { openConv: (id: string) => void; openMate: (id: string)
 const convAt = (b: Element) => { const r = b.closest('[data-conv]') as HTMLElement | null; return (r && r.dataset.conv) || C().cur || ''; };
 export function onFeedClick(e: MouseEvent, h: FeedHooks) {
   const t = e.target as Element;
-  const b = t.closest('[data-try],[data-escalate],[data-decide],[data-plan],[data-openmem],[data-img],a.flink,[data-reveal],[data-preview],[data-openmeet],[data-gomate],[data-openskill],[data-saveskill],[data-remcancel]') as HTMLElement | null;
+  const b = t.closest('[data-try],[data-escalate],[data-decide],[data-plan],[data-openmem],[data-img],a.flink,[data-reveal],[data-preview],[data-openmeet],[data-gomate],[data-openskill],[data-saveskill],[data-remcancel],[data-ibsend],[data-ibskip],[data-ibedit]') as HTMLElement | null;
   if (!b) return;
   const d = b.dataset;
   if (d.try !== undefined) { h.setInput(b.textContent || ''); return; }
@@ -351,6 +366,13 @@ export function onFeedClick(e: MouseEvent, h: FeedHooks) {
   if (d.gomate) { h.openMate(d.gomate); return; }
   if (d.openskill !== undefined) { const k = C().skills.find((x) => x.id === d.openskill); if (k) h.openSkill(k); else toast('这个技能已经不在技能库里了'); return; }
   if (d.saveskill) { h.distillSkill(d.saveskill); return; }
+  if (d.ibsend || d.ibskip) {
+    const row = b.closest('.ibrow') || b.parentElement!;
+    row.querySelectorAll<HTMLButtonElement>('button').forEach((x) => { x.disabled = true; });
+    post('inbox/act', { id: d.ibsend || d.ibskip, act: d.ibsend ? 'send' : 'skip' }).then((j) => { if (j.error) { toast(j.error); row.querySelectorAll<HTMLButtonElement>('button').forEach((x) => { x.disabled = false; }); } });
+    return;
+  }
+  if (d.ibedit) { h.setInput(`第 ${d.ibedit} 条改成：`); return; }
   if (d.remcancel) { (b as HTMLButtonElement).disabled = true; post('remind/cancel', { id: d.remcancel }).then((j) => { if (j.error) { toast(j.error); (b as HTMLButtonElement).disabled = false; } }); return; }
 }
 
