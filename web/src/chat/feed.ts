@@ -146,6 +146,15 @@ function cardsHTML(m: Json) {
     return '';
   }).join('');
 }
+// 5.1.4 回复里建的定时任务 / 监控（【定时】【监控】）：点"开启"才开始，之后在"动态"里管
+function routineHTML(m: Json) {
+  return (m.routineCards || []).map((r: Json) => {
+    const st = r.status === 'on' ? `<span class="hc-chip ok">已开启${r.next ? ' · 下次 ' + fmtTime(r.next) : ''}</span>` : r.status === 'off' ? '<span class="hc-chip muted">停着</span>' : r.status === 'ended' ? '<span class="hc-chip muted">已到期</span>' : r.status === 'dropped' ? '<span class="hc-chip muted">没开启</span>' : '<span class="hc-chip warn">等你开启</span>';
+    const btns = r.status === 'proposed' ? `<button type="button" class="btn pri small" data-rtid="${esc(r.id)}" data-rtact="on">开启</button><button type="button" class="btn small" data-rtid="${esc(r.id)}" data-rtact="off">不要</button>` : r.status === 'on' ? `<button type="button" class="btn ghost small" data-rtid="${esc(r.id)}" data-rtact="off">停用</button>` : '';
+    const what = r.kind === 'watch' ? `<code class="rtcmd" data-raw>${esc(r.what)}</code>` : `<div class="hc-text" data-raw>${esc(r.what)}</div>`;
+    return `<div class="hcard"><div class="hc-head"><b data-raw>${esc(r.name)}</b><span class="hc-chip blue">${r.kind === 'watch' ? '监控' : '定时'}</span>${st}</div><div class="hc-pad"><div class="hc-kv"><span>时间</span><span data-raw>${esc(r.when)}</span>${r.until ? `<span>截止</span><span>${new Date(r.until).getMonth() + 1}/${new Date(r.until).getDate()}</span>` : ''}<span>${r.kind === 'watch' ? '命令' : '到点做'}</span><span>${what}</span></div><div class="hc-actrow">${btns}<span class="hc-sp"></span><small>${r.kind === 'watch' ? 'Hola 自己跑这条命令，有新情况才告诉你' : '到点由 Hola 做一轮'}，在"动态"里随时能停</small></div></div></div>`;
+  }).join('');
+}
 // 5.1 主脑私聊里：开了一块画布 / 画布那边出好的图（点一下去创作模式接着改）
 function canvasHTML(m: Json) {
   const ref = m.canvasRef, cr = m.createRef;
@@ -217,7 +226,7 @@ export function msgHTML(m: Json, conv?: string): string {
   const wlabel = !sp && anySteps ? `<span class="lbl" data-raw data-fun="${m.id}">${esc(funLabel(m))}</span>` : `<span class="lbl">${WK[m.reason] || '正在做'}</span>`;
   // 边写边显示：队友正在写的字（服务器每 0.25 秒推一次），写完换成正式回复
   if (running && !m.text) body = `<div class="working"><span class="beam"></span>${wlabel} · <span class="timer" data-start="${m.startedAt}">${dur(Date.now() - m.startedAt)}</span></div>` + (m.draft ? `<div class="md draft" data-raw>${md(m.draft)}</div>` : '');
-  else body = conclHead + reviewHead + `<div class="md" data-raw>${md(m.status === 'error' && !sp ? friendlyErr(m.text) : m.text)}</div>` + decideHTML(m) + planHTML(m) + cardsHTML(m)
+  else body = conclHead + reviewHead + `<div class="md" data-raw>${md(m.status === 'error' && !sp ? friendlyErr(m.text) : m.text)}</div>` + decideHTML(m) + planHTML(m) + cardsHTML(m) + routineHTML(m)
     // 主脑的回答下面：老板觉得需要，再请大家开会
     + (m.reason === 'main' && m.status === 'done' && !m.escalated ? `<button class="escalate" data-escalate="${m.id}" title="其他大脑先各自独立作答，再和主脑一起讨论出团队结论">让大家讨论一下</button>` : '')
     + (m.replanned ? `<div class="mnote">已转到「<span data-raw>${esc(m.replanned.title)}</span>」那件事，按新要求调整</div>` : '')
@@ -414,7 +423,7 @@ export type FeedHooks = { openConv: (id: string) => void; openMate: (id: string)
 const convAt = (b: Element) => { const r = b.closest('[data-conv]') as HTMLElement | null; return (r && r.dataset.conv) || C().cur || ''; };
 export function onFeedClick(e: MouseEvent, h: FeedHooks) {
   const t = e.target as Element;
-  const b = t.closest('[data-try],[data-escalate],[data-decide],[data-plan],[data-openmem],[data-img],a.flink,[data-reveal],[data-preview],[data-openmeet],[data-gomate],[data-openskill],[data-saveskill],[data-remcancel],[data-ibsend],[data-ibskip],[data-ibedit],[data-opencanvas],[data-hcmsg]') as HTMLElement | null;
+  const b = t.closest('[data-try],[data-escalate],[data-decide],[data-plan],[data-openmem],[data-img],a.flink,[data-reveal],[data-preview],[data-openmeet],[data-gomate],[data-openskill],[data-saveskill],[data-remcancel],[data-ibsend],[data-ibskip],[data-ibedit],[data-opencanvas],[data-hcmsg],[data-rtid]') as HTMLElement | null;
   if (!b) return;
   const d = b.dataset;
   if (d.try !== undefined) { h.setInput(b.textContent || ''); return; }
@@ -448,6 +457,12 @@ export function onFeedClick(e: MouseEvent, h: FeedHooks) {
   }
   if (d.opencanvas) { try { localStorage.setItem('hola5.canvas', d.opencanvas); } catch (_) {} location.hash = 'create'; location.reload(); return; }
   if (d.ibedit) { h.setInput(`第 ${d.ibedit} 条改成：`); return; }
+  if (d.rtid) {
+    const card = b.closest('.hcard') || b.parentElement!;
+    card.querySelectorAll<HTMLButtonElement>('button').forEach((x) => { x.disabled = true; });
+    post('routines/act', { id: d.rtid, act: d.rtact }).then((j) => { if (j.error) { toast(j.error); card.querySelectorAll<HTMLButtonElement>('button').forEach((x) => { x.disabled = false; }); } });
+    return;
+  }
   if (d.hcmsg) {
     const card = b.closest('.hcard') || b.parentElement!;
     const ed = card.querySelector('textarea.hc-ed') as HTMLTextAreaElement | null;

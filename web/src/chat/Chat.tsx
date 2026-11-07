@@ -8,6 +8,7 @@ import { tz } from './i18n.ts';
 import { renderFeed, onFeedClick } from './feed.ts';
 import * as A from './actions.ts';
 import { SideSearch, SearchResults } from './Search.tsx';
+import { RoutinesButton } from './Routines.tsx';
 import { L } from './legacy/port.ts';
 import { LibHost, DrawerHost, AsksHost } from './islands.tsx';
 import {
@@ -78,6 +79,7 @@ export function ChatSide({ modes }: { modes: ReactNode }) {
         <span className="hcav" id="hubAv"><Av id={mainId()} size={64} busy={busyOf(mainId())} /></span><b id="hubName" data-raw>{mainName()}</b>
         <span className="hcpend" id="hubPend" hidden={!wait}>{tz(wait + ' 件等你处理')}</span>
       </button>
+      <RoutinesButton />
       <SideSearch q={q} setQ={setQ} />
       {q.trim() ? <SearchResults q={q} done={() => document.getElementById('side')!.classList.remove('show')} /> : null}
       <div className="convs" id="convs" hidden={!!q.trim()}>

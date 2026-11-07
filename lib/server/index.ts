@@ -47,6 +47,7 @@ import * as im from '../im/routes.ts';
 import * as feishu from '../im/bridge.ts';
 import * as canvasChat from '../create/chat.ts';
 import * as cardsMod from '../im/cards.ts';
+import * as routinesMod from '../im/routines.ts';
 import { MIME, sendFile, readBody, readRaw, openPath, previewFile, delConv, providersOf, cloudVersions, sendWebIndex, localHost, PAGE_TOKEN, state } from './shared.ts';
 import { handleGet } from './get.ts';
 import { handleUpload } from './uploads.ts';
@@ -153,6 +154,8 @@ function onListening() {
   canvasChat.startCanvasChat();
   // 卡片式交互（5.1.3）：队友回复里的【卡片】画成能点的卡片
   cardsMod.startCards();
+  // 定时任务和监控（5.1.4）：由 Hola 来跑，"动态"面板里看得见、停得掉
+  routinesMod.startRoutines();
 }
 
 server.on('error', (e: any) => {
