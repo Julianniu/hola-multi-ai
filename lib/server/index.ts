@@ -44,6 +44,7 @@ import * as code from '../code/routes.ts';
 import * as create from '../create/routes.ts';
 import * as im from '../im/routes.ts';
 import * as feishu from '../im/bridge.ts';
+import * as canvasChat from '../create/chat.ts';
 import { MIME, sendFile, readBody, readRaw, openPath, previewFile, delConv, providersOf, cloudVersions, sendWebIndex, localHost, PAGE_TOKEN, state } from './shared.ts';
 import { handleGet } from './get.ts';
 import { handleUpload } from './uploads.ts';
@@ -145,6 +146,8 @@ function onListening() {
   setTimeout(() => searchDb.syncAll([...convs.values()]), 3000).unref();
   // 飞书桥和提醒（5.1）：开着就连上飞书；提醒到点由主脑在主脑私聊里说
   feishu.startBridge();
+  // 创作画布旁边的 Hola 对话框（5.1）
+  canvasChat.startCanvasChat();
 }
 
 server.on('error', (e: any) => {

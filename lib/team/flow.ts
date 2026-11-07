@@ -40,7 +40,7 @@ const { canAct } = m217;
 import m218 from '../wick-api.js';
 const { overBudget } = m218;
 import { brainIds, doMode, enqueue, mainBrain, mentionsIn, planApproved, planOf, setPlan, taskFor } from './dispatch.ts';
-import { afterConclusion, afterHubMain, dispatch, hubRunning, lastBossBefore, meetFromHub, reportTask, syncDecided } from './hub.ts';
+import { afterConclusion, afterHubMain, dispatch, hubRunning, lastBossBefore, meetFromHub, reportTask, syncDecided, turnHooks } from './hub.ts';
 import { distillSkill, memoryOn, needsMemory, noteBot, scheduleMemory, updateMemory } from './memory.ts';
 import { agentTurn } from './turn.ts';
 
@@ -106,6 +106,7 @@ export async function pump(c) {
         if (sub) { boardSet(c, job.id, { note: T(`换 ${nameOf(sub.member)} 顶上`, `${nameOf(sub.member)} takes over`) }); enqueue(c, sub, true); continue; }
       }
       noteBot(c, m, msg, job);
+      for (const f of turnHooks) { try { f(c, msg, job); } catch (_) {} }
       if (c.kind === 'hub' && (job.reason === 'main' || job.reason === 'inbox')) afterHubMain(c, msg, job);
       const fix = verifyTurn(c, m, msg, job);
       afterReview(c, msg);

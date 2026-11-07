@@ -96,8 +96,8 @@ input.msw:focus-visible{outline:2px solid var(--ink3);outline-offset:2px}
 canvas.mbar{display:block;width:100%;height:28px}
 #askDlg .field{margin:0 0 12px}
 #askDlg input{width:100%}
-#codeInput{flex:1;border:0;outline:0;resize:none;background:transparent;padding:8px 2px;min-height:40px;max-height:220px;line-height:1.6;color:var(--ink);font:inherit}
-#codeInput::placeholder{color:var(--ink3)}
+#codeInput,#canvasInput{flex:1;border:0;outline:0;resize:none;background:transparent;padding:8px 2px;min-height:40px;max-height:220px;line-height:1.6;color:var(--ink);font:inherit}
+#codeInput::placeholder,#canvasInput::placeholder{color:var(--ink3)}
 .cf .btn{white-space:nowrap;display:inline-flex;align-items:center;gap:4px}
 .chg .lk{white-space:nowrap}
 
@@ -191,3 +191,22 @@ body.own-ctl:not(:has(.split)) .codemain .etabs{padding-right:140px}
 .sresults .sn{font-size:12.5px;line-height:1.5;color:var(--ink2);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;word-break:break-all}
 .sresults mark{background:color-mix(in srgb,var(--accent,#2563EB) 22%,transparent);color:inherit;border-radius:3px;padding:0 1px}
 #feed .row.hit .bubble{box-shadow:0 0 0 2px var(--accent,#2563EB);transition:box-shadow .3s}
+
+/* 5.1 创作画布右边：Hola 对话框 / 节点设置 两个标签 */
+.split.cvside{display:flex;flex-direction:column;min-height:0}
+.cvtabs{display:flex;gap:4px;padding:12px 14px 6px;flex:none}
+body.own-ctl .split.cvside .cvtabs{padding-right:140px}
+.cvtabs button{border:0;background:none;padding:6px 12px;border-radius:10px;font:inherit;font-size:13.5px;color:var(--ink2);cursor:pointer}
+.cvtabs button.on{background:var(--sel);color:var(--ink);font-weight:600}
+.cvside .ib{flex:1;min-height:0;overflow:auto}
+.cvside .composer-wrap{flex:none;padding:0 12px 12px}
+.cvops{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.cvops .chipx{cursor:pointer;display:inline-flex;align-items:center;gap:4px}
+.cvres{display:grid;gap:6px;margin-top:8px;max-width:300px}
+.cvres.n1{max-width:220px}
+.split.cvside{width:400px;min-width:400px}
+.cvres.n2,.cvres.n4{grid-template-columns:1fr 1fr}
+.cvres.n3{grid-template-columns:1fr 1fr 1fr}
+.cvres img,.cvres video{width:100%;border-radius:10px;display:block}
+.cvres .phb{padding:0;border:0;background:none;cursor:pointer}
+.nd.gen .gname{margin-left:6px;color:var(--ink);font-weight:600}

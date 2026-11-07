@@ -13,6 +13,7 @@ process.stdin.on('end', async () => {
   // HOLA_DEMO_DUMP=1：把收到的提示词写到 .hola/prompt-名字.txt；=all：每一次都追加到 .hola/prompts.log（改代码前后对比用）
   if (process.env.HOLA_DEMO_DUMP) {
     try {
+      fs.mkdirSync('.hola', { recursive: true });
       if (process.env.HOLA_DEMO_DUMP === 'all') fs.appendFileSync('.hola/prompts.log', `\n<<<<<PROMPT ${name}>>>>>\n${prompt}`);
       else fs.writeFileSync(`.hola/prompt-${name}.txt`, prompt);
     } catch (_) {}
@@ -192,6 +193,14 @@ Gemini 和 Claude 认为不先看真实反馈，成本也估不准；Codex 认�
     if (/退回/.test(q)) return `【验收】退回\n表格少了预算一列。\n\n@Codex 补上预算这一列。`;
     return `【验收】通过\n结论要点.csv 核对过了，三条要点和负责人都对，可以直接用。`;
   }
+  // 5.1 创作画布旁边的对话框：写一行【出图】。"换成 / 再来"就在已有的节点上再生成；有素材就拿第一张当参考
+  if (p.includes('在创作画布旁边的对话框里跟你说话')) {
+    const asset = (p.match(/^- 素材「([^」]+)」/m) || [])[1] || '';
+    const node = (p.match(/^- 生成节点「([^」]+)」/m) || [])[1] || '';
+    const again = node && /换成|再来|再出|改成/.test(q);
+    const name = again ? node : '主图';
+    return `好，${again ? '在「' + name + '」上改一版' : '先出一版看看'}。\n【出图】${name}｜｜1:1｜${/两张|2 张/.test(q) ? 2 : 1}｜${q}，产品居中，柔和自然光，干净背景，电商主图质感｜${asset}`;
+  }
   // 5.1 钉钉 / 飞书里找老板的消息：先一句汇总，再每条一个标签（收到吗 → 直接回；问时间 → 起草等老板批；要表格 → 交给帮手）
   if (p.includes('钉钉 / 飞书里有人找老板')) {
     const items = [...p.matchAll(/^#(\d+) \[[^\]]*\] ([^（\n]*?)(?: @老板)?（[^）]*）：(.*)$/gm)].map((m) => ({ n: m[1], who: m[2], text: m[3] }));
@@ -240,6 +249,8 @@ Gemini 和 Claude 认为不先看真实反馈，成本也估不准；Codex 认�
       const what = (q.match(/提醒我(.+)$/) || [])[1] || '看一下进度';
       return `好的，到点我叫你。\n【提醒】${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}｜${what.replace(/[。.!！]+$/, '').trim()}｜${/每天/.test(q) ? '每天' : ''}`;
     }
+    // 5.1：老板要出图 → 去画布那边做
+    if (p.includes('【去画布】老板要出图') && /海报|封面|主图|出图|做张图|画一张/.test(q)) return `好，我去画布那边弄。\n【去画布】${q.replace(/^(帮我|给我)/, '').slice(0, 12)}｜${q}`;
     if (/^(hi|hello|你好|大家好|在吗)/i.test(q)) return `老板好，${name} 在线，随时可以开工。`;
     const helper = (p.match(/@帮手（([^）、]+)/) || [])[1];
     if (/表格|做表/.test(q) && helper) return `要点我来定：明确目标人群、设定成本上限、参考外部反馈。\n\n@${helper} 把这三条要点做成表格。`;

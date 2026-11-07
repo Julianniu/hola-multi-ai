@@ -1,7 +1,7 @@
 // 聊天记录：每条消息怎么画、流式更新时怎么就地换掉（从老页面 app.js 搬来，画出来的网页结构完全一样）。
 // React 只摆出 #feed 这个空盒子，里面由这里自己管：消息更新得很频繁（边写边显示、过程步骤），整条换掉最稳
 import { S } from '../store.ts';
-import { post, type Json } from '../api.ts';
+import { post, TOKEN, type Json } from '../api.ts';
 import { C, bump } from './cstore.ts';
 import { tz, translateIn } from './i18n.ts';
 import {
@@ -103,6 +103,15 @@ function inboxHTML(m: Json) {
   }).join('');
   return `<div class="ibox">${rows}</div>`;
 }
+// 5.1 主脑私聊里：开了一块画布 / 画布那边出好的图（点一下去创作模式接着改）
+function canvasHTML(m: Json) {
+  const ref = m.canvasRef, cr = m.createRef;
+  if (!ref && !cr) return '';
+  const id = (ref && ref.canvas) || cr.canvas;
+  const imgs = cr && (cr.files || []).length ? `<div class="cvres n${Math.min(4, cr.files.length)}">${cr.files.map((f: string) => /\.(mp4|webm|mov)$/i.test(f) ? '' : `<img src="/api/create/file?canvas=${encodeURIComponent(id)}&path=${encodeURIComponent(f)}&t=${encodeURIComponent(TOKEN)}" alt="">`).join('')}</div>` : '';
+  const title = ref ? ref.title : '';
+  return imgs + `<div class="nmcard"><span class="nmt"><b><span>${cr ? '画布里看' : '已开画布'}</span>${title ? ` <span data-raw>${esc(title)}</span>` : ''}</b><small>${ref && !cr ? '<span>Hola 在那边写提示词、出图，你可以过去接着改</span>' : '<span>在画布上继续改、换模型、出视频</span>'}</small></span><button type="button" class="btn pri small" data-opencanvas="${esc(id)}">去画布</button></div>`;
+}
 function planHTML(m: Json) {
   const p = m.plan; if (!p) return '';
   const open = p.status === 'proposed';
@@ -169,7 +178,7 @@ export function msgHTML(m: Json, conv?: string): string {
     + (m.replanned ? `<div class="mnote">已转到「<span data-raw>${esc(m.replanned.title)}</span>」那件事，按新要求调整</div>` : '')
     + (m.newMates || []).map((x: Json) => `<div class="nmcard">${stillImg(x.id, 34)}<span class="nmt"><b><span>已新建</span> <span data-raw>${esc(x.name)}</span></b><small><span>底座</span> <span data-raw>${esc(x.base)}${x.model ? ' · ' + esc(x.model) : ''}</span></small></span><button type="button" class="btn pri small" data-gomate="${esc(x.id)}">去私聊</button></div>`).join('')
     + (m.meetingRef && m.from !== 'system' ? `<button class="linkbtn" data-openmeet="${m.meetingRef.group}">看讨论过程</button>` : '')
-    + remindHTML(m) + inboxHTML(m);
+    + remindHTML(m) + inboxHTML(m) + canvasHTML(m);
   const proc0 = m.process || [];
   const last = proc0.length ? proc0[proc0.length - 1] : null;
   const latest = !running ? '' : sp ? (last ? `<div class="latest" data-raw>${esc(tz(KIND[last.k] || ''))}　${esc(String(last.t).split('\n')[0])}</div>` : '') : (m.text ? `<div class="latest" data-raw data-fun="${m.id}">${esc(funLabel(m))}</div>` : '');
@@ -340,7 +349,7 @@ export type FeedHooks = { openConv: (id: string) => void; openMate: (id: string)
 const convAt = (b: Element) => { const r = b.closest('[data-conv]') as HTMLElement | null; return (r && r.dataset.conv) || C().cur || ''; };
 export function onFeedClick(e: MouseEvent, h: FeedHooks) {
   const t = e.target as Element;
-  const b = t.closest('[data-try],[data-escalate],[data-decide],[data-plan],[data-openmem],[data-img],a.flink,[data-reveal],[data-preview],[data-openmeet],[data-gomate],[data-openskill],[data-saveskill],[data-remcancel],[data-ibsend],[data-ibskip],[data-ibedit]') as HTMLElement | null;
+  const b = t.closest('[data-try],[data-escalate],[data-decide],[data-plan],[data-openmem],[data-img],a.flink,[data-reveal],[data-preview],[data-openmeet],[data-gomate],[data-openskill],[data-saveskill],[data-remcancel],[data-ibsend],[data-ibskip],[data-ibedit],[data-opencanvas]') as HTMLElement | null;
   if (!b) return;
   const d = b.dataset;
   if (d.try !== undefined) { h.setInput(b.textContent || ''); return; }
@@ -372,6 +381,7 @@ export function onFeedClick(e: MouseEvent, h: FeedHooks) {
     post('inbox/act', { id: d.ibsend || d.ibskip, act: d.ibsend ? 'send' : 'skip' }).then((j) => { if (j.error) { toast(j.error); row.querySelectorAll<HTMLButtonElement>('button').forEach((x) => { x.disabled = false; }); } });
     return;
   }
+  if (d.opencanvas) { try { localStorage.setItem('hola5.canvas', d.opencanvas); } catch (_) {} location.hash = 'create'; location.reload(); return; }
   if (d.ibedit) { h.setInput(`第 ${d.ibedit} 条改成：`); return; }
   if (d.remcancel) { (b as HTMLButtonElement).disabled = true; post('remind/cancel', { id: d.remcancel }).then((j) => { if (j.error) { toast(j.error); (b as HTMLButtonElement).disabled = false; } }); return; }
 }

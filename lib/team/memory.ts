@@ -55,7 +55,7 @@ export function needsMemory(c) {
   const fresh = newSinceMemory(c);
   return fresh.some((m) => m.from !== 'boss') && activeIds(c).length > 0;
 }
-export function memoryOn(c) { return settings.autoMemory !== false && c.kind !== 'task' && c.kind !== 'meeting'; }
+export function memoryOn(c) { return settings.autoMemory !== false && c.kind !== 'task' && c.kind !== 'meeting' && c.kind !== 'canvas'; }
 
 // 无感记忆（wick memQuiet）：以前每轮结束都等整理完记忆才接着干，老板的下一句话要排在它后面（长对话一次几十秒）。
 // 现在整理放到后台，不挡任何人；而且只在用得着的时候整理——每轮提示词里本来就有最近 50 条原话，

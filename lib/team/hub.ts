@@ -224,6 +224,8 @@ export function makeMates(hub, msg) {
 }
 // 别的模块（提醒）也要看主脑私聊里主脑的回复：在这里登记，回复写完后按顺序调用（出错不影响别的）
 export const hubHooks: Array<(hub: any, msg: any, job?: any) => void> = [];
+// 任何对话里一个回合写完后（创作画布的对话框：收起【出图】行、改画布）：在这里登记
+export const turnHooks: Array<(c: any, msg: any, job: any) => void> = [];
 export function afterHubMain(hub, msg, job) {
   makeMates(hub, msg);
   for (const f of hubHooks) { try { f(hub, msg, job); } catch (_) {} }
