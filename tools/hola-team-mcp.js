@@ -17,10 +17,10 @@ const TOOLS = [
 ];
 // 5.1.5 老板绑了邮箱：看邮件的两个只读工具（发信只能写草稿卡，老板点"发送"才发）
 if (process.env.HOLA_TEAM_MAIL === '1') TOOLS.push(
-  { name: 'mail_list', description: '看老板邮箱里最近的邮件（只读，不会标成已读）：返回编号、发件人、主题、时间。days=最近几天（默认 7），unread=只看未读，query=按发件人或主题里的词筛。',
-    inputSchema: obj({ days: { type: 'number' }, unread: { type: 'boolean' }, query: { type: 'string' } }) },
-  { name: 'mail_read', description: '读一封邮件的正文和附件名（只读）。uid=mail_list 给的编号。要回信就写一张草稿卡，老板点"发送"才会发。',
-    inputSchema: obj({ uid: { type: 'number' } }, ['uid']) });
+  { name: 'mail_list', description: '看老板邮箱里最近的邮件（只读，不会标成已读）：返回编号、发件人、主题、时间。days=最近几天（默认 7），unread=只看未读，query=按发件人或主题里的词筛，account=只看哪个邮箱（不写就每个都看）。',
+    inputSchema: obj({ days: { type: 'number' }, unread: { type: 'boolean' }, query: { type: 'string' }, account: { type: 'string' } }) },
+  { name: 'mail_read', description: '读一封邮件的正文和附件名（只读）。uid=mail_list 给的编号，account=那封在哪个邮箱（绑了好几个时要写）。要回信就写一张草稿卡，老板点"发送"才会发。',
+    inputSchema: obj({ uid: { type: 'number' }, account: { type: 'string' } }, ['uid']) });
 // 5.0 编程模式：只挂"审批"一个工具（Claude 的 --permission-prompt-tool 用它问用户能不能运行命令）
 const ONLY = String(process.env.HOLA_TEAM_TOOLS || '').split(',').filter(Boolean);
 if (ONLY.includes('approve')) TOOLS.push({ name: 'approve', description: 'Hola 用来问用户是否允许运行某个工具（由命令行自己调用，不要主动调用）。', inputSchema: obj({ tool_name: { type: 'string' }, input: { type: 'object' } }, ['tool_name']) });

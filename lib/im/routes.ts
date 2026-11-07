@@ -74,8 +74,8 @@ export async function handlePost(url: URL, json: (o: any, code?: number) => void
     case '/api/card/act': { const err = await cards.act(body); json(err ? { error: err } : { ok: true }, err ? 400 : 200); return true; }
     // 5.1.5 邮箱：绑定（保存并测试）、再测一次、删掉
     case '/api/mail/setup': { const err = await mail.setup(body); json({ ...(err ? { error: err } : { ok: true }), mail: mail.publicState() }, err ? 400 : 200); return true; }
-    case '/api/mail/check': { const err = await mail.check(); json({ ...(err ? { error: err } : { ok: true }), mail: mail.publicState() }, err ? 400 : 200); return true; }
-    case '/api/mail/forget': mail.forget(); json({ ok: true, mail: mail.publicState() }); return true;
+    case '/api/mail/check': { const err = await mail.check(body.addr ? String(body.addr) : undefined); json({ ...(err ? { error: err } : { ok: true }), mail: mail.publicState() }, err ? 400 : 200); return true; }
+    case '/api/mail/forget': mail.forget(body.addr ? String(body.addr) : undefined); json({ ok: true, mail: mail.publicState() }); return true;
     case '/api/routines/act': { const err = routines.act(String(body.id || ''), String(body.act || '')); json(err ? { error: err } : { ok: true }, err ? 400 : 200); return true; }
     case '/api/routines/system': { const err = await routines.systemAct(String(body.name || ''), String(body.path || ''), String(body.act || '')); json(err ? { error: err } : { ok: true }, err ? 400 : 200); return true; }
     case '/api/card/send': { const err = await cards.send(body); json(err ? { error: err } : { ok: true }, err ? 400 : 200); return true; }

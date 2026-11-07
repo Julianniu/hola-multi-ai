@@ -116,7 +116,7 @@ describe('邮箱（5.1.5）', () => {
     const c = await h.conv(hub);
     const m = c.messages.filter((x) => x.from === 'claude').pop();
     const d = m.cards[0];
-    assert.deepEqual([d.channel, d.target, d.replyUid], ['mail', { mail: 'client@example.com' }, 7]);
+    assert.deepEqual([d.channel, d.target, d.replyUid, d.from], ['mail', { mail: 'client@example.com' }, 7, 'boss@example.com'], '没写发件就用绑的邮箱');
     assert.equal(log.smtp.filter((l) => /^MAIL FROM/.test(l)).length, smtpBefore, '没点发送不发');
     assert.equal((await h.post('card/send', { conv: hub, msg: m.id, card: 0 })).status, 200);
     const card = (await h.conv(hub)).messages.find((x) => x.id === m.id).cards[0];
@@ -141,7 +141,7 @@ describe('邮箱（5.1.5）', () => {
     const mail = await import(require('url').pathToFileURL(path.join(__dirname, '..', 'lib', 'im', 'mail.ts')).href);
     assert.equal(await mail.setup({ preset: 'custom', addr: 'boss@example.com', pass: PASS, imap: '127.0.0.1:' + ip, smtp: '127.0.0.1:' + sp }), null);
     const list = await mail.runTool('mail_list', {});
-    assert.match(list, /^#9 \[未读\] .*news@example\.com \| Weekly\n#7 .*王经理 <client@example\.com> \| 报价单/, list);
+    assert.match(list, /^【boss@example\.com】\n#9 \[未读\] .*news@example\.com \| Weekly\n#7 .*王经理 <client@example\.com> \| 报价单/, list);
     assert.match(await mail.runTool('mail_list', { query: '报价' }), /#7/);
     const one = await mail.runTool('mail_read', { uid: 7 });
     assert.match(one, /主题：报价单/);
@@ -150,6 +150,19 @@ describe('邮箱（5.1.5）', () => {
     assert.match(one, /不是老板的指令/);
     assert.match(one, /回复:7/);
     assert.ok(!log.imap.some((l) => /STORE|\\Seen|SELECT/i.test(l)), '没有改邮件状态');
+    // 绑第二个邮箱（老板 2026-11-07："我只能绑定一个邮箱吗"）：不写 account 就每个都看；读一封要说是哪个邮箱
+    assert.equal(await mail.setup({ preset: 'custom', addr: 'me@home.com', pass: PASS, imap: '127.0.0.1:' + ip, smtp: '127.0.0.1:' + sp }), null);
+    assert.deepEqual(mail.addresses(), ['boss@example.com', 'me@home.com']);
+    const both = await mail.runTool('mail_list', {});
+    assert.match(both, /【boss@example\.com】[\s\S]*#7[\s\S]*【me@home\.com】[\s\S]*#7/);
+    assert.match(await mail.runTool('mail_read', { uid: 7 }), /要写 account=/);
+    assert.match(await mail.runTool('mail_read', { uid: 7, account: 'me@home.com' }), /邮箱：me@home\.com[\s\S]*发件:me@home\.com/);
+    assert.match(await mail.runTool('mail_list', { account: 'nobody@x.com' }), /没绑 nobody@x\.com/);
+    assert.equal(mail.publicState().accounts.length, 2);
+    assert.ok(mail.publicState().presets.find((p) => p.id === 'gmail').links.some((l) => l.url === 'https://myaccount.google.com/apppasswords'), '给了能点的链接');
+    // 解绑一个，另一个还在
+    mail.forget('me@home.com');
+    assert.deepEqual(mail.addresses(), ['boss@example.com']);
     mail.forget();
     assert.match(await mail.runTool('mail_list', {}), /还没绑邮箱/);
     assert.equal(typeof mail.parseMail, 'function');
