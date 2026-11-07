@@ -77,16 +77,25 @@ export function update(id: string, patch: Partial<Canvas>) {
   if (!c) return null;
   if (typeof patch.title === 'string') c.title = patch.title.slice(0, 60) || c.title;
   if (patch.viewport) c.viewport = patch.viewport;
+  // 5.1 Hola 刚在后台改过的节点 / 连线（data.byHola = 时间）：页面那份可能还是旧的，15 秒内以后台为准、不被页面覆盖或删掉
+  const fresh = (x: any) => x && x.data && x.data.byHola && Date.now() - x.data.byHola < 15000;
   if (Array.isArray(patch.nodes)) {
     const old = new Map(c.nodes.map((n) => [n.id, n]));
-    c.nodes = patch.nodes.slice(0, 2000).map((n: any) => {
+    const next = patch.nodes.slice(0, 2000).map((n: any) => {
       const o = old.get(n.id);
-      const data = { ...(n.data || {}) };
+      let data = { ...(n.data || {}) };
+      if (o && fresh(o) && (n.data || {}).byHola !== o.data.byHola) data = { ...data, ...o.data };
       if (o && o.type === 'gen') { data.runs = o.data.runs || []; }
       return { id: String(n.id), type: n.type, position: n.position, width: n.width, height: n.height, data };
     });
+    const ids = new Set(next.map((n: any) => n.id));
+    c.nodes = [...next, ...c.nodes.filter((n) => fresh(n) && !ids.has(n.id))];
   }
-  if (Array.isArray(patch.edges)) c.edges = patch.edges.slice(0, 5000).map((e: any) => ({ id: String(e.id), source: String(e.source), target: String(e.target), sourceHandle: e.sourceHandle || null, targetHandle: e.targetHandle || null, label: e.label || undefined, data: e.data || undefined }));
+  if (Array.isArray(patch.edges)) {
+    const next = patch.edges.slice(0, 5000).map((e: any) => ({ id: String(e.id), source: String(e.source), target: String(e.target), sourceHandle: e.sourceHandle || null, targetHandle: e.targetHandle || null, label: e.label || undefined, data: e.data || undefined }));
+    const ids = new Set(next.map((e: any) => e.id));
+    c.edges = [...next, ...c.edges.filter((e) => fresh(e) && !ids.has(e.id))];
+  }
   save(c);
   return c;
 }

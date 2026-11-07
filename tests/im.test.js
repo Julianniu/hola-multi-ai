@@ -8,6 +8,8 @@ const { startHola } = require('./helpers');
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const HELPER = { autoMemory: false, memberPrefs: { codex: { role: 'helper' } } };
+// 4.x 的做法（开工卡 + 主脑验收 + 群里直接发就开会）：5.1 起要在设置里选"先确认"（workMode: 'confirm'）。新的默认做法在 work.test.js
+const CONFIRM = { ...HELPER, workMode: 'confirm' };
 const said = (c) => c.messages.filter((m) => m.from !== 'boss' && m.from !== 'system').map((m) => `${m.from}:${m.reason}`);
 async function until(h, id, fn, ms = 20000) {
   const t0 = Date.now();
@@ -36,8 +38,8 @@ describe('聊天模式', () => {
     assert.equal((await h.post('conv/delete', { conv: hub })).status, 400, '主脑私聊不能删');
   });
 
-  it('主脑派活：开工卡在主脑私聊；开工后在事项里交接、验收；结果和文件回到主脑私聊；事项不出现在侧栏', async () => {
-    const h = await start();
+  it('（先确认模式）主脑派活：开工卡在主脑私聊；开工后在事项里交接、验收；结果和文件回到主脑私聊；事项不出现在侧栏', async () => {
+    const h = await start(CONFIRM);
     const { hub } = await h.post('hub');
     let { conv } = await h.ask(hub, '帮我把推广要点做成表格');
     const card = conv.messages.find((m) => m.plan);
@@ -108,8 +110,8 @@ describe('聊天模式', () => {
     assert.equal(conv.peer, 'codex');
   });
 
-  it('自己拉的群：直接发就开一场会，每场会单独一个对话；拉进来的帮手也参加讨论，提示词里不写"帮手不参与讨论"', async () => {
-    const h = await start(HELPER, { HOLA_DEMO_DUMP: '1' });
+  it('（先确认模式）自己拉的群：直接发就开一场会，每场会单独一个对话；拉进来的帮手也参加讨论，提示词里不写"帮手不参与讨论"', async () => {
+    const h = await start(CONFIRM, { HOLA_DEMO_DUMP: '1' });
     const { id: g } = await h.post('group/new', { members: ['claude', 'codex'] });
     assert.equal((await h.conv(g)).title, 'Claude、Codex');
     await h.post('send', { conv: g, text: '推广方案怎么定' });
@@ -156,8 +158,8 @@ describe('聊天模式', () => {
     assert.ok(after.messages.find((m) => m.reason === 'conclusion').decided === 'B');
   });
 
-  it('干活时在主脑私聊插话：主脑判断是改在办的事，把话转进那个事项重新安排；无关的话照常回答', async () => {
-    const h = await start(HELPER, { HOLA_DEMO_SLOW_WORK: '2500' });
+  it('（先确认模式）干活时在主脑私聊插话：主脑判断是改在办的事，把话转进那个事项重新安排；无关的话照常回答', async () => {
+    const h = await start(CONFIRM, { HOLA_DEMO_SLOW_WORK: '2500' });
     const { hub } = await h.post('hub');
     const { conv: c0 } = await h.ask(hub, '帮我把推广要点做成表格');
     await h.post('plan', { conv: hub, msg: c0.messages.find((m) => m.plan).id, action: 'go' });
@@ -173,8 +175,8 @@ describe('聊天模式', () => {
     assert.ok(t.messages.some((m) => m.from === 'boss' && m.reason === 'insert' && /两列/.test(m.text)));
   });
 
-  it('在主脑私聊点停止：在办的事项一起停下', async () => {
-    const h = await start(HELPER, { HOLA_DEMO_SLOW_WORK: '4000' });
+  it('（先确认模式）在主脑私聊点停止：在办的事项一起停下', async () => {
+    const h = await start(CONFIRM, { HOLA_DEMO_SLOW_WORK: '4000' });
     const { hub } = await h.post('hub');
     const { conv: c0 } = await h.ask(hub, '帮我把推广要点做成表格');
     await h.post('plan', { conv: hub, msg: c0.messages.find((m) => m.plan).id, action: 'go' });

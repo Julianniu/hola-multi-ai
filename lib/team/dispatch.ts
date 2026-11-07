@@ -40,7 +40,7 @@ const { canAct } = m217;
 import m218 from '../wick-api.js';
 const { overBudget } = m218;
 import { decide, pendingDecision, pump } from './flow.ts';
-import { dmMessage, groupMessage, hubPlanGo, meetFromHub } from './hub.ts';
+import { dmMessage, groupMessage, hubPlanGo, liveMeeting, meetFromHub } from './hub.ts';
 
 // ---------------------------------------------------------------- 点名与调度
 
@@ -58,6 +58,17 @@ export function mentionsIn(text, selfId) {
     if (id && id !== selfId && !found.includes(id)) found.push(id);
   }
   return { ids: found, all };
+}
+
+// 5.1 帮你干活（老板 2026-11-07："向 Grok Bot 靠近，用户要的是分工干活，不是多人聊天器"）：
+// 聊天模式（有 kind 的对话）默认 workMode = 'do'：派活不出开工确认卡、交付不由主脑验收，谁做谁负责；
+// 只有发消息、改外部数据、浏览器点击这类动作逐个问老板（不再被"方案已确认"一并放行）。
+// workMode = 'confirm' 回到 4.x 的做法（开工卡 + 验收）。没有 kind 的「经典」对话一律照旧。
+export const doMode = (c) => !!(c && c.kind) && settings.workMode !== 'confirm';
+// 群里直接发（不 @、不开会）由谁来派活：Hola（主脑）在线就是它，哪怕它不在这个群里
+export function dispatcherOf(c) {
+  const pref = settings.conclusionBy;
+  return (pref && members[pref] && members[pref].enabled && members[pref].online && pref) || mainBrain(c);
 }
 
 // 参与这次对话、在线的大脑（帮手不开会）
@@ -88,7 +99,8 @@ export function titleOf(c, job) {
   const ask = boss ? clip(String(boss.text || '').replace(/@\S+/g, '').replace(/\s+/g, ' ').trim(), 40) : '';
   switch (job.type === 'discuss' ? 'discuss' : job.reason) {
     case 'discuss': return T('开会讨论', 'Team meeting');
-    case 'main': case 'mention': return ask;
+    case 'main': case 'mention': case 'route': return ask;
+    case 'inbox': return T('整理钉钉 / 飞书里找你的消息', 'Sort messages for you from DingTalk / Feishu');
     case 'handoff': return job.task || taskFor((c.messages.filter((x) => x.from === job.by).pop() || {}).text, job.member) || T('接手队友交的活', 'Take over the handed-off work');
     case 'review': return T('验收交付', 'Review the delivery');
     case 'fix': return T('按检查结果返工', 'Fix what the check found');
@@ -101,7 +113,8 @@ export function titleOf(c, job) {
 // mode：'discuss' = 老板点了"开会讨论"；不点名、也没开会时，由主脑一个人直接回答
 export function onBossMessage(c, text, attachments, mode) {
   if (c.kind === 'dm') return dmMessage(c, text, attachments);
-  if (c.kind === 'group') return groupMessage(c, text, attachments);
+  // 群：5.1 起直接发 = 干活（在群里交给负责人）；点"开会讨论"、写 @大家，或者有一场会还没开完，才走开会
+  if (c.kind === 'group' && !(doMode(c) && mode !== 'discuss' && !mentionsIn(text, null).all && !liveMeeting(c))) return groupMessage(c, text, attachments);
   const pending = pendingDecision(c);
   const plan = pendingPlan(c);
   const { ids, all } = mentionsIn(text, null);
@@ -155,6 +168,12 @@ export function onBossMessage(c, text, attachments, mode) {
     if (!openItems(c).length) boardReset(c, text);
     enqueue(c, { type: 'discuss' });
     r.hops = 0;
+  } else if (c.kind === 'group' && doMode(c)) {
+    // 群里直接发：Hola 判断这件事归谁，交给一个负责人（自己几句话能答完就自己答）
+    if (!openItems(c).length) boardReset(c, text);
+    const who = dispatcherOf(c);
+    if (who) enqueue(c, { type: 'turn', member: who, reason: 'route' });
+    r.hops = 0;
   } else {
     if (!openItems(c).length) boardReset(c, text);
     enqueue(c, { type: 'turn', member: mainBrain(c), reason: 'main' });
@@ -199,7 +218,7 @@ export function answerPlan(c, msgId, go) {
 // 方案确认之后：这个对话里队友的浏览器点击、输入不再逐个问老板（每一次都记在任务板上）
 setPlanAllow((convId, who, detail) => {
   const c = convs.get(convId);
-  if (!c || !planApproved(c) || !rt(c).running) return false;
+  if (!c || doMode(c) || !planApproved(c) || !rt(c).running) return false;
   boardLog(c, T(`方案已确认，自动允许：${who.name} ${detail || ''}`, `Plan approved, allowed automatically: ${who.name} ${detail || ''}`).trim());
   return true;
 });
@@ -227,7 +246,7 @@ setTeamHandler(async (p, tool, args) => {
     if (!activeIds(c).includes(to)) return T(`${nameOf(to)} 这次没有参与或者不在线。`, `${nameOf(to)} isn't working on this or is offline.`);
     if (!msg || msg.status !== 'running') return T('这一回合已经结束了。', 'This turn has already ended.');
     msg.assign = [...(msg.assign || []).filter((x) => x.member !== to), { member: to, task: clip(String(args.task || '').trim(), 300) }];
-    return T(`记下了：你这一回合结束后交给 ${nameOf(to)}${planApproved(c) ? '' : '（还没确认方案，会先请老板开工）'}。`, `Noted: this goes to ${nameOf(to)} when your turn ends${planApproved(c) ? '' : ' (after the boss approves the plan)'}.`);
+    return T(`记下了：你这一回合结束后交给 ${nameOf(to)}${planApproved(c) || doMode(c) ? '' : '（还没确认方案，会先请老板开工）'}。`, `Noted: this goes to ${nameOf(to)} when your turn ends${planApproved(c) || doMode(c) ? '' : ' (after the boss approves the plan)'}.`);
   }
   return T('不认识这个工具。', 'Unknown tool.');
 });

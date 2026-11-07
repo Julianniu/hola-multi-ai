@@ -43,6 +43,9 @@ import officeCli from '../office-cli.js';
 import account from '../account.js';
 import * as code from '../code/routes.ts';
 import * as create from '../create/routes.ts';
+import * as im from '../im/routes.ts';
+import * as feishu from '../im/bridge.ts';
+import * as canvasChat from '../create/chat.ts';
 import { MIME, sendFile, readBody, readRaw, openPath, previewFile, delConv, providersOf, cloudVersions, sendWebIndex, localHost, PAGE_TOKEN, state } from './shared.ts';
 import { handleGet } from './get.ts';
 import { handleUpload } from './uploads.ts';
@@ -77,6 +80,7 @@ export const server = http.createServer(async (req: any, res: any) => {
 
   if (req.method === 'GET') {
     // 各组接口：认得的就处理（随便返回什么都算处理了），不认得的明确返回 false
+    if (await im.handleGet(url, json)) return;
     if ((await handleGet(req, res, url, json)) !== false) return;
     res.writeHead(404);
     return res.end('not found');
@@ -94,6 +98,7 @@ export const server = http.createServer(async (req: any, res: any) => {
     if ((await handleUpload(req, res, url, json)) !== false) return;
     const body = await readBody(req);
     const c = body.conv ? convs.get(body.conv) : null;
+    if (await im.handlePost(url, json, body)) return;
     for (const g of [postChat, postTools, postTeam]) if ((await g.handle(req, res, url, json, body, c)) !== false) return;
   }
   res.writeHead(404);
@@ -141,6 +146,10 @@ function onListening() {
   officeCli.startOfficeCli();
   // 搜索索引（本机数据库）：启动 3 秒后在后台对一遍，不拖慢打开
   setTimeout(() => searchDb.syncAll([...convs.values()]), 3000).unref();
+  // 飞书桥和提醒（5.1）：开着就连上飞书；提醒到点由主脑在主脑私聊里说
+  feishu.startBridge();
+  // 创作画布旁边的 Hola 对话框（5.1）
+  canvasChat.startCanvasChat();
 }
 
 server.on('error', (e: any) => {
@@ -152,7 +161,7 @@ server.on('error', (e: any) => {
 // 静默运行时：窗口全部关掉、也没有活在跑，30 分钟后自动退出
 if (HIDDEN) {
   setInterval(() => {
-    if (!clients.size && !anyRunning() && Date.now() - state.lastClientAt > 30 * 60 * 1000) process.exit(0);
+    if (!clients.size && !anyRunning() && !feishu.isOn() && Date.now() - state.lastClientAt > 30 * 60 * 1000) process.exit(0);
   }, 60 * 1000);
 }
 

@@ -64,6 +64,8 @@ html[lang="zh-CN"] [data-l="zh"],html[lang="en"] [data-l="en"]{display:block}
 <p class="note">没有哪家的订阅也没关系，那位队友显示不在线，不影响其他人。通过 <b>API</b> 接入的队友（DeepSeek 等）不需要登录，填 API Key 就行。登录过期时，右上角的光会暗掉，重新登录后点"重新检查"。</p>
 
 <h2>怎么派活</h2>
+<p><b>5.1 起 Hola 直接帮你干活</b>：跟主脑说一件事，它自己答，或者交给合适的队友<b>直接开干</b>，不再先出分工卡等你点"开工"；谁做谁负责，做完结果和文件回到主脑私聊，不再由主脑统一验收。群里也一样：直接说，Hola 会挑群里最合适的那位来做（哪怕 Hola 自己不在这个群里）；要大家各自作答、讨论出结论，点输入框旁的<b>开会讨论</b>或写 <code>@大家</code>。发消息、改外部数据、内置浏览器里的点击这类动作，仍然逐个先问你。想回到以前"先确认分工、主脑验收"的做法：设置 → 开会与干活 → <b>派活方式</b> 选"先确认"。「经典」对话照旧。</p>
+<p><b>每个队友有自己的记忆</b>：跟队友说"记住：报销单一律用公司模板"，Ta 会记进自己的记忆，以后在哪个群、哪件事里都照做；Ta 做过的事也按日期记着。在 <b>队友</b> → "编辑" → <b>Ta 记住的规矩</b> 里能看、能改，删掉一行就是让 Ta 忘掉。</p>
 <p><b>4.0 起要先登录</b>：打开 HolaBot 输入邮箱、收验证码登录，登录一次就一直保持，直到你在 设置 → 账号 里退出；那里也能看到登录过的电脑，丢了的可以踢下线。</p>
 <p><b>4.0 起像聊天软件</b>：侧栏最上面是主脑（默认叫 Hola，在它的私聊里点右上角"编辑"能改名、换由哪位队友来当），下面是<b>群聊</b>和<b>队友</b>。平时只跟主脑说：它回答你；要人手就出一张分工卡，你点"开工"一次，之后派活、交付、验收都在后台自动走完，结果和文件回到主脑私聊。想听大家讨论，在主脑的回答下面点"让大家讨论一下"，或者左上角"＋"自己拉群（想拉谁拉谁，拉进群的帮手也参加讨论）；在群里说话就是开会。想要一个专门的 bot，就跟主脑说"给我新建一个以 DeepSeek 为底座、角色是营销专家的 bot"，它马上建好，侧栏多出它的私聊（它不会自己进任何群，群里有谁由你决定）。点侧栏里的某位队友是和 Ta 单独私聊，主脑派给 Ta 的活会折叠成一行"几条消息往来"，点开能看。左下角"我"里有设置、队友、图片库、文件库；旁边的"连接应用"接外部工具：点"添加应用"，按分类挑钉钉、飞书、企业微信、腾讯文档、高德地图等，照卡片上"去拿密钥 / 网址"拿到钥匙贴进来，点"保存并测试"；钥匙只存在你电脑上，页面上会遮住，要定期重新授权的到期会提醒。以前的对话在群聊里，标着「经典」，用法照旧（就是下面这些）。</p>
 <ul>
@@ -134,6 +136,18 @@ html[lang="zh-CN"] [data-l="zh"],html[lang="en"] [data-l="en"]{display:block}
 <li>从节点右边的 <b>+</b> 拖一根线连到生成节点：图片当参考图（视频里第一张当首帧、第二张当尾帧），文字接在提示词后面。在右边选模型、写提示词、点生成。</li>
 <li>先在 <b>创作模型</b> 里填你自己在各家拿的 Key（火山方舟、阿里百炼、硅基流动、可灵、MiniMax、智谱、腾讯混元、OpenAI、Google，或者中转站）。钱扣在你那边的账户，Key 只存在这台电脑上。</li>
 <li>每次的结果都留在节点里，能往前翻；图片、视频都下载到“文档\Hola\创作”里。满意的那张点一下，连到下一个节点就用它。</li>
+<li><b>5.1 起可以直接跟 Hola 说</b>：画布右边的"Hola"标签就是对话框。说要什么画面，Hola 在画布上建生成节点、写提示词、把素材连进来当参考，用你的 Key 直接生成，图贴回对话框；说"第二版背景换成蓝色"就在同一个节点上再出一版。点画布上的节点会切到"节点设置"，自己改提示词、换模型也行。在主脑私聊里说"帮我做张海报"，Hola 会开一块画布在那边做，结果也贴回主脑私聊。</li>
+</ul>
+
+<h2>在飞书里找 Hola、到点提醒（5.1）</h2>
+<ul>
+<li><b>钉钉 / 飞书里找你的消息</b>：设置 → 连接 → 钉钉，装好命令行后点"用钉钉扫码登录"（你们组织要先由管理员在钉钉开发者后台打开"CLI 访问管理"，或者登录时点"立即申请"）；飞书卡里点"授权读取"。之后有人 @你、私聊你、DING 你，Hola 收进主脑私聊先整理：一句话汇总；"收到吗"这类简单的直接以你的名义回（不想这样就关掉"简单的让 Hola 直接回"）；别的替你写好草稿，点"发送"、"改一下"、"不用回"，或者直接说"第 13 条就这么回""#13 改成周三给"；要东西的交给队友去做，做完再把回复写好给你批。DING 会马上弹通知。</li>
+<li>打开 <b>设置 → 连接</b>，第一张卡就是 <b>飞书</b>：点"一键安装"装飞书官方命令行（需要电脑装有 Node.js），再点"用飞书扫码，新建我的机器人"，在打开的页面用飞书确认。已经有企业自建应用的，点"填钥匙"填 App ID 和 App Secret（应用里要选"使用长连接接收事件"、加"接收消息"事件并发布）。</li>
+<li>卡片上会出现 6 位配对码：在飞书里找到你的机器人，私聊把这 6 位数字发给它，就绑定好了。只有你能使唤它，别人发的一律不理。</li>
+<li>之后在飞书里跟机器人说话，就是在主脑私聊里跟 Hola 说话。要派活时先发分工方案给你，回"开工"就开工、回"先不做"先放着；大家没谈拢时回"A""B"就是拍板；事项做完会把结果发过去。</li>
+<li>"什么时候发到飞书"默认是"我不在电脑前时"：你在飞书里问的，就在飞书里答；你在电脑上问的，只有你离开电脑（页面关了或 5 分钟没看）时，要你处理的事才发到飞书。</li>
+<li>提醒：跟主脑说"明天 9 点提醒我交周报"，回复下面会出现"已设提醒"卡片，不要了点"取消"。到点主脑会提醒你，同时弹系统通知；绑了飞书也会发到飞书。可以说"每天""每个工作日""每周""每月"。</li>
+<li>干活还是在这台电脑上：电脑关着时，飞书里找不到 Hola，提醒也会等下次打开时补上。</li>
 </ul>
 
 <h2>连接外部工具（MCP）</h2>
@@ -219,6 +233,8 @@ html[lang="zh-CN"] [data-l="zh"],html[lang="en"] [data-l="en"]{display:block}
 <p class="note">Missing a subscription is fine: that teammate shows as offline and the others still work. Teammates added through an <b>API</b> (DeepSeek and others) don't need signing in, just an API key. When a sign-in expires, its light at the top right goes dark; sign in again and click "Recheck".</p>
 
 <h2>Giving out work</h2>
+<p><b>From 5.1 Hola gets the work done</b>: tell the main brain what you need and it answers, or hands it to the right teammate, who <b>starts right away</b>; there is no plan card to approve first. Whoever does the work owns it, and the result and files come back to the main chat without a separate review by the main brain. Groups work the same way: just say what you need and Hola picks the best fit in the group (even when Hola isn't in that group); for answers from everyone and a team conclusion, click <b>Meeting</b> next to the input box or write <code>@all</code>. Sending messages, changing outside data and clicks in the built-in browser still ask you one by one. For the old way (confirm the plan, the main brain reviews): Settings → Meetings &amp; work → <b>How work is handed out</b> → "Confirm first". Classic chats are unchanged.</p>
+<p><b>Each teammate has its own memory</b>: tell a teammate "remember: always use the company template for expense forms" and it keeps that rule in every group and task; the work it has done is logged by date. See and change it under <b>Teammates</b> → "Edit" → <b>Rules they remember</b>; deleting a line makes it forget.</p>
 <p><b>From 4.0 you sign in first</b>: enter your email and the code HolaBot sends; you stay signed in until you sign out in Settings → Account, where you can also see your other computers and sign out a lost one.</p>
 <p><b>From 4.0 Hola works like a chat app</b>: the main brain is at the top of the sidebar (called Hola by default; in its chat, <b>Edit</b> at the top right renames it or changes which teammate plays it), with <b>Groups</b> and <b>Teammates</b> below. Normally you only talk to the main brain: it answers, and when it needs hands it shows a plan card; click <b>Start</b> once and the hand-offs, delivery and review run by themselves, with the result and files coming back to the main chat. To hear the team discuss, click <b>Ask the team to discuss</b> under its answer, or make your own group with <b>+</b> (top left; helpers you add join the discussion too); talking in a group starts a meeting. For a dedicated bot, tell the main brain "make me a marketing-expert bot based on DeepSeek": it is created at once with its own private chat (it joins no group; you decide who is in each group). Clicking a teammate opens a private chat with them; work the main brain gave them is folded into one row, "N messages with Hola". The <b>Me</b> button (bottom left) holds Settings, Teammates, Images and Files; <b>Connect apps</b> next to it adds outside tools: click <b>Add app</b>, pick DingTalk, Feishu, WeCom, Tencent Docs, Amap and more by category, use <b>Get key / URL</b> on the card, paste it in and click <b>Save and test</b>; keys stay on your PC and are hidden on the page, and links that need renewing remind you. Earlier conversations are in Groups, marked "Classic", and work as described below.</p>
 <ul>
@@ -289,6 +305,18 @@ html[lang="zh-CN"] [data-l="zh"],html[lang="en"] [data-l="en"]{display:block}
 <li>Drag from a node's <b>+</b> to a generator: images become references (for video, the first is the first frame and the second the last frame), and text is added to the prompt. Pick the model, write the prompt and generate on the right.</li>
 <li>First add your own keys under <b>Create models</b> (Volcengine Ark, Alibaba Bailian, SiliconFlow, Kling, MiniMax, Zhipu, Tencent Hunyuan, OpenAI, Google, or a relay). You are billed by them, and keys stay on this computer.</li>
 <li>Every result stays in its node and can be paged back; images and videos are saved in Documents\Hola\创作. Click the one you like, and the next connected node uses it.</li>
+<li><b>From 5.1 you can just tell Hola</b>: the "Hola" tab on the right of the canvas is a chat. Say what you want and Hola adds a generator node, writes the prompt, wires assets in as references and generates with your key; the images appear in the chat. Say "make the second one blue" and it runs that node again. Clicking a node switches to "Node settings" if you want to edit the prompt or the model yourself. In the main chat, "make me a poster" makes Hola open a canvas and work there, with the results posted back to the main chat.</li>
+</ul>
+
+<h2>Reach Hola from Feishu, reminders (5.1)</h2>
+<ul>
+<li><b>Messages for you in DingTalk / Feishu</b>: Settings → Connections → DingTalk: install the CLI, then "Sign in with DingTalk" (an admin of your organization must first turn on "CLI access" in the DingTalk developer console, or you apply on the sign-in page); in the Feishu card click "Authorize". From then on, when someone @s you, DMs you or DINGs you, Hola sorts it in the main chat: a one-line digest; simple ones like "got it?" answered in your name (turn off "Let Hola answer simple ones" if you'd rather not); the rest drafted, with Send, Edit and No reply buttons, or just say "send #13 as is" / "#13: change it to Wednesday"; requests for something go to a teammate, and the reply is drafted for your approval once it's done. DINGs alert you at once.</li>
+<li>Open <b>Settings → Connections</b>; the first card is <b>Feishu</b>. Click "Install" to install Feishu's official CLI (needs Node.js on this computer), then "Create my bot with Feishu" and confirm on the page that opens. If you already have a custom app, click "enter its keys" and fill in the App ID and App Secret (the app must use the persistent connection for events, have the "Receive messages" event, and be published).</li>
+<li>The card then shows a 6-digit pairing code: find your bot in Feishu and send it those digits. Only you can use it; messages from anyone else are ignored.</li>
+<li>From then on, messaging the bot is talking to Hola in the main chat. Before handing out work it sends you the plan: reply "go" to start or "no" to hold it; when the team couldn't agree, reply "A" or "B" to decide; task results are sent to you when done.</li>
+<li>"When to send to Feishu" defaults to "when I'm away": what you ask in Feishu is answered in Feishu; for what you ask on the computer, things that need you go to Feishu only while you're away (page closed, or not looked at for 5 minutes).</li>
+<li>Reminders: tell the main brain "remind me to send the weekly report tomorrow at 9". A "Reminder set" card appears under the answer; click "Cancel" if you change your mind. When it's due the main brain reminds you and the system shows a notification, plus a Feishu message if linked. "Daily", "every weekday", "weekly" and "monthly" work too.</li>
+<li>The work still happens on this computer: while it's off, Hola can't answer in Feishu, and reminders come the next time it opens.</li>
 </ul>
 
 <h2>Outside tools (MCP)</h2>

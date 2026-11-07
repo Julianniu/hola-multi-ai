@@ -1,0 +1,279 @@
+// Hola · 外部消息（5.1，老板 2026-11-07："钉钉和飞书里 ding 我、@我的消息主动发到 Hola"；进来后对话式 + 汇总，简单的直接回）
+// 收：飞书以老板本人身份每分钟搜一次"@我"和"私聊我"（机器人看不到它不在的群）；钉钉 dws 实时推"@我"和"私聊我"，未读 DING 每分钟查一次。
+// 整理：新消息攒一小会儿（DING 马上），交给主脑一个 inbox 回合：先给老板一两句汇总，再每条一个标签——
+//   【知会】#n 说明 / 【回复】#n｜直接发｜内容（只限"收到、好的"这类）/ 【回复】#n｜等老板批｜草稿 / 【不用回】#n；要干活的照常 @ 队友（#n）
+// 老板处理：点"发送 / 不用回"，或者在主脑私聊里说"第 13 条就这么回"（主脑写【回复】#13｜直接发｜…）；飞书里跟 Hola 说也一样。
+// 回复以老板本人的身份发回原来的群或私聊。存 data/inbox.json。
+import fs from 'node:fs';
+import path from 'node:path';
+import core from '../core.js';
+import convsMod from '../convs.js';
+import prompts from '../prompts.js';
+import engine from '../engine.js';
+import officeCli from '../office-cli.js';
+import * as lark from './lark.ts';
+import * as dws from './dws.ts';
+
+const { DATA_DIR, T, broadcast, DEMO } = core;
+const { convs, ensureHub, update, clip } = convsMod;
+
+export type Item = { id: string; n: number; src: 'feishu' | 'dingtalk'; kind: 'at' | 'dm' | 'ding'; chat: string; chatId: string; chatType: string; fromName: string; fromId: string; text: string; ts: number; msgId: string;
+  status: 'new' | 'sorting' | 'fyi' | 'draft' | 'replied' | 'assigned' | 'skipped' | 'failed'; draft?: string; work?: string; done?: boolean; sent?: string; auto?: boolean; urgent?: boolean; note?: string; shown?: string[] };
+const FILE = path.join(DATA_DIR, 'inbox.json');
+type Store = { seq: number; items: Item[]; seen: string[]; cfg: { feishu: boolean; dingtalk: boolean; ding: boolean; autoReply: boolean; feishuSince: number }; autoLog: number[] };
+let db: Store = { seq: 0, items: [], seen: [], cfg: { feishu: false, dingtalk: false, ding: true, autoReply: true, feishuSince: 0 }, autoLog: [] };
+try { const j = JSON.parse(fs.readFileSync(FILE, 'utf8')); db = { ...db, ...j, cfg: { ...db.cfg, ...(j.cfg || {}) } }; } catch (_) {}
+let saveT: any = null;
+function save() { clearTimeout(saveT); saveT = setTimeout(() => { try { db.items = db.items.slice(-500); db.seen = db.seen.slice(-3000); fs.writeFileSync(FILE + '.tmp', JSON.stringify(db)); fs.renameSync(FILE + '.tmp', FILE); } catch (_) {} }, 200); }
+export const cfg = () => db.cfg;
+export const pending = () => db.items.filter((x) => x.status === 'draft');
+const pub = (x: Item) => ({ id: x.id, n: x.n, src: x.src, kind: x.kind, chat: x.chat, fromName: x.fromName, text: clip(x.text, 400), ts: x.ts, status: x.status, draft: x.draft || '', sent: x.sent || '', auto: !!x.auto, urgent: !!x.urgent, note: x.note || '' });
+const SRC = (x: Item) => (x.src === 'feishu' ? T('飞书', 'Feishu') : T('钉钉', 'DingTalk'));
+const WHERE = (x: Item) => (x.kind === 'ding' ? 'DING' : x.chatType === 'p2p' || x.kind === 'dm' ? T('私聊', 'Direct') : T(`群「${x.chat || '?'}」`, `group "${x.chat || '?'}"`));
+
+// ---------------------------------------------------------------- 收
+function ingest(o: Omit<Item, 'id' | 'n' | 'status'>) {
+  const key = o.src + ':' + (o.msgId || o.text + o.ts);
+  if (db.seen.includes(key)) return;
+  db.seen.push(key);
+  const text = String(o.text || '').trim();
+  if (!text) return;
+  const it: Item = { ...o, text, id: 'ib' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), n: ++db.seq, status: 'new' };
+  db.items.push(it);
+  save();
+  if (it.urgent) broadcast({ type: 'notify', conv: ensureHub().id, title: `${SRC(it)} DING · ${it.fromName}`, body: clip(text, 120) });
+  soon(it.urgent ? 0 : BATCH_MS());
+}
+const BATCH_MS = () => Number(process.env.HOLA_INBOX_BATCH_MS ?? 120000);
+let batchT: any = null, batchAt = 0;
+function soon(ms: number) {
+  const at = Date.now() + ms;
+  if (batchT && batchAt <= at) return;
+  clearTimeout(batchT);
+  batchAt = at;
+  batchT = setTimeout(() => { batchT = null; sortNew(); }, ms);
+  if (batchT.unref) batchT.unref();
+}
+
+// ---------------------------------------------------------------- 整理：交给主脑一个 inbox 回合
+function lineOf(x: Item) {
+  const d = new Date(x.ts), p = (n: number) => String(n).padStart(2, '0');
+  return `#${x.n} [${SRC(x)} · ${WHERE(x)}] ${x.fromName || T('有人', 'Someone')}${x.kind === 'at' ? ' @老板' : ''}（${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}）：${clip(x.text.replace(/\s+/g, ' '), 300)}${x.urgent ? '（DING，算急事）' : ''}`;
+}
+function guide(items: Item[]) {
+  return `钉钉 / 飞书里有人找老板，下面是这批新消息（#编号 是 Hola 给的）：
+${items.map(lineOf).join('\n')}
+
+你是 Hola，替老板先处理这些消息。先用一两句话告诉老板这批消息里有什么、哪些要他拿主意（这段就是给老板的汇总，别逐条复述），然后每条消息单独一行写一个标签：
+【知会】#编号 一句话说明　——通知、抄送、不需要老板回的
+【回复】#编号｜直接发｜回复内容　——只限简单的：收到、好的、谢谢、看到了、我稍后看这类，不涉及时间、金额、承诺、观点和新信息
+【回复】#编号｜等老板批｜回复草稿　——别的需要回的：替老板起草，老板点了才发
+【不用回】#编号　——不需要任何处理的
+要动手做事的（比如要一份数据、一个文件），照常写一行"@名字 + 具体要做什么（#编号）"交给合适的队友，再给这条写一行【回复】#编号｜等老板批｜……，先告诉对方在办。
+回复内容用老板的口吻（第一人称），简短自然，像他自己在钉钉 / 飞书里回的；不要替老板答应他没说过的事。标签保持中文。`;
+}
+export function sortNew() {
+  const items = db.items.filter((x) => x.status === 'new');
+  if (!items.length) return;
+  const hub = ensureHub();
+  const who = engine.mainBrain(hub);
+  if (!who) return;
+  for (const x of items) x.status = 'sorting';
+  save();
+  engine.enqueue(hub, { type: 'turn', member: who, reason: 'inbox', guide: guide(items), inbox: items.map((x) => x.id) });
+  const r = convsMod.rt(hub);
+  if (!r.running) engine.pump(hub); else convsMod.broadcastState(hub);
+}
+
+// ---------------------------------------------------------------- 主脑回复里的标签
+const TAG = /^[ \t>*_-]*【\s*(知会|回复|不用回)\s*】\s*#?\s*(\d+)([^\n]*)\n?/gm;
+const byN = (n: number) => db.items.find((x) => x.n === n);
+export function takeTags(hub: any, msg: any, job: any) {
+  const isSort = job && job.reason === 'inbox';
+  if (isSort && msg && msg.status !== 'done') {
+    // 整理的这一回合没成（出错 / 被停）：这批放回去，过一会儿再整理
+    for (const id of job.inbox || []) { const it = db.items.find((x) => x.id === id); if (it && it.status === 'sorting') it.status = 'new'; }
+    save();
+    soon(5 * 60000);
+    return;
+  }
+  if (!msg || msg.status !== 'done') return;
+  const touched = new Set<Item>();
+  const sends: Array<[Item, string]> = [];
+  msg.text = String(msg.text || '').replace(TAG, (_x: string, tag: string, n: string, rest: string) => {
+    const it = byN(Number(n));
+    if (!it) return '';
+    touched.add(it);
+    const parts = rest.split(/[｜|]/).map((s) => s.trim());
+    if (tag === '知会') { if (!['replied', 'assigned'].includes(it.status)) it.status = 'fyi'; it.note = clip(parts.filter(Boolean).join(' ').replace(/^[:：\s]+/, ''), 120); }
+    else if (tag === '不用回') it.status = 'skipped';
+    else {
+      const withMode = parts.length >= 3 && /直接发|等老板批|待批|直接回/.test(parts[1]);
+      const mode = withMode ? parts[1] : '';
+      const body = (withMode ? parts.slice(2).join('｜') : parts.filter(Boolean).join(' ')).trim();
+      if (!body) return '';
+      // 整理回合里"直接发"= Hola 判断是简单的，按老板的设置决定发不发；老板说话的回合里"直接发" = 老板同意了
+      if (/直接发/.test(mode) && (!isSort || db.cfg.autoReply)) sends.push([it, body]);
+      else { it.status = 'draft'; it.draft = body; }
+    }
+    return '';
+  }).trim() || msg.text;
+  TAG.lastIndex = 0;
+  // "@名字 … （#13）"：这条交给队友去办了
+  for (const m of String(msg.text).matchAll(/@\S+[^\n]*?[（(]\s*#?\s*(\d+)\s*[)）]/g)) { const it = byN(Number(m[1])); if (it) { touched.add(it); it.work = msg.id; if (it.status !== 'draft') it.status = 'assigned'; } }
+  if (isSort) for (const id of job.inbox || []) { const it = db.items.find((x) => x.id === id); if (it) { touched.add(it); if (it.status === 'sorting') it.status = 'fyi'; } }
+  if (!touched.size) return;
+  for (const it of touched) it.shown = [...new Set([...(it.shown || []), msg.id])];
+  msg.inbox = [...touched].sort((a, b) => a.n - b.n).map(pub);
+  update(hub, msg);
+  save();
+  for (const [it, body] of sends) send(it, body, isSort);
+}
+
+// ---------------------------------------------------------------- 发（以老板本人的身份）
+const AUTO_MAX = 20; // 一小时最多自动回 20 条，防止哪里出错刷屏
+export async function send(it: Item, text: string, auto?: boolean) {
+  if (auto) {
+    const now = Date.now();
+    db.autoLog = db.autoLog.filter((t) => now - t < 3600e3);
+    if (db.autoLog.length >= AUTO_MAX) { it.status = 'draft'; it.draft = text; it.note = T('这一小时自动回得太多了，先等你批', 'Too many automatic replies this hour; waiting for you'); refresh(it); return; }
+    db.autoLog.push(now);
+  }
+  let r: any;
+  try {
+    r = it.src === 'feishu' ? await lark.replyAsUser(it.msgId, text)
+      : await dws.replyAsUser(it.chatType === 'group' && it.kind !== 'ding' ? { group: it.chatId } : { openId: it.fromId }, text);
+  } catch (e: any) { r = { error: e.message }; }
+  if (r && r.ok) { it.status = 'replied'; it.sent = text; it.auto = !!auto; it.note = ''; }
+  else { it.status = 'failed'; it.draft = text; it.note = clip(String((r && r.error) || 'error'), 200); }
+  refresh(it);
+}
+function refresh(it: Item) {
+  save();
+  for (const id of it.shown || []) {
+    const hub = convs.get(ensureHub().id);
+    const m = hub && hub.messages.find((x: any) => x.id === id);
+    if (!m || !m.inbox) continue;
+    m.inbox = m.inbox.map((x: any) => (x.id === it.id ? pub(it) : x));
+    update(hub, m);
+  }
+}
+export async function act(id: string, what: string, text?: string) {
+  const it = db.items.find((x) => x.id === id);
+  if (!it) return T('找不到这条消息了', 'Message not found');
+  if (what === 'skip') { it.status = 'skipped'; refresh(it); return null; }
+  if (what === 'send') {
+    const body = String(text || it.draft || '').trim();
+    if (!body) return T('还没有要发的内容', 'Nothing to send yet');
+    if (it.status === 'replied') return T('这条已经回过了', 'Already replied');
+    await send(it, body, false);
+    return it.status === 'failed' ? it.note || T('没发出去', 'Not sent') : null;
+  }
+  return 'bad action';
+}
+
+// 主脑私聊里老板说话时：等他批的回复列在后面，老板说"第 13 条就这么回"主脑就知道是哪条
+prompts.addTailHook((c: any, _m: any, turn: any) => {
+  if (c.kind !== 'hub' || turn.reason !== 'main') return '';
+  const list = pending();
+  if (!list.length) return '';
+  return `
+
+【等老板批的外部消息回复】
+${list.slice(-12).map((x) => `${lineOf(x)}\n　草稿：${clip(x.draft || '', 200)}`).join('\n')}
+老板这条消息如果是在处理其中某条（比如"第 ${list[0].n} 条就这么回""#${list[0].n} 改成周三给""那条不用回了"），单独一行写【回复】#编号｜直接发｜最终要发的内容（老板同意了），或者【不用回】#编号；Hola 会以老板的身份发出去。和这些无关就照常回答。`;
+});
+
+// ---------------------------------------------------------------- 轮询 / 监听
+let feishuMe: { openId: string; name: string } | null = null;
+let lastErr = { feishu: '', dingtalk: '' };
+export const errors = () => lastErr;
+const ms = (v: any) => { const n = Number(v); if (n > 1e12) return n; if (n > 1e9) return n * 1000; const t = Date.parse(String(v || '')); return isNaN(t) ? Date.now() : t; };
+export async function pollFeishu() {
+  if (!db.cfg.feishu) return;
+  try {
+    if (!feishuMe) feishuMe = await lark.me();
+    if (!feishuMe) { lastErr.feishu = T('飞书授权过期了，请重新授权', 'Feishu authorization expired; authorize again'); return; }
+    const since = db.cfg.feishuSince || Date.now() - 60000;
+    const list = await lark.searchMine(since);
+    let max = since;
+    for (const m of list) {
+      const sender = m.sender || {};
+      if ((sender.id || sender.open_id) === feishuMe.openId || m.deleted) continue;
+      const ts = ms(m.create_time);
+      max = Math.max(max, ts + 1000);
+      ingest({ src: 'feishu', kind: m._kind, chat: m.chat_name || '', chatId: m.chat_id || '', chatType: m.chat_type || (m._kind === 'dm' ? 'p2p' : 'group'), fromName: sender.name || '', fromId: sender.id || sender.open_id || '', text: String(m.content || ''), ts, msgId: m.message_id || '' });
+    }
+    db.cfg.feishuSince = max;
+    lastErr.feishu = '';
+    save();
+  } catch (e: any) { lastErr.feishu = clip(String(e.message || e), 200); }
+}
+function onDingEvent(e: any) {
+  if (!db.cfg.dingtalk) return;
+  const dm = e._kind === 'all-direct';
+  ingest({ src: 'dingtalk', kind: dm ? 'dm' : 'at', chat: e.conversation_title || e.conversation_name || e.chat_name || '', chatId: e.conversation_id || '', chatType: dm ? 'p2p' : 'group', fromName: e.sender || e.sender_name || '', fromId: e.sender_open_dingtalk_id || '', text: String(e.content || ''), ts: ms(e.create_time || e.timestamp), msgId: e.message_id || e.event_id || '' });
+}
+export async function pollDings() {
+  if (!db.cfg.dingtalk || !db.cfg.ding) return;
+  try {
+    for (const d of await dws.unreadDings()) {
+      const s = d.sender || d.senderInfo || {};
+      ingest({ src: 'dingtalk', kind: 'ding', chat: '', chatId: '', chatType: 'p2p', fromName: (typeof s === 'string' ? s : s.name) || d.senderName || d.creatorName || '', fromId: (typeof s === 'object' && (s.openDingTalkId || s.open_dingtalk_id)) || d.senderOpenDingTalkId || '', text: String(d.content || d.text || ''), ts: ms(d.createTime || d.create_time || d.gmtCreate), msgId: d.openDingId || d.dingId || '', urgent: true });
+    }
+    lastErr.dingtalk = '';
+  } catch (e: any) { lastErr.dingtalk = clip(String(e.message || e), 200); }
+}
+let onState = () => {};
+export async function restartDing() {
+  dws.stop();
+  if (!db.cfg.dingtalk) return;
+  if (!(await dws.findCli())) return;
+  await dws.listen('at-me', onDingEvent, () => onState());
+  await dws.listen('all-direct', onDingEvent, () => onState());
+}
+export async function setCfg(o: any) {
+  if (typeof o.feishu === 'boolean') { db.cfg.feishu = o.feishu; if (o.feishu) { db.cfg.feishuSince = Date.now(); feishuMe = null; } }
+  if (typeof o.dingtalk === 'boolean') { db.cfg.dingtalk = o.dingtalk; await restartDing(); officeCli.refreshAlerts(); }
+  if (typeof o.ding === 'boolean') db.cfg.ding = o.ding;
+  if (typeof o.autoReply === 'boolean') db.cfg.autoReply = o.autoReply;
+  save();
+}
+export const resetMe = () => { feishuMe = null; };
+
+// 交给队友的活做完了（主脑私聊里出了"事项结果"）：带着结果替老板重新起草给对方的回复，等老板批
+function afterReport(hub: any, t: any, rep: any) {
+  const origin = t.origin && t.origin.msg;
+  const items = db.items.filter((x) => x.work && x.work === origin && !x.done);
+  if (!items.length) return;
+  for (const x of items) x.done = true;
+  save();
+  const who = engine.mainBrain(hub);
+  if (!who) return;
+  const files = (rep.files || []).map((f: any) => path.basename(f.path)).join('、');
+  const g = `下面这几条外部消息要的东西，交给队友的活已经做完了，结果见上面"事项结果"那一条${files ? `（文件：${files}）` : ''}：
+${items.map(lineOf).join('\n')}
+
+你是 Hola。先用一句话告诉老板做好了，然后给每条写一行【回复】#编号｜等老板批｜回复内容：用老板的口吻告诉对方结果（把要点直接写进回复里）。文件 Hola 现在还不能替老板发到钉钉 / 飞书，需要文件的就写"文件我稍后发你"。标签保持中文。`;
+  engine.enqueue(hub, { type: 'turn', member: who, reason: 'inbox', guide: g, inbox: items.map((x) => x.id) });
+  const r = convsMod.rt(hub);
+  if (!r.running) engine.pump(hub); else convsMod.broadcastState(hub);
+}
+
+let started = false;
+export function startInbox(stateCb: () => void) {
+  if (started) return;
+  started = true;
+  onState = stateCb;
+  engine.hubHooks.push(takeTags);
+  engine.reportHooks.push(afterReport);
+  officeCli.setAtElsewhere(() => db.cfg.dingtalk);
+  if (db.cfg.dingtalk) officeCli.refreshAlerts();
+  if (DEMO && !process.env.HOLA_LARK_CLI && !process.env.HOLA_DWS_CLI) return;
+  const every = Number(process.env.HOLA_INBOX_POLL_MS) || 60000;
+  setInterval(() => { pollFeishu(); pollDings(); }, every).unref();
+  setTimeout(() => { pollFeishu(); pollDings(); restartDing(); }, Math.min(3000, every)).unref();
+  // 上次关机前已经在整理的，重新整理一遍
+  for (const x of db.items) if (x.status === 'sorting') x.status = 'new';
+  soon(5000);
+}

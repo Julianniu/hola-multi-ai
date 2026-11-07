@@ -13,9 +13,10 @@ type St = {
   providers: Json[];
   sel: string;
   settings: boolean;
+  tab: 'hola' | 'node';
   set: (p: Partial<St>) => void;
 };
-export const useCreate = create<St>((set) => ({ canvases: [], id: '', title: '', nodes: [], edges: [], viewport: null, providers: [], sel: '', settings: false, set: (p) => set(p) }));
+export const useCreate = create<St>((set) => ({ canvases: [], id: '', title: '', nodes: [], edges: [], viewport: null, providers: [], sel: '', settings: false, tab: 'hola', set: (p) => set(p) }));
 export const C = () => useCreate.getState();
 
 export const fileUrl = (canvas: string, rel: string) => `/api/create/file?canvas=${encodeURIComponent(canvas)}&path=${encodeURIComponent(rel)}&t=${encodeURIComponent(TOKEN)}`;
@@ -76,6 +77,14 @@ onEvent((ev: Json) => {
     if (ev.run.status === 'done') loadList();
   }
   if (ev.type === 'createList') s.set({ canvases: ev.canvases || [] });
+  // 5.1 Hola 在后台改了画布（对话框里出图）：把新节点、新连线、换过的提示词合进来，别等刷新
+  if (ev.type === 'createCanvas' && ev.canvas === s.id) {
+    const byId = new Map((ev.nodes || []).map((n: Json) => [n.id, n]));
+    const nodes = s.nodes.map((n) => { const x: any = byId.get(n.id); if (!x) return n; byId.delete(n.id); return { ...n, data: { ...n.data, ...x.data, runs: (n.data as any).runs || x.data.runs || [] } }; });
+    for (const x of byId.values()) nodes.push(toFlow(x as Json));
+    const have = new Set(s.edges.map((e) => e.id));
+    s.set({ nodes, edges: [...s.edges, ...(ev.edges || []).filter((e: Json) => !have.has(e.id)).map(edgeFlow)] });
+  }
 });
 
 export async function upload(file: File): Promise<string> {

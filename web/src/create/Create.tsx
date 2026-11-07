@@ -9,6 +9,7 @@ import { useT, t as tr } from '../store.ts';
 import { Icon, MercButton, MercBar } from '../ui/merc.tsx';
 import { ask } from '../ui/ask.ts';
 import { toast } from '../code/actions.ts';
+import { HolaChat } from './HolaChat.tsx';
 import { useCreate, C, loadList, loadProviders, openCanvas, newCanvas, saveSoon, flush, patchNode, newId, fileUrl, isImg, isVid, upload } from './state.ts';
 
 const RATIOS = ['1:1', '3:4', '4:3', '16:9', '9:16'];
@@ -156,7 +157,7 @@ function GenNode({ id, data, selected }: NodeProps) {
   return (
     <div className={'nd gen' + (selected ? ' sel' : '')} style={{ width: 280 }}>
       <Port type="target" />
-      <div className="nh" style={{ color: 'var(--accent)' }}><Icon id={d.kind === 'video' ? 'p-video' : 'p-spark'} />{d.kind === 'video' ? t('视频生成', 'Video') : t('图片生成', 'Image')}<span className="sp" /><span className="mn">{model ? model.name : t('还没选模型', 'No model')}</span></div>
+      <div className="nh" style={{ color: 'var(--accent)' }}><Icon id={d.kind === 'video' ? 'p-video' : 'p-spark'} />{d.kind === 'video' ? t('视频生成', 'Video') : t('图片生成', 'Image')}{d.name ? <b className="gname">{d.name}</b> : null}<span className="sp" /><span className="mn">{model ? model.name : t('还没选模型', 'No model')}</span></div>
       <div className="nb">
         <div className="prompt">{d.prompt ? d.prompt : <span className="muted">{t('在右边写提示词', 'Write the prompt on the right')}</span>}</div>
         <div className="tags">{ins ? <span className="chipx">{t(`连进来 ${ins} 个`, `${ins} inputs`)}</span> : null}<span className="chipx">{d.ratio || '1:1'}{d.kind === 'video' ? ` · ${d.duration || 5}s` : ` · ${d.n || 1} ${t('张', '')}`}</span></div>
@@ -256,7 +257,27 @@ function Board() {
 
 // ---------------------------------------------------------------- 右边：选中节点的设置
 
+// 右边：Hola 对话框（5.1）和选中节点的设置，两个标签。点画布上的节点就切到"节点设置"
 export function Inspector() {
+  const id = useCreate((s) => s.id);
+  const settings = useCreate((s) => s.settings);
+  const sel = useCreate((s) => s.sel);
+  const tab = useCreate((s) => s.tab);
+  const t = useT();
+  useEffect(() => { if (sel) C().set({ tab: 'node' }); }, [sel]);
+  if (settings || !id) return null;
+  return (
+    <section className="split insp cvside" aria-label={tab === 'hola' ? 'Hola' : t('节点设置', 'Node settings')}>
+      <div className="cvtabs" role="tablist">
+        <button type="button" role="tab" id="cvTabHola" aria-selected={tab === 'hola'} className={tab === 'hola' ? 'on' : ''} onClick={() => C().set({ tab: 'hola' })}>Hola</button>
+        <button type="button" role="tab" id="cvTabNode" aria-selected={tab !== 'hola'} className={tab !== 'hola' ? 'on' : ''} onClick={() => C().set({ tab: 'node' })}>{t('节点设置', 'Node settings')}</button>
+      </div>
+      {tab === 'hola' ? <HolaChat /> : <NodePanel />}
+    </section>
+  );
+}
+
+function NodePanel() {
   const sel = useCreate((s) => s.sel);
   const nodes = useCreate((s) => s.nodes);
   const edges = useCreate((s) => s.edges);
@@ -269,7 +290,7 @@ export function Inspector() {
   if (settings || !id) return null;
   if (!n || n.type !== 'gen') {
     return (
-      <section className="split insp" aria-label={t('节点设置', 'Node settings')}>
+      <>
         <div className="sph"><b>{n ? (n.type === 'asset' ? t('素材', 'Asset') : n.type === 'note' ? t('文字', 'Text') : t('分组框', 'Group')) : t('画布', 'Canvas')}</b></div>
         <div className="ib">
           {!n ? <div className="ihint">
@@ -282,7 +303,7 @@ export function Inspector() {
           </div> : n.type === 'asset' ? <div className="ihint"><p>{(n.data as any).name || (n.data as any).file}</p><p className="muted">{t('从右边的 + 拖线连到生成节点：图片当参考图，视频生成里第一张当首帧。', 'Connect it to a generator: images become references; for video the first one is the first frame.')}</p></div>
             : <div className="ihint"><p className="muted">{n.type === 'note' ? t('直接在画布上的框里打字。连到生成节点后，这段文字会接在提示词后面。', 'Type in the box on the canvas. Connected to a generator, the text is appended to its prompt.') : t('拖动边角改大小；把节点放进框里整理画布。', 'Drag corners to resize; put nodes inside to organise.')}</p></div>}
         </div>
-      </section>
+      </>
     );
   }
   const d = n.data as any;
@@ -295,7 +316,7 @@ export function Inspector() {
   let imgNo = 0;
   const ratios = (model && model.ratios) || RATIOS;
   return (
-    <section className="split insp" aria-label={t('节点设置', 'Node settings')}>
+    <>
       <div className="sph"><b>{d.kind === 'video' ? t('视频生成', 'Video generator') : t('图片生成', 'Image generator')}</b><span className="chipx" style={{ fontFamily: 'var(--ui)' }}>{t('选中的节点', 'Selected')}</span></div>
       <div className="ib">
         <div className="field"><label>{t('模型', 'Model')}</label>
@@ -345,7 +366,7 @@ export function Inspector() {
           : <button className="btn pri" disabled={!model || !prov.ready} onClick={() => runNode(n.id)}>{d.kind === 'video' ? t('生成视频', 'Generate video') : t(`生成 ${d.n || 1} 张`, `Generate ${d.n || 1}`)}</button>}
         <small>{prov ? t(`用你自己的 ${prov.name} Key，钱扣在你那边的账户，HolaBot 不经手。每次的结果都留在这个节点里。`, `Uses your own ${prov.name} key; billed by them, not HolaBot. Every result stays in the node.`) : t('先选一个模型。', 'Pick a model first.')}</small>
       </div>
-    </section>
+    </>
   );
 }
 

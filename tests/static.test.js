@@ -40,8 +40,8 @@ describe('代码和文件格式', () => {
     // 新模块整体排在 engine 和 http 之间：可以用 engine 以下的所有老模块；自己内部也按顺序
     const below = ['core', 'db', 'account', 'office-write', 'members', 'convs', 'library', 'browser', 'mcp', 'office-cli', 'wick-trace', 'wick-guard', 'wick-verify', 'wick-team', 'tools', 'wick-api', 'wick-session', 'wick-env', 'wick-board', 'wick-cards', 'run', 'skills', 'prompts', 'engine', 'build-check', '../office'];
     const TEAM = ['team/dispatch', 'team/flow', 'team/hub', 'team/memory', 'team/turn', 'team/resume', 'team/index'];
-    const order = ['code/diff', 'code/projects', 'code/snap', 'code/term', 'code/approve', 'code/agent', 'code/routes', 'create/store', 'create/providers', 'create/vendors', 'create/jobs', 'create/routes', 'server/shared', 'server/get', 'server/uploads', 'server/post-chat', 'server/post-tools', 'server/post-team', 'server/index'];
-    const have = ['code', 'create', 'server', 'team'].flatMap((d) => (fs.existsSync(path.join(ROOT, 'lib', d)) ? list('lib/' + d, /\.ts$/) : [])).map((f) => f.replace(/^lib\//, '').replace(/\.ts$/, ''));
+    const order = ['code/diff', 'code/projects', 'code/snap', 'code/term', 'code/approve', 'code/agent', 'code/routes', 'create/store', 'create/providers', 'create/vendors', 'create/jobs', 'create/chat', 'create/routes', 'im/lark', 'im/dws', 'im/remind', 'im/inbox', 'im/bridge', 'im/routes', 'server/shared', 'server/get', 'server/uploads', 'server/post-chat', 'server/post-tools', 'server/post-team', 'server/index'];
+    const have = ['code', 'create', 'im', 'server', 'team'].flatMap((d) => (fs.existsSync(path.join(ROOT, 'lib', d)) ? list('lib/' + d, /\.ts$/) : [])).map((f) => f.replace(/^lib\//, '').replace(/\.ts$/, ''));
     for (const f of have) assert.ok(order.includes(f) || TEAM.includes(f), `${f} 还没排进分层顺序`);
     for (const f of have) {
       const t = read(`lib/${f}.ts`).toString('utf8');
@@ -55,7 +55,7 @@ describe('代码和文件格式', () => {
       }
       assert.ok(!/\b(enum|namespace)\s+\w+\s*\{/.test(t), `${f}：Node 直接跑 TypeScript 不支持 enum / namespace`);
     }
-    for (const d of ['code', 'create', 'server', 'team']) assert.equal(JSON.parse(read(`lib/${d}/package.json`)).type, 'module', `lib/${d} 要标成 ES 模块`);
+    for (const d of ['code', 'create', 'im', 'server', 'team']) assert.equal(JSON.parse(read(`lib/${d}/package.json`)).type, 'module', `lib/${d} 要标成 ES 模块`);
   });
 
   it('安装包只打程序文件：不许给 Windows / Mac 单独写 files（那样会变成"全部打包"，私钥 .release 也会被打进去）', () => {

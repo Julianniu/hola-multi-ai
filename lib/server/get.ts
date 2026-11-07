@@ -103,6 +103,8 @@ export async function handleGet(req: any, res: any, url: URL, json: (o: any, cod
     // 能力卡（每位队友一句话的实际表现）、推荐的团队配置
     if (url.pathname === '/api/cards') { const out = {}; for (const id of Object.keys(members)) { const c = allCards()[id]; out[id] = { line: cardLine(id, EN()), health: (c && c.health) || null }; } return done({ cards: out }); }
     if (url.pathname === '/api/envnotes') return done({ notes: envNotes() });
+    // 5.1 每个 Bot 自己的记忆（规矩和偏好 + 工作记录）
+    if (url.pathname === '/api/bot/memory') { const id = url.searchParams.get('member') || ''; return members[id] ? done(m18.readBot(id)) : done({ error: 'no member' }, 404); }
     if (url.pathname === '/api/team/recommend') return done(recommendTeam(EN()) || { error: 'no members' });
     if (url.pathname === '/api/cloud/versions') return done(await cloudVersions());
     if (url.pathname === '/api/account') return done(account.publicAccount());

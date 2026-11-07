@@ -1,0 +1,128 @@
+// 5.1 外部消息：钉钉 / 飞书里 @老板、私聊老板、DING 老板的消息交给 Hola（假的 dws / lark-cli：tests/fixtures/fake-dws.js、fake-lark.js）。
+// 进来后：攒一小批 → 主脑整理（一句汇总 + 每条一个标签）→ 简单的（收到吗）直接以老板的身份回 → 别的起草等老板批（点发送 / "第 N 条就这么回"）→ 要干活的交给队友
+'use strict';
+const { describe, it, after } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { startHola } = require('./helpers');
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const HELPER = { autoMemory: false, memberPrefs: { codex: { role: 'helper' } } };
+const lines = (f) => { try { return fs.readFileSync(f, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)); } catch (_) { return []; } };
+async function until(fn, ms = 20000, what = '') {
+  const t0 = Date.now();
+  for (;;) { const v = await fn(); if (v) return v; if (Date.now() - t0 > ms) throw new Error('等不到：' + what); await sleep(80); }
+}
+
+describe('外部消息（5.1）', () => {
+  const hs = [];
+  after(async () => { for (const h of hs) { try { await h.stop(); } catch (_) {} } });
+  async function start(settings = HELPER) {
+    const dd = fs.mkdtempSync(path.join(os.tmpdir(), 'hola-dws-')), ld = fs.mkdtempSync(path.join(os.tmpdir(), 'hola-lark-'));
+    const h = await startHola({ settings, env: {
+      HOLA_DWS_CLI: path.join(__dirname, 'fixtures', 'fake-dws.js'), HOLA_FAKE_DWS_DIR: dd,
+      HOLA_LARK_CLI: path.join(__dirname, 'fixtures', 'fake-lark.js'), HOLA_FAKE_LARK_DIR: ld,
+      HOLA_INBOX_BATCH_MS: '300', HOLA_INBOX_POLL_MS: '400', HOLA_FEISHU_RETRY_MS: '300', HOLA_FEISHU_SETTLE_MS: '100' } });
+    hs.push(h);
+    const state = async () => (await fetch(h.base + '/api/inbox')).json();
+    const { hub } = await h.post('hub');
+    const inboxMsgs = async () => (await h.conv(hub)).messages.filter((m) => m.inbox);
+    const items = async () => (await inboxMsgs()).flatMap((m) => m.inbox);
+    return { h, dd, ld, state, hub, inboxMsgs, items };
+  }
+  const ding = (t, kind, o) => fs.appendFileSync(path.join(t.dd, kind + '.ndjson'), JSON.stringify({ type: 'im', event_id: 'e' + Math.random(), message_id: 'dm' + Math.random().toString(36).slice(2), create_time: Date.now(), ...o }) + '\n');
+  async function dingLinked(settings) {
+    const t = await start(settings);
+    let s = await t.state();
+    assert.equal(s.dingtalk.installed, true);
+    assert.equal(s.dingtalk.loggedIn, false);
+    const r = await t.h.post('inbox/ding/login');
+    assert.match(r.url, /^https:\/\/login\.dingtalk\.com\//);
+    fs.writeFileSync(path.join(t.dd, 'login'), '1');
+    s = await until(async () => { const s = await t.state(); return s.cfg.dingtalk && Object.values(s.dingtalk.streams).filter((x) => x.ready).length === 2 && s; }, 10000, '钉钉连上');
+    return t;
+  }
+
+  it('钉钉：@我、私聊我的消息攒成一批交给 Hola；"收到吗"以老板的身份直接回，问时间的起草等老板点发送', async () => {
+    const t = await dingLinked();
+    ding(t, 'at-me', { conversation_id: 'cid_prod', conversation_title: '产品群', sender: '张三', sender_open_dingtalk_id: 'od_zhang', content: '@老板 明天的方案什么时候能给？' });
+    ding(t, 'all-direct', { conversation_id: 'cid_li', sender: '李四', sender_open_dingtalk_id: 'od_li', content: '报销单我发你了，收到吗？' });
+    const m = await until(async () => { const ms = await t.inboxMsgs(); return ms.length && ms[0].inbox.length === 2 && ms[0]; }, 20000, '整理');
+    assert.equal(m.reason, 'inbox');
+    assert.equal(m.from, 'claude', '由主脑（Hola）整理');
+    assert.match(m.text, /这批有 2 条消息/, '先给老板一句汇总');
+    assert.ok(!/【回复】|【知会】/.test(m.text), '标签从正文里收起来了');
+    const li = await until(async () => (await t.items()).find((x) => x.fromName === '李四' && x.status === 'replied'), 10000, '自动回');
+    assert.equal(li.auto, true);
+    assert.deepEqual(lines(path.join(t.dd, 'sent.ndjson'))[0], { as: 'user', openId: 'od_li', text: '收到，谢谢' }, '私聊回给发消息的人，用老板本人的身份');
+    const zhang = (await t.items()).find((x) => x.fromName === '张三');
+    assert.equal(zhang.status, 'draft');
+    assert.equal(zhang.draft, '周三前给你');
+    assert.equal(lines(path.join(t.dd, 'sent.ndjson')).length, 1, '没批的不发');
+    // 点"发送"
+    assert.equal((await t.h.post('inbox/act', { id: zhang.id, act: 'send' })).status, 200);
+    const sent = lines(path.join(t.dd, 'sent.ndjson'));
+    assert.deepEqual(sent[1], { as: 'user', group: 'cid_prod', text: '周三前给你' }, '群里的回到原来的群');
+    assert.equal((await t.items()).find((x) => x.id === zhang.id).status, 'replied');
+    assert.equal((await t.h.post('inbox/act', { id: zhang.id, act: 'send' })).status, 400, '不会重复发');
+  });
+
+  it('在主脑私聊里说"第 N 条就这么回 / 不用回"；未读 DING 马上整理并标成急事；要数据的交给队友', async () => {
+    const t = await dingLinked();
+    ding(t, 'at-me', { conversation_id: 'cid_prod', conversation_title: '产品群', sender: '王五', sender_open_dingtalk_id: 'od_wang', content: '新版本什么时候上线？' });
+    const it = await until(async () => (await t.items()).find((x) => x.fromName === '王五' && x.status === 'draft'), 20000, '起草');
+    await t.h.ask(t.hub, `第 ${it.n} 条就这么回`);
+    await until(() => lines(path.join(t.dd, 'sent.ndjson')).some((x) => x.group === 'cid_prod' && x.text === '周三前给你'), 10000, '老板同意后发出');
+    assert.equal((await t.items()).filter((x) => x.id === it.id).pop().status, 'replied');
+    // DING
+    fs.writeFileSync(path.join(t.dd, 'dings.json'), JSON.stringify([{ openDingId: 'ding1', content: '下午三点开会别迟到', sender: { name: '赵总', openDingTalkId: 'od_zhao' }, createTime: Date.now() }]));
+    const d = await until(async () => (await t.items()).find((x) => x.kind === 'ding'), 20000, 'DING');
+    assert.equal(d.urgent, true);
+    assert.equal(d.fromName, '赵总');
+    // 要数据：交给帮手开干，同时起草"在弄了"
+    ding(t, 'all-direct', { conversation_id: 'cid_sun', sender: '孙六', sender_open_dingtalk_id: 'od_sun', content: '把上周的销售数据发我一份' });
+    const w = await until(async () => (await t.items()).find((x) => x.fromName === '孙六' && x.status === 'draft'), 20000, '交办');
+    assert.equal(w.draft, '在弄了，做好发你');
+    const c = await until(async () => { const c = await t.h.conv(t.hub); return (c.children || []).some((x) => x.kind === 'task') && c; }, 20000, '开了事项');
+    assert.ok(!c.messages.some((m) => m.plan), '直接干，不出开工卡');
+    // 活做完：Hola 带着结果重新起草给孙六的回复
+    await until(async () => (await t.items()).filter((x) => x.fromName === '孙六').some((x) => /^做好了/.test(x.draft || '')), 30000, '做完后重新起草');
+    const task = (await t.h.conv(t.hub)).children.find((x) => x.kind === 'task');
+    assert.match(task.title, /孙六要的数据/, '事项标题是那件活');
+    // 不用回
+    const it2 = (await t.items()).find((x) => x.fromName === '孙六');
+    await t.h.ask(t.hub, `第 ${it2.n} 条不用回了`);
+    await until(async () => (await t.items()).filter((x) => x.id === it2.id).pop().status === 'skipped', 10000, '不用回');
+  });
+
+  it('关掉"简单的直接回"：连"收到吗"也先等老板批', async () => {
+    const t = await dingLinked();
+    await t.h.post('inbox/set', { autoReply: false });
+    ding(t, 'all-direct', { conversation_id: 'cid_li', sender: '李四', sender_open_dingtalk_id: 'od_li', content: '合同收到吗？' });
+    const li = await until(async () => (await t.items()).find((x) => x.fromName === '李四'), 20000, '整理');
+    assert.equal(li.status, 'draft');
+    assert.equal(lines(path.join(t.dd, 'sent.ndjson')).length, 0);
+  });
+
+  it('飞书：以老板本人的身份授权后，搜到的 @我 和私聊我的消息交给 Hola（自己发的不算），回复引用原消息以老板身份发', async () => {
+    const t = await start();
+    const r = await t.h.post('inbox/feishu-auth');
+    assert.match(r.url, /^https:\/\/accounts\.feishu\.cn\//);
+    fs.writeFileSync(path.join(t.ld, 'userok'), '1');
+    await until(async () => { const s = await t.state(); return s.cfg.feishu && s.feishu.me && s.feishu.me.openId === 'ou_boss'; }, 10000, '授权');
+    const now = Date.now() + 1000;
+    const add = (o) => fs.appendFileSync(path.join(t.ld, 'search.ndjson'), JSON.stringify({ create_time: String(now), ...o }) + '\n');
+    add({ kind: 'at', message_id: 'om_a1', chat_id: 'oc_g', chat_name: '市场部', chat_type: 'group', sender: { id: 'ou_chen', name: '陈七' }, content: '@老板 预算表收到吗？' });
+    add({ kind: 'dm', message_id: 'om_d1', chat_id: 'oc_p', chat_name: '老板', chat_type: 'p2p', sender: { id: 'ou_boss', name: '老板' }, content: '我自己发的' });
+    add({ kind: 'dm', message_id: 'om_d2', chat_id: 'oc_p2', chat_name: '周八', chat_type: 'p2p', sender: { id: 'ou_zhou', name: '周八' }, content: '下周的活动什么时候定？' });
+    const got = await until(async () => { const x = await t.items(); return x.length >= 2 && x; }, 20000, '飞书消息');
+    assert.ok(!got.some((x) => /我自己发的/.test(x.text)), '自己发的不算');
+    await until(() => lines(path.join(t.ld, 'replies.ndjson')).some((x) => x.to === 'om_a1'), 10000, '自动回');
+    assert.deepEqual(lines(path.join(t.ld, 'replies.ndjson'))[0], { as: 'user', to: 'om_a1', text: '收到，谢谢' });
+    const zhou = got.find((x) => x.fromName === '周八');
+    assert.equal(zhou.status, 'draft');
+    assert.equal(zhou.src, 'feishu');
+  });
+});

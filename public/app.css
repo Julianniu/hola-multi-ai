@@ -1037,3 +1037,46 @@ body[data-kind="hub"] #under,body[data-kind="dm"] #under,body[data-kind="group"]
 .modes button.on{background:var(--sel);color:var(--ink);font-weight:600;box-shadow:var(--selSh)}
 .modes button.on::before{content:"";position:absolute;inset:0;border-radius:inherit;padding:1px;background:var(--rim);-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude;pointer-events:none}
 .modes svg.i{width:16px;height:16px}
+
+/* 飞书桥（5.1）：设置 → 连接里的飞书卡；聊天里的"已设提醒"卡和"来自飞书"小标记 */
+.fsin{display:flex;flex-direction:column;gap:10px;margin:6px 0 4px}
+.fsrow{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.fsrow .btn{flex:none}
+.fsst{font-size:13px;color:var(--ink2)}
+.fsst.ok{color:var(--good,#16a34a)}
+.fsst.bad{color:var(--bad)}
+.fskeys{display:flex;gap:8px;flex-wrap:wrap}
+.fskeys input{flex:1;min-width:160px}
+.fspair{font:600 22px/1.2 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:4px;padding:6px 12px;border-radius:10px;background:var(--surface);box-shadow:0 0 0 .5px var(--line)}
+.remcard{display:flex;align-items:center;gap:12px;margin-top:10px;padding:10px 14px;border-radius:16px;background:var(--surface);box-shadow:0 0 0 .5px var(--line);max-width:420px}
+.remcard .rmi{font-size:20px;line-height:1}
+.remcard .rmt{display:flex;flex-direction:column;gap:2px;flex:1;min-width:0}
+.remcard .rmt b{font-size:14px;font-weight:600}
+.remcard .rmt small{font-size:12px;color:var(--ink3)}
+.remcard.off{opacity:.6}
+.row .via{font-size:11px;color:var(--ink3);margin-top:3px}
+.row.boss .via{text-align:right}
+/* 5.1 外部消息（钉钉 / 飞书里找你的）：Hola 整理后一条一行 */
+.ibox{display:flex;flex-direction:column;gap:8px;margin-top:10px;max-width:560px}
+.ibrow{padding:10px 14px;border-radius:14px;background:var(--surface);box-shadow:0 0 0 .5px var(--line);display:flex;flex-direction:column;gap:6px;min-width:0}
+.ibrow.s-draft,.ibrow.s-failed{box-shadow:0 0 0 1px var(--accent,#2563EB)}
+.ibrow.urgent .ibsrc{color:var(--bad)}
+.ibrow.s-fyi,.ibrow.s-skipped{opacity:.75}
+.ibhead{display:flex;align-items:baseline;gap:8px;font-size:12px;color:var(--ink3);flex-wrap:wrap}
+.ibhead b{color:var(--ink);font-size:13px}
+.ibhead .ibst{margin-left:auto}
+.ibrow.s-draft .ibst{color:#D97706;font-weight:600}
+.ibrow.s-replied .ibst{color:var(--good,#16a34a)}
+.ibrow.s-failed .ibst{color:var(--bad)}
+.ibtext{font-size:13.5px;overflow-wrap:anywhere}
+.ibdraft{font-size:13.5px;padding:8px 10px;border-radius:10px;background:var(--sel);overflow-wrap:anywhere}
+.ibsent,.ibnote{font-size:12.5px;color:var(--ink2);overflow-wrap:anywhere}
+.ibbtns{display:flex;gap:8px;flex-wrap:wrap}
+/* 5.1 输入框上方："X 正在输入…"（队友没开口前不出空框） */
+.typing{font-size:12.5px;color:var(--ink3);display:flex;align-items:center;gap:6px;padding:2px 0 8px 46px}
+.cvside .typing{padding:0 18px 6px}
+.typing .dots{display:inline-flex;gap:3px}
+.typing .dots i{width:5px;height:5px;border-radius:50%;background:currentColor;opacity:.35;animation:typdot 1.2s infinite}
+.typing .dots i:nth-child(2){animation-delay:.2s}.typing .dots i:nth-child(3){animation-delay:.4s}
+@keyframes typdot{0%,60%,100%{opacity:.25;transform:none}30%{opacity:.9;transform:translateY(-2px)}}
+@media (prefers-reduced-motion:reduce){.typing .dots i{animation:none;opacity:.6}}

@@ -3,6 +3,7 @@ import core from '../core.js';
 import * as Store from './store.ts';
 import * as Prov from './providers.ts';
 import * as Jobs from './jobs.ts';
+import * as Chat from './chat.ts';
 import './vendors.ts';
 
 const { T } = core;
@@ -19,6 +20,8 @@ export async function handle(x: Ctx): Promise<boolean> {
       case '/api/create/list': json({ canvases: Store.list() }); return true;
       case '/api/create/canvas': { const c = Store.load(String(q.get('id') || '')); if (!c) { json({ error: 'not found' }, 404); return true; } json(c); return true; }
       case '/api/create/providers': json({ providers: Prov.publicList() }); return true;
+      // 5.1 画布旁边的 Hola 对话框：这块画布的对话（没有就建一个），消息走 /api/conv/:id 和 SSE msg
+      case '/api/create/chat': { const c = Chat.chatOf(String(q.get('canvas') || '')); if (!c) { json({ error: 'not found' }, 404); return true; } json({ conv: c.id }); return true; }
       case '/api/create/file': {
         const f = Store.filePath(String(q.get('canvas') || ''), String(q.get('path') || ''));
         if (!f) { x.res.writeHead(404); x.res.end(); return true; }
@@ -38,7 +41,8 @@ export async function handle(x: Ctx): Promise<boolean> {
   switch (p) {
     case '/api/create/new': json(Store.create(b.title)); return true;
     case '/api/create/save': { const c = Store.update(String(b.id || ''), b); if (!c) { json({ error: 'not found' }, 404); return true; } json({ ok: true, updated: c.updated }); return true; }
-    case '/api/create/delete': Store.remove(String(b.id || '')); json({ ok: true }); return true;
+    case '/api/create/delete': Chat.dropChat(String(b.id || '')); Store.remove(String(b.id || '')); json({ ok: true }); return true;
+    case '/api/create/chat/send': { const err = Chat.send(String(b.canvas || ''), String(b.text || '')); json(err ? { error: err } : { ok: true }, err ? 400 : 200); return true; }
     case '/api/create/run': { const r = await Jobs.run(String(b.canvas || ''), String(b.node || '')); json(r, r.error ? 400 : 200); return true; }
     case '/api/create/stop': Jobs.stop(String(b.canvas || ''), String(b.node || '')); json({ ok: true }); return true;
     case '/api/create/reveal': { const d = Store.canvasDir(String(b.canvas || '')); if (d) x.openPath(d); json({ ok: !!d }); return true; }

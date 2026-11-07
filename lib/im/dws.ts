@@ -1,0 +1,184 @@
+// Hola · 钉钉官方命令行 dws（github.com/DingTalk-Real-AI/dingtalk-workspace-cli，Apache-2.0）的薄封装：
+// 找到它、扫码登录（你本人的身份）、实时收"@我"和"私聊我"、查未读 DING、以你本人的身份回消息。
+// 登录凭据由 dws 自己存进系统钥匙串，Hola 不碰。组织要先由管理员在开发者后台打开"CLI 访问管理"（官方共创阶段的要求）。
+// 输出约定按官方 dingtalk-event / dingtalk-chat 技能：--flatten -f ndjson 一行一个事件，stderr 出现 "[event] ready" 才算连上。
+// 2026-11-07 照文档写成，还没有用真钉钉跑过（未实测）。
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { spawn } from 'node:child_process';
+import core from '../core.js';
+import members from '../members.js';
+
+const { IS_WIN, DATA_DIR, T } = core;
+const { resolveCmd, winQuote, cleanEnv } = members;
+
+const WORK_DIR = path.join(DATA_DIR, 'dingtalk');
+fs.mkdirSync(WORK_DIR, { recursive: true });
+
+type Cli = { file: string; pre: string[]; shell: boolean };
+let cached: { at: number; cli: Cli | null } | null = null;
+export async function findCli(fresh?: boolean): Promise<Cli | null> {
+  if (!fresh && cached && Date.now() - cached.at < 60000) return cached.cli;
+  let cli: Cli | null = null;
+  const env = process.env.HOLA_DWS_CLI;
+  if (env) cli = /\.[cm]?js$/i.test(env) ? { file: process.execPath, pre: [env], shell: false } : { file: env, pre: [], shell: IS_WIN && /\.(cmd|bat)$/i.test(env) };
+  else {
+    const r = await resolveCmd('dws');
+    if (r) cli = { file: r.file, pre: [], shell: !!r.shell };
+  }
+  cached = { at: Date.now(), cli };
+  return cli;
+}
+const childEnv = () => ({ ...cleanEnv(), ...(process.env.HOLA_FAKE_DWS_DIR ? { HOLA_FAKE_DWS_DIR: process.env.HOLA_FAKE_DWS_DIR } : {}) });
+function spawnCli(cli: Cli, args: string[], o: any) {
+  const all = [...cli.pre, ...args];
+  if (cli.shell) return spawn(`"${cli.file}" ${all.map(winQuote).join(' ')}`, [], { ...o, shell: true, windowsHide: true });
+  return spawn(cli.file, all, { ...o, windowsHide: true, detached: !IS_WIN });
+}
+function parse(s: string) { const t = s.trim(); if (!t) return null; try { return JSON.parse(t); } catch (_) {} const i = t.lastIndexOf('\n{'); if (i >= 0) { try { return JSON.parse(t.slice(i + 1)); } catch (_) {} } return null; }
+
+export async function run(args: string[], timeout = 60000): Promise<{ code: number; json: any; error: string }> {
+  const cli = await findCli();
+  if (!cli) return { code: -1, json: null, error: T('这台电脑还没装钉钉命令行（dws）', 'The DingTalk CLI (dws) is not installed') };
+  return new Promise((resolve) => {
+    const child = spawnCli(cli, args, { cwd: WORK_DIR, env: childEnv(), stdio: ['ignore', 'pipe', 'pipe'] });
+    const out: Buffer[] = [], err: Buffer[] = [];
+    child.stdout.on('data', (d) => out.push(d));
+    child.stderr.on('data', (d) => err.push(d));
+    const timer = setTimeout(() => { try { child.kill(); } catch (_) {} }, timeout);
+    child.on('error', (e) => { clearTimeout(timer); resolve({ code: -1, json: null, error: e.message }); });
+    child.on('close', (code) => {
+      clearTimeout(timer);
+      const so = Buffer.concat(out).toString('utf8'), se = Buffer.concat(err).toString('utf8');
+      const json = parse(so), ej = parse(se);
+      const e = code === 0 ? '' : String((ej && (ej.error && (ej.error.message || ej.error))) || (json && json.error && (json.error.message || json.error)) || se.trim().split('\n').slice(-2).join(' ') || `exit ${code}`).slice(0, 300);
+      resolve({ code: code ?? -1, json, error: e });
+    });
+  });
+}
+
+// 登录了没有：dws auth status 成功 = 已登录
+export async function loggedIn() { const r = await run(['auth', 'status', '-f', 'json'], 20000); return r.code === 0 && !(r.json && r.json.loggedIn === false); }
+
+// 扫码登录（设备码，不用开浏览器回调）：读出授权网址给页面，等 dws 自己结束
+let login: { child: any; url: string; error: string; done: boolean; ok: boolean } | null = null;
+export const loginState = () => (login ? { url: login.url, error: login.error, done: login.done, ok: login.ok } : null);
+export async function startLogin(onDone: (ok: boolean) => void) {
+  if (login && !login.done) return { url: login.url };
+  const cli = await findCli();
+  if (!cli) return { error: T('这台电脑还没装钉钉命令行（dws）', 'The DingTalk CLI (dws) is not installed') };
+  const st = { child: null as any, url: '', error: '', done: false, ok: false };
+  login = st;
+  const child = spawnCli(cli, ['auth', 'login', '--device'], { cwd: WORK_DIR, env: childEnv(), stdio: ['pipe', 'pipe', 'pipe'] });
+  st.child = child;
+  let all = '';
+  const grab = (d: Buffer) => { all += d.toString('utf8'); const m = all.match(/https:\/\/[^\s"'<>]+/); if (m && !st.url) st.url = m[0]; };
+  child.stdout.on('data', grab);
+  child.stderr.on('data', grab);
+  const timer = setTimeout(() => { try { child.kill(); } catch (_) {} }, 15 * 60 * 1000);
+  child.on('error', (e) => { st.error = e.message; });
+  child.on('close', (code) => {
+    clearTimeout(timer);
+    st.done = true;
+    st.ok = code === 0;
+    if (!st.ok && !st.error) st.error = /CLI\s*访问|未开启|admin|管理员/i.test(all) ? T('你们组织还没开通钉钉 CLI：请管理员在钉钉开发者后台"CLI 访问管理"里打开，或者在登录页点"立即申请"', 'Your organization has not enabled the DingTalk CLI yet: ask an admin to turn on "CLI access" in the developer console, or apply on the sign-in page') : T('没有登录成功（超时或取消了）', 'Sign-in did not finish (timed out or cancelled)');
+    onDone(st.ok);
+  });
+  for (let i = 0; i < 50 && !st.url && !st.done; i++) await new Promise((r) => setTimeout(r, 100));
+  return st.url ? { url: st.url } : { error: st.error || T('钉钉命令行没有给出登录网址', 'The DingTalk CLI gave no sign-in link') };
+}
+
+// ---------------------------------------------------------------- 实时收消息（@我 / 私聊我）
+type Stream = { kind: string; child: any; ready: boolean; stopped: boolean; retry: number; error: string; timer: any };
+const streams = new Map<string, Stream>();
+export const streamState = () => Object.fromEntries([...streams].map(([k, s]) => [k, { ready: s.ready, error: s.error }]));
+export async function listen(kind: 'at-me' | 'all-direct', onEvent: (e: any) => void, onState: () => void) {
+  stop(kind);
+  const S: Stream = { kind, child: null, ready: false, stopped: false, retry: 0, error: '', timer: null };
+  streams.set(kind, S);
+  const start = async () => {
+    if (S.stopped) return;
+    const cli = await findCli();
+    if (!cli) { S.error = T('没装钉钉命令行', 'DingTalk CLI not installed'); onState(); return; }
+    const child = spawnCli(cli, ['event', '+listen-im', '--kind', kind, '--flatten', '-f', 'ndjson'], { cwd: WORK_DIR, env: childEnv(), stdio: ['pipe', 'pipe', 'pipe'] });
+    S.child = child;
+    let buf = '', ebuf = '';
+    child.stdout.setEncoding('utf8');
+    child.stderr.setEncoding('utf8');
+    child.stdout.on('data', (d) => {
+      buf += d;
+      let i;
+      while ((i = buf.indexOf('\n')) >= 0) {
+        const line = buf.slice(0, i).trim();
+        buf = buf.slice(i + 1);
+        if (line) { try { onEvent({ ...JSON.parse(line), _kind: kind }); } catch (_) {} }
+      }
+    });
+    child.stderr.on('data', (d) => {
+      ebuf = (ebuf + d).slice(-8000);
+      if (!S.ready && /\[event\]\s*ready/.test(ebuf)) { S.ready = true; S.error = ''; S.retry = 0; onState(); }
+    });
+    child.on('error', (e) => { S.error = e.message; });
+    child.on('close', (code) => {
+      S.child = null;
+      const was = S.ready;
+      S.ready = false;
+      if (S.stopped) { onState(); return; }
+      if (code !== 0) S.error = (ebuf.trim().split('\n').pop() || T(`钉钉连接断了（${code}）`, `DingTalk connection closed (${code})`)).slice(0, 300);
+      onState();
+      const wait = Math.min(300000, 5000 * 2 ** (was ? 0 : S.retry++));
+      S.timer = setTimeout(start, Number(process.env.HOLA_FEISHU_RETRY_MS) || wait);
+      if (S.timer.unref) S.timer.unref();
+    });
+  };
+  await start();
+}
+export function stop(kind?: string) {
+  for (const [k, S] of [...streams]) {
+    if (kind && k !== kind) continue;
+    S.stopped = true;
+    clearTimeout(S.timer);
+    if (S.child) { try { S.child.stdin.end(); } catch (_) {} const c = S.child; setTimeout(() => { if (c.exitCode === null) { try { c.kill('SIGTERM'); } catch (_) {} } }, 5000).unref(); }
+    streams.delete(k);
+  }
+}
+
+// 未读的 DING（没有实时事件，隔一会儿查一次）
+export async function unreadDings(): Promise<any[]> {
+  const r = await run(['ding', 'message', 'list', '--type', 'UNREAD', '--cursor', '0', '--format', 'json'], 30000);
+  if (r.code !== 0 || !r.json) return [];
+  const d = r.json.data || r.json.result || r.json;
+  return Array.isArray(d) ? d : (d.list || d.items || d.dingList || []);
+}
+
+// 以你本人的身份回：群用 conversation_id，单聊用对方的 open_dingtalk_id（官方"事件驱动回复的精确 ID 映射"）
+export async function replyAsUser(target: { group?: string; openId?: string }, text: string) {
+  const to = target.group ? ['--group', target.group] : target.openId ? ['--open-dingtalk-id', target.openId] : null;
+  if (!to) return { error: T('不知道回到哪里', 'No reply target') };
+  const r = await run(['chat', '+messages-send', '--as', 'user', ...to, '--text', text, '--format', 'json'], 30000);
+  return r.code === 0 ? { ok: true } : { error: r.error };
+}
+
+// 安装：有 npm 就用 npm 装官方包（Mac 装到 ~/.hola-tools，不用管理员密码）
+let installing: Promise<any> | null = null;
+export const isInstalling = () => !!installing;
+export function install(): Promise<{ ok?: boolean; error?: string }> {
+  if (installing) return installing;
+  installing = (async () => {
+    const npm = await resolveCmd('npm');
+    if (!npm) return { error: T('要先装 Node.js（nodejs.org 下载安装包，装好后重开 HolaBot）', 'Install Node.js first (nodejs.org), then reopen HolaBot') };
+    const args = ['install', '-g', ...(IS_WIN ? [] : ['--prefix', path.join(os.homedir(), '.hola-tools')]), 'dingtalk-workspace-cli@latest'];
+    return new Promise((resolve) => {
+      const env = { ...cleanEnv(), DWS_NO_SKILLS: '1' };
+      const child = npm.shell ? spawn(`"${npm.file}" ${args.map(winQuote).join(' ')}`, [], { shell: true, windowsHide: true, env }) : spawn(npm.file, args, { windowsHide: true, env });
+      let log = '';
+      child.stdout.on('data', (d) => { log = (log + d).slice(-4000); });
+      child.stderr.on('data', (d) => { log = (log + d).slice(-4000); });
+      const timer = setTimeout(() => { try { child.kill(); } catch (_) {} }, 10 * 60 * 1000);
+      child.on('error', (e) => { clearTimeout(timer); resolve({ error: e.message }); });
+      child.on('close', async (code) => { clearTimeout(timer); const cli = await findCli(true); resolve(code === 0 && cli ? { ok: true } : { error: T('没装上：', 'Install failed: ') + log.trim().split('\n').slice(-3).join(' ').slice(0, 300) }); });
+    });
+  })().finally(() => { installing = null; });
+  return installing;
+}

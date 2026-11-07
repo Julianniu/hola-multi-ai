@@ -129,9 +129,16 @@ export async function handle(req: any, res: any, url: URL, json: (o: any, code?:
         checkChanged();
         return done({ ok: true, id: savedId });
       }
+      // 5.1 老板改某个 Bot 记住的规矩（一行一条；工作记录不让改）
+      case '/api/bot/memory': {
+        const id = String(body.member || '');
+        if (!members[id]) return done({ error: 'no member' }, 404);
+        m82.setBotRules(id, Array.isArray(body.rules) ? body.rules : String(body.rules || '').split('\n'));
+        return done({ ok: true, ...m82.readBot(id) });
+      }
       case '/api/members/delete': {
         const i = customMembers.findIndex((x) => x.id === body.id);
-        if (i >= 0) { customMembers.splice(i, 1); saveCustomMembers(); buildMembers(); checkChanged(); }
+        if (i >= 0) { customMembers.splice(i, 1); saveCustomMembers(); buildMembers(); checkChanged(); m82.dropBot(String(body.id || '')); }
         return done({ ok: true });
       }
       // 读出这把 Key 能用的模型。Key 留空时用已保存的（只在地址没换的情况下，免得把 Key 发到别的网站）
@@ -167,6 +174,7 @@ export async function handle(req: any, res: any, url: URL, json: (o: any, code?:
         if (typeof body.showProcess === 'boolean') settings.showProcess = body.showProcess;
         if (typeof body.browserAsk === 'boolean') settings.browserAsk = body.browserAsk;
         if (typeof body.planConfirm === 'boolean') settings.planConfirm = body.planConfirm;
+        if (body.workMode === 'do' || body.workMode === 'confirm') settings.workMode = body.workMode;
         if (['auto', 'quality', 'balanced', 'saving'].includes(body.policy)) settings.policy = body.policy;
         // 聊天模式：主脑在界面上叫什么（默认 Hola）
         if (typeof body.mainName === 'string') settings.mainName = body.mainName.trim().slice(0, 20);

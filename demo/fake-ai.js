@@ -13,6 +13,7 @@ process.stdin.on('end', async () => {
   // HOLA_DEMO_DUMP=1：把收到的提示词写到 .hola/prompt-名字.txt；=all：每一次都追加到 .hola/prompts.log（改代码前后对比用）
   if (process.env.HOLA_DEMO_DUMP) {
     try {
+      fs.mkdirSync('.hola', { recursive: true });
       if (process.env.HOLA_DEMO_DUMP === 'all') fs.appendFileSync('.hola/prompts.log', `\n<<<<<PROMPT ${name}>>>>>\n${prompt}`);
       else fs.writeFileSync(`.hola/prompt-${name}.txt`, prompt);
     } catch (_) {}
@@ -75,8 +76,11 @@ function skillTag(p) {
 
 function reply(p) {
   const tag = skillTag(p);
-  if (tag) return tag + replyInner(p);
-  return replyInner(p);
+  const out = (tag || '') + replyInner(p);
+  // 5.1：老板说"记住…"，干活的回合在回复里写一行【记住】（Hola 收进这位队友自己的记忆）
+  const q = lastBoss(p);
+  const memo = p.includes('【记住】老板让你记住的事') && /记住[:：，,]?\s*(.+)/.exec(q);
+  return memo ? `${out}\n【记住】${memo[1].replace(/[。.!！]+$/, '').trim()}` : out;
 }
 
 function replyInner(p) {
@@ -196,6 +200,46 @@ Gemini 和 Claude 认为不先看真实反馈，成本也估不准；Codex 认�
     if (/退回/.test(q)) return `【验收】退回\n表格少了预算一列。\n\n@Codex 补上预算这一列。`;
     return `【验收】通过\n结论要点.csv 核对过了，三条要点和负责人都对，可以直接用。`;
   }
+  // 5.1 创作画布旁边的对话框：写一行【出图】。"换成 / 再来"就在已有的节点上再生成；有素材就拿第一张当参考
+  if (p.includes('在创作画布旁边的对话框里跟你说话')) {
+    const asset = (p.match(/^- 素材「([^」]+)」/m) || [])[1] || '';
+    const node = (p.match(/^- 生成节点「([^」]+)」/m) || [])[1] || '';
+    const again = node && /换成|再来|再出|改成/.test(q);
+    const name = again ? node : '主图';
+    return `好，${again ? '在「' + name + '」上改一版' : '先出一版看看'}。\n【出图】${name}｜｜1:1｜${/两张|2 张/.test(q) ? 2 : 1}｜${q}，产品居中，柔和自然光，干净背景，电商主图质感｜${asset}`;
+  }
+  // 5.1 钉钉 / 飞书里找老板的消息：先一句汇总，再每条一个标签（收到吗 → 直接回；问时间 → 起草等老板批；要表格 → 交给帮手）
+  if (p.includes('钉钉 / 飞书里有人找老板')) {
+    const items = [...p.matchAll(/^#(\d+) \[[^\]]*\] ([^（\n]*?)(?: @老板)?（[^）]*）：(.*)$/gm)].map((m) => ({ n: m[1], who: m[2], text: m[3] }));
+    const helper = (p.match(/@帮手（([^）、]+)/) || [])[1] || 'Codex';
+    const lines = items.map((x) => /收到吗|收到了吗/.test(x.text) ? `【回复】#${x.n}｜直接发｜收到，谢谢`
+      : /表格|数据/.test(x.text) ? `@${helper} 把${x.who}要的数据做成表格（#${x.n}）\n【回复】#${x.n}｜等老板批｜在弄了，做好发你`
+      : /什么时候|[?？]/.test(x.text) ? `【回复】#${x.n}｜等老板批｜周三前给你`
+      : `【知会】#${x.n} ${x.who}的通知`);
+    return `这批有 ${items.length} 条消息，${lines.filter((l) => /等老板批/.test(l)).length} 条要你拿主意。\n${lines.join('\n')}`;
+  }
+  if (p.includes('交给队友的活已经做完了')) {
+    const ns = [...p.matchAll(/^#(\d+) \[/gm)].map((m) => m[1]);
+    return `做好了，回复已经替你写好，等你点发送。\n${ns.map((n) => `【回复】#${n}｜等老板批｜做好了：三条要点和负责人都整理好了，文件我稍后发你`).join('\n')}`;
+  }
+  // 5.1 老板在主脑私聊里处理等他批的回复："第 N 条就这么回 / 不用回"
+  if (p.includes('【等老板批的外部消息回复】')) {
+    const mm = q.match(/第\s*(\d+)\s*条/);
+    if (mm && /不用回/.test(q)) return `好，那条不回了。\n【不用回】#${mm[1]}`;
+    if (mm) {
+      const draft = (p.match(new RegExp('^#' + mm[1] + ' [^\\n]*\\n　草稿：([^\\n]*)', 'm')) || [])[1] || '好的';
+      const body = (q.match(/改成[:：]?\s*(.+)$/) || [])[1] || draft;
+      return `好，发了。\n【回复】#${mm[1]}｜直接发｜${body.replace(/[。.]+$/, '')}`;
+    }
+  }
+  // 5.1 群里直接发：Hola 挑一个负责人（群里第一位不是自己、这次参与的队友）
+  if (p.includes('负责把这件事交给群里最合适的人')) {
+    if (/^(hi|hello|你好|大家好|在吗)/i.test(q)) return `老板好，大家都在，有事直接说。`;
+    const roster = (p.match(/团队成员：\n([\s\S]*?)\n\n/) || [])[1] || '';
+    const pick = roster.split('\n').map((l) => l.match(/^- ([^：（]+)(（就是你）)?：/)).filter((x) => x && !x[2]).map((x) => x[1].trim())
+      .find((n) => !roster.split('\n').find((l) => l.startsWith('- ' + n + '：') && /这次没有参与|当前不在线/.test(l)));
+    return pick ? `这件事交给 @${pick}：${q}，做完把结果发在群里。` : `我来答：${q}。`;
+  }
   // 主脑直接回答：要做表时交给帮手
   if (p.includes('由你（主脑）直接回答')) {
     // 聊天模式：主脑私聊里有事项在办，老板说要改，就判断成改那一件
@@ -205,6 +249,15 @@ Gemini 和 Claude 认为不先看真实反馈，成本也估不准；Codex 认�
       const base = (q.match(/以\s*([A-Za-z]+)\s*为底座/) || [])[1] || 'Claude';
       return `好，给你建好了，去侧栏的私聊里找它吧。\n【新队友】营销专家｜${base}｜营销专家：擅长直播带货的选品、话术和投放复盘，说话直接，给能马上照做的建议`;
     }
+    // 5.1：老板让主脑到点提醒他。"马上提醒"= 这一分钟（测试用，立刻就到点），别的 = 明天 9 点
+    if (p.includes('【设提醒】') && /提醒我/.test(q)) {
+      const now = new Date(), d = /马上提醒/.test(q) ? now : new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 9, 0);
+      const pad = (n) => String(n).padStart(2, '0');
+      const what = (q.match(/提醒我(.+)$/) || [])[1] || '看一下进度';
+      return `好的，到点我叫你。\n【提醒】${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}｜${what.replace(/[。.!！]+$/, '').trim()}｜${/每天/.test(q) ? '每天' : ''}`;
+    }
+    // 5.1：老板要出图 → 去画布那边做
+    if (p.includes('【去画布】老板要出图') && /海报|封面|主图|出图|做张图|画一张/.test(q)) return `好，我去画布那边弄。\n【去画布】${q.replace(/^(帮我|给我)/, '').slice(0, 12)}｜${q}`;
     if (/^(hi|hello|你好|大家好|在吗)/i.test(q)) return `老板好，${name} 在线，随时可以开工。`;
     const helper = (p.match(/@帮手（([^）、]+)/) || [])[1];
     if (/表格|做表/.test(q) && helper) return `要点我来定：明确目标人群、设定成本上限、参考外部反馈。\n\n@${helper} 把这三条要点做成表格。`;
