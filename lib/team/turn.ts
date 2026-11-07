@@ -10,6 +10,7 @@ import m203 from '../convs.js';
 const { TEXT_DIR, activeIds, addProc, childrenOf, clearDraft, broadcastConvList, broadcastState, clip, convDir, convSummary, convertOffice, convs, createConv, ensureAllGroup, ensureHub, fileInfo, listFiles, memTemplate, nameOf, newMsg, readMemory, rt, saveConv, sys, update, imageNoteRel, textVersionRel } = m203;
 import m204 from '../library.js';
 const { attachFromLibrary } = m204;
+import officeCli from '../office-cli.js';
 import m205 from '../browser.js';
 const { revokeConv, setPlanAllow } = m205;
 import m206 from '../mcp.js';
@@ -181,6 +182,7 @@ export function stopConv(c, note?, boss?) {
   r.children.clear();
   revokeConv(c.id);
   revokeMcpConv(c.id);
+  officeCli.revokeCliConv(c.id);
   revokeTeamConv(c.id);
   r.working.clear();
   r.running = false;

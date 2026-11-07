@@ -39,6 +39,7 @@ const { BUILD } = m111;
 import m112 from '../browser.js';
 const { answerAsk, browserState, callTool } = m112;
 import mcp from '../mcp.js';
+import officeCli from '../office-cli.js';
 import account from '../account.js';
 import * as code from '../code/routes.ts';
 import * as create from '../create/routes.ts';
@@ -137,6 +138,7 @@ function onListening() {
   // 定期体检（wick health）：启动 1 分钟后一次，之后每 6 小时（演示模式不跑）
   if (wick('health') && !process.argv.includes('--demo')) { setTimeout(() => runHealth().catch(() => {}), 60000).unref(); setInterval(() => runHealth().catch(() => {}), 6 * 3600e3).unref(); }
   startEnvProbe();
+  officeCli.startOfficeCli();
   // 搜索索引（本机数据库）：启动 3 秒后在后台对一遍，不拖慢打开
   setTimeout(() => searchDb.syncAll([...convs.values()]), 3000).unref();
 }

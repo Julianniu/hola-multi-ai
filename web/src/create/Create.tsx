@@ -406,7 +406,7 @@ function ModelSettings() {
                 {p.get ? <a className="lk" href={p.get} target="_blank" rel="noreferrer">{t('去拿 Key ↗', 'Get a key ↗')}</a> : null}
                 {msg[p.id] ? <span className="msg" style={{ color: msg[p.id].ok ? 'var(--ok)' : 'var(--bad)' }}>{msg[p.id].text}</span> : null}
               </div>
-              <p className="muted" style={{ fontSize: 12, marginTop: 10 }}>{t('“保存并测试”会真的生成一张很小的测试图（大约花几分钱）；只有视频模型的不测。', '“Save and test” makes one small test image (costs a little); video-only providers are not tested.')}</p>
+              <p className="muted" style={{ fontSize: 12, marginTop: 10 }}>{p.hint || t('“保存并测试”会真的生成一张很小的测试图（大约花几分钱）；只有视频模型的不测。', '“Save and test” makes one small test image (costs a little); video-only providers are not tested.')}</p>
             </div>
           ) : null}
         </div></dialog>

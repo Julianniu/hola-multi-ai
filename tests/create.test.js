@@ -5,6 +5,7 @@ const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('fs');
 const http = require('http');
+const os = require('os');
 const path = require('path');
 const { startHola, freePort, sleep } = require('./helpers');
 
@@ -106,4 +107,31 @@ test('创作模式：画布、素材、生成、Key 保密', async () => {
     await h.api('create/delete', { id: c.id });
     assert.ok(!fs.existsSync(path.join(h.workspace, '创作', c.id)));
   } finally { srv.close(); await h.stop(); }
+});
+
+test('本机扩展：用户文件夹里的模型能登记、有自己的测试；坏文件不影响别的模型', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hola-plugins-'));
+  fs.writeFileSync(path.join(dir, 'broken.mjs'), 'throw new Error("坏的");\n');
+  fs.writeFileSync(path.join(dir, 'mine.mjs'), `export default function ({ register, helpers }) {
+    register({ id: 'mine', name: '本机模型', mark: 'M', color: '#000', get: '', fields: [], tested: true, hint: '不用填 Key',
+      models: [{ id: 'm1', name: 'M1', kind: 'image', refs: 2, maxN: 2 }],
+      async test() { return '本机扩展能用'; },
+      async image(_c, req) { return { files: [{ b64: 'iVBORw0KGgo=', mime: 'image/png' }] }; } }, true);
+  }\n`);
+  const h = await startHola({ env: { HOLA_CREATE_PLUGINS: dir } });
+  try {
+    let list = [];
+    for (let i = 0; i < 50 && !list.some((p) => p.id === 'mine'); i++) { list = (await h.api('create/providers')).providers; await sleep(100); }
+    assert.equal(list[0].id, 'mine', '排在最前面');
+    assert.equal(list[0].hint, '不用填 Key');
+    assert.ok(list.some((p) => p.id === 'ark'), '别的模型还在');
+    assert.equal((await h.api('create/key', { provider: 'mine', fields: {} })).ok, true);
+    const t = await h.api('create/test', { provider: 'mine' });
+    assert.equal(t.note, '本机扩展能用', '用扩展自己的测试，不生成图片');
+    const c = await h.api('create/new', { title: 'x' });
+    await h.api('create/save', { id: c.id, nodes: [{ id: 'g', type: 'gen', position: { x: 0, y: 0 }, data: { kind: 'image', model: 'mine:m1', prompt: '猫', n: 1, ratio: '1:1' } }], edges: [] });
+    await h.api('create/run', { canvas: c.id, node: 'g' });
+    const { r } = await waitRun(h, c.id, 'g');
+    assert.equal(r.status, 'done');
+  } finally { await h.stop(); fs.rmSync(dir, { recursive: true, force: true }); }
 });

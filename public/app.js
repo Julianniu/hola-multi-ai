@@ -736,10 +736,10 @@ function renderBrowser(){
   const asks=b.asks||[];
   if(asks.length>webAsks&&!document.hasFocus()&&window.holaDesktop&&window.holaDesktop.attention) window.holaDesktop.attention();
   webAsks=asks.length;
-  $('#bAsks').innerHTML=asks.map(a=>`<div class="bask" data-id="${esc(a.id)}"><div class="bq"><b data-raw>${esc(a.name)}</b> <span>${a.kind==='mcp'?t('想用外部工具'):t('想在内置浏览器里操作')}</span></div><div class="bd" data-raw>${esc(a.detail)}</div>${a.convTitle?`<div class="bc"><span>来自对话</span> <span data-raw>${esc(a.convTitle)}</span></div>`:''}<div class="bb"><button class="btn pri" data-bans="once">允许</button><button class="btn" data-bans="conv">这个对话都允许</button><button class="btn" data-bans="no">不允许</button></div></div>`).join('');
+  $('#bAsks').innerHTML=asks.map(a=>`<div class="bask" data-id="${esc(a.id)}"><div class="bq"><b data-raw>${esc(a.name)}</b> <span>${a.kind==='mcp'?t('想用外部工具'):a.kind==='cli'?t('想用飞书 / 钉钉命令改东西'):t('想在内置浏览器里操作')}</span></div><div class="bd" data-raw>${esc(a.detail)}</div>${a.convTitle?`<div class="bc"><span>来自对话</span> <span data-raw>${esc(a.convTitle)}</span></div>`:''}<div class="bb"><button class="btn pri" data-bans="once">允许</button><button class="btn" data-bans="conv">这个对话都允许</button><button class="btn" data-bans="no">不允许</button></div></div>`).join('');
   $('#bAsks').querySelectorAll('[data-bans]').forEach(btn=>btn.onclick=()=>{ btn.closest('.bask').classList.add('done'); api('browser/answer',{id:btn.closest('.bask').dataset.id,answer:btn.dataset.bans}) });
   // 队友要点网页了：把浏览器打开，让你看到它要点的是哪个网页
-  if(asks.some(a=>a.kind!=='mcp')&&!webOn) openBrowser();
+  if(asks.some(a=>a.kind!=='mcp'&&a.kind!=='cli')&&!webOn) openBrowser();
 }
 // 1.2 起直接发送由主脑回答：第一次打开时提示一下新用法
 if(!store.get('hola.notice40')) $('#v12Notice').hidden=false;
@@ -1225,27 +1225,67 @@ document.addEventListener('keydown',e=>{ if(e.key==='Escape'&&!$('#setPage').hid
 
 // ---------- 连接：外部工具（MCP）
 let mcpEditing=null;
-async function loadMcp(){ try{ S.mcp=await (await fetch('/api/mcp')).json() }catch(_){ S.mcp={servers:[],presets:[]} } renderMcp() }
+async function loadMcp(){ try{ S.mcp=await (await fetch('/api/mcp')).json() }catch(_){ S.mcp={servers:[],presets:[]} } try{ S.officeCli=await (await fetch('/api/office-cli')).json() }catch(_){} renderMcp(); api('office-cli',{action:'refresh'}) }
 const ASK_LABEL={write:'会改动的先问我',always:'每次都问我',never:'不问'};
 // 应用的 logo（public/apps 里）；没有的用名字第一个字
 const appLogo=(logo,name,px)=>logo?`<img class="alogo" src="/apps/${esc(logo)}.png" alt="" style="--s:${px}px">`:`<span class="alogo txt" style="--s:${px}px" data-raw>${esc(String(name||'M').replace(/^[（(]/,'').slice(0,1))}</span>`;
+// 飞书 CLI / 钉钉 dws：不是 MCP，单独一块（装、登录、状态都在 #mcpForm 里）
+let cliOpen='', cliSeen='';
+const cliTools=()=>{ const o=S.officeCli||{}; return o.on?(o.tools||[]):[] };
+const cliById=id=>cliTools().find(x=>x.id===id);
+const cliWho=x=>[x.org,x.user].filter(Boolean).join(' · ');
+const cliTag=x=>x.signedIn?t('已登录'):x.installed?t('已安装，未登录'):t('官方 CLI');
+const cliState=x=>x.busy==='install'?t('正在安装…'):x.busy==='login'?t('正在登录…'):x.busy==='skills'?t('正在更新技能…'):x.busy==='logout'?t('正在退出…'):x.signedIn?(cliWho(x)||t('已登录')):x.installed?(x.unknown?t('登录状态看不清，点"管理"重新登录'):t('已安装，未登录')):t('没装');
+function cliForm(id){
+  const x=cliById(id); if(!x) return;
+  cliOpen=id; mcpEditing=null;
+  const busy=!!x.busy;
+  const step=x.busy==='login'?(x.stage==='app'?t('第 1 步：在网页上建一个飞书应用（点一下就好）'):x.id==='lark'?t('第 2 步：授权 Hola 用你的身份操作飞书'):t('选你的组织并授权')):'';
+  const link=x.url?`<a class="btn pri" href="${esc(x.url)}" target="_blank" rel="noopener">${t('打开授权页面')} ↗</a>`:'';
+  const code=x.code?`<div class="help">${t('页面上要填的代码：')}<b data-raw>${esc(x.code)}</b></div>`:'';
+  $('#mcpForm').innerHTML=`<div class="mfhead">${appLogo(x.logo,x.name,32)}<b data-raw>${esc(x.name)}</b>${x.version?`<span class="st" data-raw>v${esc(x.version)}</span>`:''}<span class="sp"></span><a class="btn small" href="${esc(x.link)}" target="_blank" rel="noopener">${t('说明文档')}</a>${x.admin?`<a class="btn small" href="${esc(x.admin)}" target="_blank" rel="noopener">${t('管理员开通')} ↗</a>`:''}</div>
+    <div class="help" data-raw>${esc(x.help)}</div>
+    <div class="cliline"><span>${t('状态')}</span><b data-raw>${esc(cliState(x))}</b></div>
+    ${x.busy==='install'&&x.log?`<div class="help" data-raw>${esc(x.log)}</div>`:''}
+    ${step?`<div class="help">${esc(step)}</div>`:''}${code}
+    ${x.signedIn?`<div class="cliline"><span>${t('官方技能')}</span><b>${x.skills}</b><button type="button" class="btn small" data-cli="skills" ${busy?'disabled':''}>${t('更新技能')}</button></div>
+    <label class="cliline"><span>${t('让队友用')}</span><input type="checkbox" id="cliOn" ${x.enabled?'checked':''}><em>${t('要打开"完全权限"的队友才能用')}</em></label>`:''}
+    ${x.note?`<div class="help" data-raw>${esc(x.note)}</div>`:''}
+    ${x.error?`<div class="testres bad" data-raw>${esc(x.error)}</div>`:''}
+    <div class="mfbtns">${link}${x.busy==='install'||x.busy==='login'?`<button type="button" class="btn" data-cli="cancel">${t('取消')}</button>`:!x.installed?`<button type="button" class="btn pri" data-cli="install">${t('安装')}</button>`:x.signedIn?`<button type="button" class="btn" data-cli="login" ${busy?'disabled':''}>${t('重新授权')}</button><button type="button" class="btn danger" data-cli="logout" ${busy?'disabled':''}>${t('退出登录')}</button>`:`<button type="button" class="btn pri" data-cli="login" ${busy?'disabled':''}>${t('登录')}</button>`}<span class="sp"></span><button type="button" class="btn" id="cliClose">${t('收起')}</button></div>`;
+  $('#mcpForm').hidden=false;
+  // 拿到授权网址就打开一次（系统浏览器）
+  if(x.url&&x.url!==cliSeen){ cliSeen=x.url; window.open(x.url,'_blank','noopener') }
+  $('#mcpForm').querySelectorAll('[data-cli]').forEach(b=>b.onclick=async()=>{
+    const action=b.dataset.cli;
+    if(action==='logout'&&!await ask(t('退出登录？')+'\n\n'+t('队友就不能再用它了，之后可以重新登录。'),{ok:'退出登录',tone:'warn'})) return;
+    await api('office-cli',{action,id});
+  });
+  const on=$('#cliOn'); if(on) on.onchange=()=>api('office-cli',{action:'toggle',id,on:on.checked});
+  $('#cliClose').onclick=()=>{ cliOpen=''; $('#mcpForm').hidden=true };
+}
+function cliAlert(a){ try{ if(window.Notification&&Notification.permission==='granted'){ const n=new Notification(a.title,{body:a.text||''}); n.onclick=()=>window.focus() } else if(window.holaDesktop&&window.holaDesktop.attention) window.holaDesktop.attention() }catch(_){} toast(a.title) }
+$('#mcpList').addEventListener('change',e=>{ const c=e.target.closest('[data-clisw]'); if(!c) return; const id=c.closest('[data-cliacc]').dataset.cliacc, k=c.dataset.clisw; if(k==='alerts'&&c.checked&&window.Notification&&Notification.permission==='default') Notification.requestPermission(); api('office-cli',{action:'set',id,[k]:c.checked}) });
+function cliRefresh(){ if($('#skillPacks')) renderPacks(); if(!$('#settings').open||setSec!=='connect') return; renderMcp(); if(cliOpen) cliForm(cliOpen) }
 let mkCat='';
 function renderMarket(){
   const m=S.mcp||{presets:[],cats:[]}, q=($('#mkSearch').value||'').trim().toLowerCase();
   $('#mkCats').innerHTML=[['',t('全部')],...(m.cats||[])].map(([k,v])=>`<button type="button" class="mkcat${k===mkCat?' on':''}" data-cat="${esc(k)}">${esc(v)}</button>`).join('');
   const list=(m.presets||[]).filter(p=>(!mkCat||p.cat===mkCat)&&(!q||(p.name+' '+(p.desc||'')+' '+p.key).toLowerCase().includes(q)));
-  $('#mkGrid').innerHTML=list.length?list.map(p=>`<button type="button" class="mkcard" data-key="${esc(p.key)}">${appLogo(p.logo,p.name,36)}<span class="mkt1"><b data-raw>${esc(p.name)}</b><span data-raw>${esc(p.desc||'')}</span></span>${p.expires?`<em class="mktag">${esc(t('授权 '+p.expires+' 天'))}</em>`:p.kind==='stdio'?`<em class="mktag">${t('要 Node.js')}</em>`:''}</button>`).join(''):`<div class="mcpempty">${t('没找到。可以选"自己填"里的远程网址或本机命令。')}</div>`;
+  const clis=cliTools().filter(p=>(!mkCat||mkCat==='office')&&(!q||(p.name+' '+p.desc+' '+p.cmd+' cli').toLowerCase().includes(q)));
+  $('#mkGrid').innerHTML=clis.map(p=>`<button type="button" class="mkcard" data-clicard="${esc(p.id)}">${appLogo(p.logo,p.name,36)}<span class="mkt1"><b data-raw>${esc(p.name)}</b><span data-raw>${esc(p.desc)}</span></span><em class="mktag">${esc(cliTag(p))}</em></button>`).join('')+(list.length?list.map(p=>`<button type="button" class="mkcard" data-key="${esc(p.key)}">${appLogo(p.logo,p.name,36)}<span class="mkt1"><b data-raw>${esc(p.name)}</b><span data-raw>${esc(p.desc||'')}</span></span>${p.expires?`<em class="mktag">${esc(t('授权 '+p.expires+' 天'))}</em>`:p.kind==='stdio'?`<em class="mktag">${t('要 Node.js')}</em>`:''}</button>`).join(''):clis.length?'':`<div class="mcpempty">${t('没找到。可以选"自己填"里的远程网址或本机命令。')}</div>`);
 }
 $('#mcpAdd').onclick=()=>{ $('#mcpForm').hidden=true; renderMarket(); $('#mcpMarket').scrollIntoView({block:'start',behavior:'smooth'}); $('#mkSearch').focus({preventScroll:true}) };
 $('#mkSearch').oninput=renderMarket;
 $('#mkCats').onclick=e=>{ const b=e.target.closest('[data-cat]'); if(!b) return; mkCat=b.dataset.cat; renderMarket() };
-$('#mkGrid').onclick=e=>{ const b=e.target.closest('[data-key]'); if(!b) return; const p=((S.mcp||{}).presets||[]).find(x=>x.key===b.dataset.key); if(!p) return; mcpForm(null,p); $('#mcpForm').scrollIntoView({block:'start',behavior:'smooth'}) };
+$('#mkGrid').onclick=e=>{ const cc=e.target.closest('[data-clicard]'); if(cc){ cliForm(cc.dataset.clicard); $('#mcpForm').scrollIntoView({block:'start',behavior:'smooth'}); return } cliOpen=''; const b=e.target.closest('[data-key]'); if(!b) return; const p=((S.mcp||{}).presets||[]).find(x=>x.key===b.dataset.key); if(!p) return; mcpForm(null,p); $('#mcpForm').scrollIntoView({block:'start',behavior:'smooth'}) };
 function daysLeft(at){ return Math.max(0,Math.ceil((at-Date.now())/864e5)) }
 function renderMcp(){
   const m=S.mcp||{servers:[],presets:[]};
   renderMarket();
   const brains=S.members.filter(x=>x.enabled);
-  $('#mcpList').innerHTML=m.servers.length?m.servers.map(s=>{
+  const cliRows=cliTools().filter(x=>x.installed).map(x=>x.signedIn&&!x.busy?`<div class="mcpitem cliacc" data-cliacc="${esc(x.id)}"><div class="mh">${appLogo(x.logo,x.name,32)}<b data-raw>${esc(x.account)}</b><span class="st" data-raw>${esc(cliWho(x))}</span><span class="clitag">${x.write?t('可以改动'):t('信息读取')}</span><span class="sp"></span><button type="button" class="btn" data-clido="logout">${t('退出登录')}</button><button type="button" class="btn" data-clido="refresh">${t('刷新')}</button><button type="button" class="btn" data-clido="manage">${t('管理')}</button></div><div class="clides">${x.write?t('队友可以用你的身份查看和改动；改文档之前 Hola 会先问你，发给别人的消息每条都问。'):t('队友可以用你的身份只读查询通讯录、日程、待办、审批、文档等；不会发消息或改动任何数据。')}</div><label class="clisw"><input type="checkbox" data-clisw="write" ${x.write?'checked':''}><span>${t('允许改动：发消息、改文档，动手前先问我')}</span></label>${x.alertsOk?`<label class="clisw"><input type="checkbox" data-clisw="alerts" ${x.alerts?'checked':''}><span>${t('实时提醒：有人 @ 我、新的待审批、指派给我的待办，弹系统通知，队友也能看到')}</span></label>${x.alertError?`<div class="err" data-raw>${esc(x.alertError)}</div>`:''}${x.alerts&&x.recent.length?`<div class="clirecent">${x.recent.map(a=>`<div data-raw>${esc(a.title)}${a.text?' · '+esc(a.text):''}</div>`).join('')}</div>`:''}`:''}</div>`:`<div class="mcpitem" data-cliitem="${esc(x.id)}"><div class="mh">${appLogo(x.logo,x.name,22)}<b data-raw>${esc(x.name)}</b><span class="st ${x.error?'bad':''}" data-raw>${esc(cliState(x))}</span><span class="sp"></span><button type="button" class="btn">${t('管理')}</button></div></div>`).join('');
+  $('#mcpList').innerHTML=cliRows+(m.servers.length?m.servers.map(s=>{
     const st=s.testing?t('正在连接…'):s.error?t('连不上'):s.tools.length?`${s.tools.filter(x=>!x.off).length} / ${s.tools.length} ${t('个工具')}`:t('还没测试');
     const who=s.who==='all'?'all':'some';
     const auth=s.reauth?`<span class="reauth">${t('需要重新授权')}</span>${s.get?`<a class="getkey" href="${esc(s.get)}" target="_blank" rel="noopener">${t('去重新拿')}</a>`:''}`:s.expiresAt?`<span class="st">${esc(t('授权还剩 '+daysLeft(s.expiresAt)+' 天'))}</span>`:'';
@@ -1258,10 +1298,12 @@ function renderMcp(){
         ${who==='some'?brains.map(b=>`<label><input type="checkbox" data-mmem="${esc(b.id)}" ${(s.who||[]).includes(b.id)?'checked':''}><span data-raw>${esc(b.name)}</span></label>`).join(''):''}
         <span style="margin-left:auto">${t('动手前')}</span><select data-mask>${Object.entries(ASK_LABEL).map(([k,v])=>`<option value="${k}" ${s.ask===k?'selected':''}>${t(v)}</option>`).join('')}</select></div>
     </div>`;
-  }).join(''):`<div class="mcpempty">${t('还没有接任何应用。从下面的应用市场挑一个，比如钉钉、飞书、企业微信。')}</div>`;
+  }).join(''):cliRows?'':`<div class="mcpempty">${t('还没有接任何应用。从下面的应用市场挑一个，比如钉钉、飞书、企业微信。')}</div>`);
 }
 const mcpById=id=>((S.mcp||{}).servers||[]).find(s=>s.id===id);
 $('#mcpList').addEventListener('click',async e=>{
+  const cd=e.target.closest('[data-clido]'); if(cd){ const id=cd.closest('[data-cliacc]').dataset.cliacc, what=cd.dataset.clido; if(what==='manage'){ cliForm(id); $('#mcpForm').scrollIntoView({block:'start',behavior:'smooth'}) } else if(what==='refresh') await api('office-cli',{action:'refresh',id}); else if(await ask(t('退出登录？')+'\n\n'+t('队友就不能再用它了，之后可以重新登录。'),{ok:'退出登录',tone:'warn'})) await api('office-cli',{action:'logout',id}); return }
+  const ci=e.target.closest('[data-cliitem]'); if(ci){ cliForm(ci.dataset.cliitem); $('#mcpForm').scrollIntoView({block:'start',behavior:'smooth'}); return }
   const it=e.target.closest('.mcpitem'); if(!it) return; const s=mcpById(it.dataset.id); if(!s) return;
   if(e.target.closest('[data-mtest]')){ s.testing=true; renderMcp(); await api('mcp/test',{id:s.id}); await loadMcp() }
   else if(e.target.closest('[data-medit]')) mcpForm(s);
@@ -1334,7 +1376,13 @@ function mcpPaste(){
 // ---------- team manager
 // ---------------- 技能库
 let editingSkill=null;
-function openSkills(){ renderSkills(); if(!$('#skillsDlg').open) $('#skillsDlg').showModal() }
+// 飞书 CLI / 钉钉 dws 的官方技能包：不进下面的普通技能，单独一行，在设置 → 连接里更新
+function renderPacks(){
+  let el=$('#skillPacks');
+  if(!el){ el=document.createElement('div'); el.id='skillPacks'; $('#skillList').before(el) }
+  el.innerHTML=cliTools().filter(x=>x.skills).map(x=>`<div class="mcpitem"><div class="mh">${appLogo(x.logo,x.name,22)}<b data-raw>${esc(x.name)}</b><span class="st">${t('官方技能包')} · ${x.skills}</span><span class="sp"></span><span class="st">${t('登录后，能运行命令的队友干活时才用')}</span></div></div>`).join('');
+}
+function openSkills(){ renderSkills(); renderPacks(); fetch('/api/office-cli').then(r=>r.json()).then(j=>{ S.officeCli=j; renderPacks() }).catch(()=>{}); if(!$('#skillsDlg').open) $('#skillsDlg').showModal() }
 function renderSkills(){
   const list=S.skills||[];
   $('#skillList').innerHTML = list.length ? list.map(k=>{
@@ -1916,6 +1964,8 @@ function connect(){
     else if(ev.type==='hints'){ if(ev.conv===S.cur&&S.conv){ S.conv.ruleHints=ev.hints; renderHints() } }
     else if(ev.type==='board'){ if(ev.conv===S.cur&&S.conv){ S.conv.board=ev.board; renderBoard() } else if(S.kids.has(ev.conv)){ S.kids.get(ev.conv).board=ev.board; if(S.conv&&S.conv.kind==='hub'){ renderBoard(); refreshTaskCards() } } else foldsSoon() }
     else if(ev.type==='child'){ if(ev.parent===S.cur&&S.conv){ S.kids.set(ev.conv.id,{...ev.conv,messages:[],board:null}); if(S.conv.kind==='group'){ const g=$('#feed .ghint'); if(g) g.remove(); feedFor(ev.conv.id) } else renderBoard() } }
+    else if(ev.type==='officeCli'){ S.officeCli=ev.officeCli; cliRefresh() }
+    else if(ev.type==='officeAlert') cliAlert(ev.alert);
     else if(ev.type==='mcp'){ S.mcp=ev.mcp; renderConnIcons(); if($('#settings').open&&setSec==='connect'&&!(document.activeElement&&document.activeElement.closest('#mcpForm'))) renderMcp() }
     else if(ev.type==='browser'){ S.browser=ev.browser; renderBrowser() }
     else if(ev.type==='proc'){ if(ev.conv===S.cur||S.kids.has(ev.conv)) addStep(ev.id,ev.item,ev.conv) }

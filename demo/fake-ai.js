@@ -26,6 +26,13 @@ process.stdin.on('end', async () => {
   if (process.env.HOLA_DEMO_QUOTA === name) { process.stderr.write('Error: usage limit reached for this account (429)\n'); process.exit(1); }
   if (process.env.HOLA_DEMO_SLOW_WORK && /@ 了你|老板点名让你来做|老板按顺序点名/.test(prompt)) await sleep(Number(process.env.HOLA_DEMO_SLOW_WORK));
   process.stderr.write(`（演示模式）${name} 在按剧本回答\n`);
+  // 演示 / 测试飞书 CLI、钉钉 dws 那道关：聊天里写【演示命令】后面跟命令，假队友就真的在命令行里运行它（走 PATH，和真队友一样）
+  const run = !prompt.includes('记忆整理员') && /【演示命令】([^\n]+)/.exec(prompt);
+  if (run) {
+    const r = require('child_process').spawnSync(run[1], { shell: true, encoding: 'utf8', env: process.env });
+    process.stdout.write(`（演示模式）运行了 ${run[1]}，退出码 ${r.status}\n${(r.stdout || '').trim()}\n${(r.stderr || '').trim()}\n`);
+    return;
+  }
   process.stdout.write(reply(prompt) + '\n');
 });
 

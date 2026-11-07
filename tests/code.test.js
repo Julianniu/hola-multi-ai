@@ -115,6 +115,6 @@ test('编程模式：打开项目、改文件、看对比、撤销、审一下�
     await h.api('code/term/kill', { id: term.id });
   } finally {
     await h.stop();
-    fs.rmSync(proj, { recursive: true, force: true });
+    fs.rmSync(proj, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
   }
 });

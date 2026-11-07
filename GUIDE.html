@@ -137,6 +137,7 @@ html[lang="zh-CN"] [data-l="zh"],html[lang="en"] [data-l="en"]{display:block}
 </ul>
 
 <h2>连接外部工具（MCP）</h2>
+<p><b>飞书 CLI 和钉钉 dws</b>：在 设置 → 连接 → 应用市场 里点这两张卡片，一键安装、登录。飞书登录分两步（建应用、授权）；钉钉要公司管理员打开"CLI 访问管理"，或者登录时点"立即申请"。登录后，打开"完全权限"的队友就能用你本人的身份操作；默认只读；打开「允许改动」后，改文档之前 Hola 会先问你，发给别人的消息和删除这类高风险操作每次都问。钉钉还可以打开「实时提醒」。</p>
 <ul>
 <li>打开 <b>设置 → 连接</b>，在"添加"里选一个：<b>钉钉</b>（现成模板）、<b>远程 MCP（网址）</b> 或 <b>本机命令</b>。也可以点"从别的应用导入"，把这台电脑上 Claude、Cursor 里已经配好的服务搬过来，或者粘贴服务说明里的 <code>{"mcpServers": …}</code> 配置。</li>
 <li>钉钉：先在钉钉开放平台建一个企业内部应用，"凭证与基础信息"里有 Client ID 和 Client Secret；ACTIVE_PROFILES 选要开的功能（通讯录、机器人发消息、待办、日程……），每项都要在应用里加对应权限。一般要公司钉钉管理员帮忙开。需要电脑装有 Node.js。</li>
@@ -291,6 +292,7 @@ html[lang="zh-CN"] [data-l="zh"],html[lang="en"] [data-l="en"]{display:block}
 </ul>
 
 <h2>Outside tools (MCP)</h2>
+<p><b>Feishu CLI and DingTalk dws</b>: click these two cards in Settings → Connections → market to install and sign in. Feishu takes two steps (create an app, authorize); DingTalk needs your admin to turn on CLI access management, or click Apply while signing in. Teammates with full access then act as you; It is read-only by default; with Allow changes on, Hola asks you before they change docs, and always asks before messages to other people and deletions. DingTalk can also send live alerts.</p>
 <ul>
 <li>Open <b>Settings → Connections</b> and pick one under "Add": <b>DingTalk</b> (ready template), <b>Remote MCP (URL)</b> or <b>Local command</b>. You can also click "Import from other apps" to bring over servers already set up in Claude or Cursor on this PC, or paste the <code>{"mcpServers": …}</code> config from the server's docs.</li>
 <li>DingTalk: create an internal app on the DingTalk open platform; its Client ID and Client Secret are under "Credentials". ACTIVE_PROFILES picks the features (contacts, robot messages, tasks, calendar…), and each needs the matching permission in the app — usually your company's DingTalk admin has to grant it. Needs Node.js on this PC.</li>

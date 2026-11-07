@@ -11,11 +11,13 @@ const { makeZip } = require('../tools/zip');
 const ROOT = path.join(__dirname, '..');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+// fetch 不许连的几个端口（IRC 等）：系统随机给到它们时，测试会报 bad port、等不到 Hola 启动，换一个
+const BAD_PORTS = new Set([1719, 1720, 1723, 2049, 3659, 4045, 4190, 5060, 5061, 6000, 6566, 6665, 6666, 6667, 6668, 6669, 6679, 6697, 10080]);
 function freePort() {
   return new Promise((resolve, reject) => {
     const s = net.createServer();
     s.on('error', reject);
-    s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => resolve(p)); });
+    s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => (BAD_PORTS.has(p) ? freePort().then(resolve, reject) : resolve(p))); });
   });
 }
 

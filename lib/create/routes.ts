@@ -6,6 +6,7 @@ import * as Jobs from './jobs.ts';
 import './vendors.ts';
 
 const { T } = core;
+Prov.loadPlugins();
 
 type Ctx = { req: any; res: any; url: URL; json: (o: any, code?: number) => void; body: () => Promise<any>; raw: (limit: number) => Promise<Buffer>; sendFile: (res: any, f: string, dl: boolean, trusted: boolean, req: any) => void; openPath: (p: string) => void };
 
@@ -51,6 +52,7 @@ export async function handle(x: Ctx): Promise<boolean> {
       const prov = Prov.get(String(b.provider || ''));
       const cfg = prov && Prov.config(prov.id);
       if (!prov || !cfg) { json({ error: T('先把需要的都填上', 'Fill in the fields first') }, 400); return true; }
+      if (prov.test) { try { json({ ok: true, note: await prov.test(cfg) }); } catch (e: any) { json({ error: Prov.scrub(e.message) }, 400); } return true; }
       const m = prov.models.find((y) => y.kind === 'image' && (!b.model || y.id === b.model));
       if (!m || !prov.image) { json({ ok: true, note: T('已保存（这一家只有视频模型，生成时再看能不能用）', 'Saved (video-only; checked when you generate)') }); return true; }
       try {

@@ -38,6 +38,7 @@ const { BUILD } = m95;
 import m96 from '../browser.js';
 const { answerAsk, browserState, callTool } = m96;
 import mcp from '../mcp.js';
+import officeCli from '../office-cli.js';
 import account from '../account.js';
 import * as code from '../code/routes.ts';
 import * as create from '../create/routes.ts';
@@ -209,6 +210,7 @@ export async function handle(req: any, res: any, url: URL, json: (o: any, code?:
         try { create.shutdown(); } catch (_) {}
         for (const cc of convs.values()) if (cc.rt && cc.rt.running) stopConv(cc);
         mcp.closeAll();
+        officeCli.shutdownOfficeCli();
         setTimeout(() => process.exit(0), 300);
         return true;
   }

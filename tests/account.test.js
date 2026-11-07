@@ -92,7 +92,7 @@ describe('HolaBot 账号', () => {
     assert.equal(c.st.deleted, 1);
     assert.equal((await (await fetch(h.base + '/api/account')).json()).user, null);
     assert.equal((await h.post('hub')).status, 401);
-    fs.rmSync(dataDir, { recursive: true, force: true });
+    fs.rmSync(dataDir, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
   });
 
   it('演示模式不需要登录（其他测试都在演示模式里跑）', async () => {

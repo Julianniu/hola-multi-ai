@@ -25,7 +25,7 @@ describe('代码和文件格式', () => {
   });
 
   it('后台按层拆分：每个模块只依赖更底层的模块', () => {
-    const layers = ['core', 'db', 'account', 'office-write', 'members', 'convs', 'library', 'browser', 'mcp', 'wick-trace', 'wick-guard', 'wick-verify', 'wick-team', 'tools', 'wick-api', 'wick-session', 'wick-env', 'wick-board', 'wick-cards', 'run', 'skills', 'prompts', 'engine', 'build-check', 'http'];
+    const layers = ['core', 'db', 'account', 'office-write', 'members', 'convs', 'library', 'browser', 'mcp', 'office-cli', 'wick-trace', 'wick-guard', 'wick-verify', 'wick-team', 'tools', 'wick-api', 'wick-session', 'wick-env', 'wick-board', 'wick-cards', 'run', 'skills', 'prompts', 'engine', 'build-check', 'http'];
     assert.deepEqual(list('lib', /\.js$/).map((f) => path.basename(f, '.js')).sort(), [...layers].sort());
     for (const [i, name] of layers.entries()) {
       const t = read(`lib/${name}.js`).toString('utf8');
@@ -38,7 +38,7 @@ describe('代码和文件格式', () => {
 
   it('5.0 新模块（lib/code、lib/create，TypeScript）也只依赖更底层的模块，而且能直接跑（不用编译）', () => {
     // 新模块整体排在 engine 和 http 之间：可以用 engine 以下的所有老模块；自己内部也按顺序
-    const below = ['core', 'db', 'account', 'office-write', 'members', 'convs', 'library', 'browser', 'mcp', 'wick-trace', 'wick-guard', 'wick-verify', 'wick-team', 'tools', 'wick-api', 'wick-session', 'wick-env', 'wick-board', 'wick-cards', 'run', 'skills', 'prompts', 'engine', 'build-check', '../office'];
+    const below = ['core', 'db', 'account', 'office-write', 'members', 'convs', 'library', 'browser', 'mcp', 'office-cli', 'wick-trace', 'wick-guard', 'wick-verify', 'wick-team', 'tools', 'wick-api', 'wick-session', 'wick-env', 'wick-board', 'wick-cards', 'run', 'skills', 'prompts', 'engine', 'build-check', '../office'];
     const TEAM = ['team/dispatch', 'team/flow', 'team/hub', 'team/memory', 'team/turn', 'team/resume', 'team/index'];
     const order = ['code/diff', 'code/projects', 'code/snap', 'code/term', 'code/approve', 'code/agent', 'code/routes', 'create/store', 'create/providers', 'create/vendors', 'create/jobs', 'create/routes', 'server/shared', 'server/get', 'server/uploads', 'server/post-chat', 'server/post-tools', 'server/post-team', 'server/index'];
     const have = ['code', 'create', 'server', 'team'].flatMap((d) => (fs.existsSync(path.join(ROOT, 'lib', d)) ? list('lib/' + d, /\.ts$/) : [])).map((f) => f.replace(/^lib\//, '').replace(/\.ts$/, ''));

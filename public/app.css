@@ -775,6 +775,17 @@ body.own-ctl .setbody{padding-top:56px}
 .mcpitem .mh .st{font-size:12px;color:var(--ink3)}
 .mcpitem .mh .st.bad{color:var(--bad)}
 .mcpitem .mh .sp{flex:1}
+.cliacc .mh{flex-wrap:wrap}
+.cliacc .mh b,.cliacc .mh .st,.cliacc .mh .btn,.clitag{white-space:nowrap}
+.cliacc .clides{font-size:13px;color:var(--ink3);margin:8px 0 2px}
+.clitag{font-size:12px;color:var(--ink);padding:2px 8px;border-radius:10px;background:var(--wash)}
+.clisw{display:flex;align-items:center;gap:10px;font-size:13px;margin-top:8px}
+.clirecent{margin-top:8px;font-size:12px;color:var(--ink3);display:grid;gap:3px}
+.cliline{display:flex;align-items:center;gap:10px;font-size:13px;padding:4px 0}
+.cliline>span{color:var(--ink3);min-width:64px}
+.cliline em{font-style:normal;font-size:12px;color:var(--ink3)}
+.mfbtns{display:flex;align-items:center;gap:8px;margin-top:10px}
+.mfbtns .sp{flex:1}
 .mcpitem .mh .btn{height:28px;padding:0 10px;font-size:12px}
 .mcpitem .tools{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
 .mcpitem .tool{display:inline-flex;align-items:center;gap:5px;height:24px;padding:0 9px;border-radius:12px;background:var(--wash);font-size:12px;color:var(--ink2);cursor:pointer;border:0}

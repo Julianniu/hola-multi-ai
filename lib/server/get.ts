@@ -39,6 +39,7 @@ const { BUILD } = m31;
 import m32 from '../browser.js';
 const { answerAsk, browserState, callTool } = m32;
 import mcp from '../mcp.js';
+import officeCli from '../office-cli.js';
 import account from '../account.js';
 import * as code from '../code/routes.ts';
 import * as create from '../create/routes.ts';
@@ -107,6 +108,7 @@ export async function handleGet(req: any, res: any, url: URL, json: (o: any, cod
     if (url.pathname === '/api/account') return done(account.publicAccount());
     if (url.pathname === '/api/account/devices') return done(await account.devices());
     if (url.pathname === '/api/mcp') return done(mcp.publicMcp());
+    if (url.pathname === '/api/office-cli') return done(officeCli.publicState());
     if (url.pathname === '/api/mcp/import') return done({ servers: mcp.importCandidates() });
     // 搜索所有对话（本机数据库里的索引）；available:false = 这份 HolaBot 用不了数据库，页面就不显示搜索
     if (url.pathname === '/api/search') {

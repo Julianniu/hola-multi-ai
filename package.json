@@ -1,7 +1,7 @@
 {
   "name": "hola",
   "productName": "Hola",
-  "version": "5.0.1",
+  "version": "5.0.4",
   "description": "Hola · 光辉联合：把几个 AI 拉进一个群，它们讨论，你拍板",
   "author": "Julianniu",
   "license": "SEE LICENSE IN LICENSE",
@@ -59,6 +59,7 @@
       "tools/hola-doc.js",
       "tools/hola-team-mcp.js",
       "tools/hola-mcp-proxy.js",
+      "tools/hola-cli-gate.js",
       "!node_modules/node-pty/**/*.pdb",
       "!node_modules/node-pty/{deps,third_party,src,scripts,typings}/**",
       "!node_modules/node-pty/binding.gyp"

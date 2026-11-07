@@ -38,6 +38,7 @@ const { BUILD } = m79;
 import m80 from '../browser.js';
 const { answerAsk, browserState, callTool } = m80;
 import mcp from '../mcp.js';
+import officeCli from '../office-cli.js';
 import account from '../account.js';
 import * as code from '../code/routes.ts';
 import * as create from '../create/routes.ts';
@@ -86,6 +87,12 @@ export async function handle(req: any, res: any, url: URL, json: (o: any, code?:
       case '/api/mcp/tool':
         if (body.list) return done({ tools: mcp.proxyTools(String(body.token || '')) });
         return done(await mcp.callMcp(String(body.token || ''), String(body.tool || ''), body.args));
+      // 飞书 CLI / 钉钉 dws：设置 → 连接里的按钮；队友运行时那道关
+      case '/api/office-cli':
+        try { officeCli.act(String(body.action || ''), String(body.id || ''), body); return done({ ok: true, state: officeCli.publicState() }); }
+        catch (e) { return done({ error: e.message }, 400); }
+      case '/api/office-cli/gate':
+        return done(await officeCli.gateCall(String(body.token || ''), String(body.tool || ''), body.args));
       case '/api/browser/tool':
         return done(await callTool(String(body.token || ''), String(body.tool || ''), body.args));
       case '/api/browser/answer':

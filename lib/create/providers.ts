@@ -1,9 +1,11 @@
 // Hola 5.0 · 创作模式：各家出图 / 出视频的接口。用户在 设置 → 创作模型 里填自己的 Key，只存在这台电脑上（data/create-keys.json），
 // 页面上只露末尾 4 位，出错信息里也不带 Key。没拿 Key 实测过的模型在界面上标"未实测"。
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import crypto from 'node:crypto';
+import { pathToFileURL } from 'node:url';
 import core from '../core.js';
 
 const { DATA_DIR, DEMO, T } = core;
@@ -16,6 +18,7 @@ export type Field = { key: string; label: string; secret?: boolean; placeholder?
 export type Provider = {
   id: string; name: string; mark: string; color: string; get: string; doc?: string; fields: Field[]; models: ModelDef[]; tested?: boolean; custom?: boolean;
   image?: (cfg: any, req: Req) => Promise<Out>; video?: (cfg: any, req: Req, onTask: (id: string) => void) => Promise<Out>;
+  test?: (cfg: any) => Promise<string>; hint?: string;   // 自己的"保存并测试"（返回一句话）和设置页里那句说明，本机扩展用
 };
 
 // ---------------------------------------------------------------- Key 的存取（不发给页面）
@@ -59,7 +62,7 @@ export function publicList() {
   return all().map((p) => {
     const k = keys[p.id] || {};
     return {
-      id: p.id, name: p.name, mark: p.mark, color: p.color, get: p.get, doc: p.doc || '', tested: !!p.tested,
+      id: p.id, name: p.name, mark: p.mark, color: p.color, get: p.get, doc: p.doc || '', tested: !!p.tested, hint: p.hint || '',
       fields: p.fields.map((f) => ({ key: f.key, label: f.label, secret: !!f.secret, placeholder: f.placeholder || '', optional: !!f.optional, value: f.secret ? mask(k[f.key] || '') : k[f.key] || '' })),
       ready: !!config(p.id), enabled: k.enabled !== false, models: p.models, lastTest: k.lastTest || null,
     };
@@ -137,7 +140,7 @@ const DEMO_PROVIDER: Provider = {
 // ---------------------------------------------------------------- 各家（接口细节按各家官方文档，见下面每一家的说明）
 
 const PROVIDERS: Provider[] = [];
-export function register(p: Provider) { const i = PROVIDERS.findIndex((x) => x.id === p.id); if (i >= 0) PROVIDERS[i] = p; else PROVIDERS.push(p); }
+export function register(p: Provider, first = false) { const i = PROVIDERS.findIndex((x) => x.id === p.id); if (i >= 0) PROVIDERS[i] = p; else if (first) PROVIDERS.unshift(p); else PROVIDERS.push(p); }
 export function all(): Provider[] { return [...PROVIDERS, ...(DEMO ? [DEMO_PROVIDER] : []), ...customProviders()]; }
 export function get(id: string): Provider | undefined { return all().find((p) => p.id === id); }
 
@@ -154,3 +157,16 @@ function customProviders(): Provider[] {
 }
 
 export const helpers = { call, poll, sleep, dataUri, sizeOf, SIZE, openaiImages };
+
+// ---------------------------------------------------------------- 本机扩展：只在这台电脑上的模型（公司内部接口之类）
+// 用户文件夹的 .holabot/create-plugins/*.mjs：默认导出一个函数，拿到 { register, helpers, T, dir } 后登记自己。
+// 这个文件夹不进安装包、不随更新变、不会传给别人。启动时读一次，坏了只记日志，不影响别的模型
+export async function loadPlugins() {
+  const dir = process.env.HOLA_CREATE_PLUGINS || path.join(os.homedir(), '.holabot', 'create-plugins');
+  let names: string[] = [];
+  try { names = fs.readdirSync(dir).filter((f) => f.endsWith('.mjs')).sort(); } catch (_) { return; }
+  for (const f of names) {
+    try { (await import(pathToFileURL(path.join(dir, f)).href)).default({ register, helpers, T, dir }); }
+    catch (e: any) { console.error('[create] 本机扩展没装上：' + f + '：' + scrub(e && e.message || e)); }
+  }
+}
