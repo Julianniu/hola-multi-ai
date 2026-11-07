@@ -35,7 +35,7 @@
     <div class="field" data-sec="work">
       <label for="sConcl">主脑</label>
       <select id="sConcl"></select>
-      <small>直接发送时由主脑回答；开会时由主脑写团队结论；队友交付的东西由主脑验收。</small>
+      <small>直接发送时由主脑回答或派活；开会时由主脑写团队结论。派活方式选"先确认"时，队友交付的东西由主脑验收。</small>
       <button type="button" class="btn" id="sRecommend" style="align-self:flex-start;margin-top:6px">按推荐配置团队</button>
     </div>
     <div class="field" data-sec="work">
@@ -52,8 +52,13 @@
       <small>打开后能看到每位队友读了哪些文件、跑了什么命令，以及原始报错。平时关着就行。</small>
     </div>
     <div class="field" data-sec="work">
+      <label for="sWorkMode">派活方式</label>
+      <select id="sWorkMode"><option value="do">直接干：谁接活谁负责，交回来直接给我看（推荐）</option><option value="confirm">先确认：派活前出开工卡，交付由主脑验收</option></select>
+      <small>管主脑私聊、群和事项。不管选哪种，发消息、改外部数据、内置浏览器里的点击都会先问你。</small>
+    </div>
+    <div class="field" data-sec="work">
       <label><input type="checkbox" id="sPlanConfirm" style="width:auto;margin:0 4px 0 0">派活给队友前，先请我确认分工（开工）</label>
-      <small>确认一次之后，接力、验收、返工、内置浏览器里的点击都自动进行，不再逐个问你。关掉就全自动。</small>
+      <small>只管「经典」对话。确认一次之后，接力、验收、返工、内置浏览器里的点击都自动进行，不再逐个问你。关掉就全自动。</small>
     </div>
     <div class="field" data-sec="work" id="sEnvField" hidden>
       <label>本机经验</label>
@@ -147,7 +152,7 @@
 <dialog id="groupDlg">
   <form class="dlg" onsubmit="return false">
     <h3 id="gTitle">新建群聊</h3>
-    <p>想拉谁拉谁，可以建很多个群。在群里说话，就是这几位一起讨论：各自先独立回答，再讨论出结论。</p>
+    <p>想拉谁拉谁，可以建很多个群。在群里有事直接说，Hola 会交给群里最合适的那位去做；要大家各自作答、讨论出结论，就点「开会讨论」。</p>
     <div class="field"><label for="gName">群名（可不填）</label><input id="gName" maxlength="40" placeholder="比如：内容小组"></div>
     <div class="gpick" id="gPick"></div>
     <div class="dfoot"><span class="testres" id="gRes"></span><button type="button" class="btn" id="gCancel">取消</button><button type="button" class="btn pri" id="gSave">建群</button></div>
@@ -219,6 +224,7 @@
       <div class="field"><label for="mRole">角色</label><select id="mRole"><option value="brain">大脑：参与开会讨论</option><option value="helper">帮手：不参与讨论，只接活（做表、搜资料、排版……）</option></select><small>帮手适合用便宜、快的模型；交出去的活由主脑验收。</small></div>
       <div class="field"><label for="mStrengths">擅长什么</label><textarea id="mStrengths" placeholder="比如：中文写作、数学推理、代码"></textarea><small>大家会按这里分工，写具体一点。</small></div>
       <div class="field" id="mPersonaField"><label for="mPersona">角色设定</label><textarea id="mPersona" placeholder="比如：营销专家，擅长直播带货的选品和话术，说话直接"></textarea><small>写进 Ta 每次说话的设定里，Ta 会按这个角色来回答。</small></div>
+      <div class="field" id="mMemoField" hidden><label for="mMemo">Ta 记住的规矩</label><textarea id="mMemo" placeholder="一行一条，比如：报销单一律用公司模板"></textarea><small>在聊天里让 Ta "记住"的事会自动加到这里，换个群、换件事都适用。删掉一行就是让 Ta 忘掉。</small></div>
       <div class="field" id="viaField" hidden>
         <label>接入方式</label>
         <div class="seg" id="mVia"><button type="button" data-v="sub">订阅登录（命令行）</button><button type="button" data-v="relay">中转站 / API</button></div>

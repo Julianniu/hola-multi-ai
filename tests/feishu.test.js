@@ -91,8 +91,8 @@ describe('飞书桥（5.1）', () => {
     assert.equal(t.out().length, k, '在电脑上问的、又不是要老板处理的事：不发飞书');
   });
 
-  it('开工卡发到飞书，回"开工"就开工；事项结果也发过去', async () => {
-    const t = await linked();
+  it('（先确认模式）开工卡发到飞书，回"开工"就开工；事项结果也发过去', async () => {
+    const t = await linked({ ...HELPER, workMode: 'confirm' });
     const { hub } = await t.h.post('hub');
     t.say('ou_boss', '帮我把推广要点做成表格');
     await until(() => t.out().some((m) => /分工方案/.test(m.text) && /开工/.test(m.text)), 20000, '开工卡发到飞书');
@@ -102,6 +102,16 @@ describe('飞书桥（5.1）', () => {
     c = await until(async () => { const c = await t.h.conv(hub); return c.messages.some((m) => m.reason === 'report') && c; }, 30000, '事项结果');
     assert.equal(c.messages.find((m) => m.plan).plan.status, 'approved');
     await until(() => t.out().some((m) => /事项有结果了/.test(m.text)), 5000, '结果发到飞书');
+  });
+
+  it('直接干：飞书里交代一件事，不用确认就开工，做完结果发回飞书', async () => {
+    const t = await linked();
+    const { hub } = await t.h.post('hub');
+    t.say('ou_boss', '帮我把推广要点做成表格');
+    const c = await until(async () => { const c = await t.h.conv(hub); return c.messages.some((m) => m.reason === 'report') && c; }, 30000, '事项结果');
+    assert.ok(!c.messages.some((m) => m.plan), '没有开工卡');
+    await until(() => t.out().some((m) => /事项有结果了/.test(m.text)), 5000, '结果发到飞书');
+    assert.ok(!t.out().some((m) => /分工方案/.test(m.text)));
   });
 
   it('在飞书里叫大家开会；没谈拢的拍板卡发到飞书，回"B"就是选方案 B', async () => {

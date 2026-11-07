@@ -39,9 +39,9 @@ import m217 from '../tools.js';
 const { canAct } = m217;
 import m218 from '../wick-api.js';
 const { overBudget } = m218;
-import { brainIds, enqueue, mainBrain, mentionsIn, planApproved, planOf, setPlan, taskFor } from './dispatch.ts';
+import { brainIds, doMode, enqueue, mainBrain, mentionsIn, planApproved, planOf, setPlan, taskFor } from './dispatch.ts';
 import { afterConclusion, afterHubMain, dispatch, hubRunning, lastBossBefore, meetFromHub, reportTask, syncDecided } from './hub.ts';
-import { distillSkill, memoryOn, needsMemory, scheduleMemory, updateMemory } from './memory.ts';
+import { distillSkill, memoryOn, needsMemory, noteBot, scheduleMemory, updateMemory } from './memory.ts';
 import { agentTurn } from './turn.ts';
 
 // ---------------------------------------------------------------- 自动顶替（wick substitute）
@@ -105,6 +105,7 @@ export async function pump(c) {
         const sub = substitute(c, m, job, 'quota');
         if (sub) { boardSet(c, job.id, { note: T(`换 ${nameOf(sub.member)} 顶上`, `${nameOf(sub.member)} takes over`) }); enqueue(c, sub, true); continue; }
       }
+      noteBot(c, m, msg, job);
       if (c.kind === 'hub' && job.reason === 'main') afterHubMain(c, msg, job);
       const fix = verifyTurn(c, m, msg, job);
       afterReview(c, msg);
@@ -252,6 +253,7 @@ export function escalate(c, msgId) {
 export function noteDelivery(c, m, msg, job, prev) {
   const r = rt(c);
   if (job.reason !== 'handoff' || msg.status !== 'done') return;
+  if (doMode(c)) return; // 5.1：谁做谁负责，不再统一验收
   const main = mainBrain(c);
   if (!main || m.id === main) return;
   // 交付的人顺手 @ 了主脑（"请验收"）：不当普通接力，统一走下面的验收
@@ -288,7 +290,7 @@ export function afterReview(c, msg) {
 // 交付前检查（wick verify）：干活的回合交了文件，Hola 先打开看一遍（lib/wick-verify.js）。
 // 结果记在 msg.check（主脑验收时能看到）；有硬伤（打不开、没写完、PPT 溢出、说做好了却没有文件……）就让本人马上返工一次。
 // 返工和验收退回共用一个次数上限，花费超了预算就不返工。
-export const WORK_TURNS = new Set(['main', 'mention', 'handoff', 'decided', 'review', 'fix', 'replan']);
+export const WORK_TURNS = new Set(['main', 'mention', 'handoff', 'decided', 'review', 'fix', 'replan', 'route']);
 export function verifyTurn(c, m, msg, job) {
   if (!wick('verify') || msg.status !== 'done' || !WORK_TURNS.has(job.reason)) return null;
   let problems;
@@ -342,9 +344,9 @@ export function queueHandoffs(c, m, msg) {
   }
   if (!go.length) return;
   // 聊天模式：主脑私聊、会议里派活 → 开事项；事项里调整后的新分工 → 开工卡放到主脑私聊
-  if (c.kind === 'hub' || c.kind === 'meeting' || (c.kind === 'task' && settings.planConfirm !== false && !planApproved(c))) return dispatch(c, m, msg, go, taskOf);
+  if (c.kind === 'hub' || c.kind === 'meeting' || (c.kind === 'task' && !doMode(c) && settings.planConfirm !== false && !planApproved(c))) return dispatch(c, m, msg, go, taskOf);
   // 还没确认过方案：先出开工确认卡，老板点开工再派（answerPlan）
-  if (settings.planConfirm !== false && !planApproved(c)) {
+  if (!doMode(c) && settings.planConfirm !== false && !planApproved(c)) {
     msg.plan = { status: 'proposed', steps: go.map((id) => ({ member: id, task: taskOf(id) })) };
     update(c, msg);
     setPlan(c, { status: 'proposed', msg: msg.id, at: Date.now() });

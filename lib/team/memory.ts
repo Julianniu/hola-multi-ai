@@ -318,3 +318,27 @@ export function extractTags(text) {
   return { text: text.trim(), need, stance };
 }
 
+
+// ---------------------------------------------------------------- 5.1 每个 Bot 自己的记忆
+// 干活的回合写完后：回复里的"【记住】…"收起来记进这位队友自己的记忆（data/bots/<id>.md）；
+// 聊天模式里做完一件事（交了文件、或被点名 / 接力 / 派活）记一行带日期的工作记录。开会的几个阶段不记
+const TAG_MEMO = /^[ \t>*_-]*【\s*记住\s*】\s*[:：]?\s*([^\n]+)\n?/gm;
+const NO_BOT_MEMO = new Set(['initial', 'discuss', 'conclusion', 'memory', 'skill', 'describe']);
+export function noteBot(c, m, msg, job) {
+  if (!c.kind || !msg || msg.status !== 'done' || NO_BOT_MEMO.has(job.reason)) return;
+  let changed = false;
+  if (TAG_MEMO.test(msg.text || '')) {
+    TAG_MEMO.lastIndex = 0;
+    const got = [];
+    msg.text = String(msg.text).replace(TAG_MEMO, (_x, t) => { got.push(String(t).replace(/[*_`]+/g, '').trim()); return ''; }).trim() || msg.text;
+    for (const t of got) { try { m202.addBotRule(m.id, t); } catch (_) {} }
+    if (got.length) { msg.memos = got; changed = true; }
+  }
+  TAG_MEMO.lastIndex = 0;
+  if (['main', 'mention', 'handoff', 'route', 'decided', 'fix', 'replan'].includes(job.reason) && (job.reason !== 'main' || (msg.files || []).length) && c.kind !== 'meeting') {
+    const what = clip(String(job.title || job.task || c.title || '').replace(/\s+/g, ' ').trim(), 40);
+    const files = (msg.files || []).slice(0, 3).map((f) => path.basename(f.path)).join('、');
+    if (what || files) { try { m202.addBotLog(m.id, `「${what || T('一件事', 'a task')}」${files ? T('，交了 ', ', delivered ') + files : ''}`); } catch (_) {} }
+  }
+  if (changed) update(c, msg);
+}

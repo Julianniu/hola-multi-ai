@@ -418,7 +418,7 @@ describe('桌面版', { skip }, () => {
     await page.click('#gSave');
     await page.waitForFunction(() => document.body.dataset.kind === 'group' && /界面测试群/.test(document.querySelector('#title').textContent), null, { timeout: 10000 });
     assert.equal(await page.locator('.conv.grp', { hasText: '界面测试群' }).count(), 1);
-    assert.equal(await page.locator('#meetBtn').isHidden(), true, '群里直接发就是开会');
+    assert.equal(await page.locator('#meetBtn').isHidden(), false, '5.1：群里直接发是交给人干活，要开会点"开会讨论"');
   });
 
   it('队友列表：不用的自定义队友能直接删掉（内置的不能删）', async () => {

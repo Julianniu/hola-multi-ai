@@ -68,8 +68,11 @@ function skillTag(p) {
 
 function reply(p) {
   const tag = skillTag(p);
-  if (tag) return tag + replyInner(p);
-  return replyInner(p);
+  const out = (tag || '') + replyInner(p);
+  // 5.1：老板说"记住…"，干活的回合在回复里写一行【记住】（Hola 收进这位队友自己的记忆）
+  const q = lastBoss(p);
+  const memo = p.includes('【记住】老板让你记住的事') && /记住[:：，,]?\s*(.+)/.exec(q);
+  return memo ? `${out}\n【记住】${memo[1].replace(/[。.!！]+$/, '').trim()}` : out;
 }
 
 function replyInner(p) {
@@ -188,6 +191,14 @@ Gemini 和 Claude 认为不先看真实反馈，成本也估不准；Codex 认�
   if (p.includes('你是主脑，负责验收')) {
     if (/退回/.test(q)) return `【验收】退回\n表格少了预算一列。\n\n@Codex 补上预算这一列。`;
     return `【验收】通过\n结论要点.csv 核对过了，三条要点和负责人都对，可以直接用。`;
+  }
+  // 5.1 群里直接发：Hola 挑一个负责人（群里第一位不是自己、这次参与的队友）
+  if (p.includes('负责把这件事交给群里最合适的人')) {
+    if (/^(hi|hello|你好|大家好|在吗)/i.test(q)) return `老板好，大家都在，有事直接说。`;
+    const roster = (p.match(/团队成员：\n([\s\S]*?)\n\n/) || [])[1] || '';
+    const pick = roster.split('\n').map((l) => l.match(/^- ([^：（]+)(（就是你）)?：/)).filter((x) => x && !x[2]).map((x) => x[1].trim())
+      .find((n) => !roster.split('\n').find((l) => l.startsWith('- ' + n + '：') && /这次没有参与|当前不在线/.test(l)));
+    return pick ? `这件事交给 @${pick}：${q}，做完把结果发在群里。` : `我来答：${q}。`;
   }
   // 主脑直接回答：要做表时交给帮手
   if (p.includes('由你（主脑）直接回答')) {

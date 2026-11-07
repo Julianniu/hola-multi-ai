@@ -478,7 +478,7 @@ $('#openSettings').onclick=()=>{
   $('#sBudgetConv').value=(s.budget||{}).perConv||0; $('#sBudgetDay').value=(s.budget||{}).perDay||0;
   fetch('/api/spend'+(S.cur?'?conv='+encodeURIComponent(S.cur):'')).then(r=>r.json()).then(j=>{ $('#sSpent').textContent=` ${EN_UI()?'Today':'今天已花'} ¥${(j.today||0).toFixed(2)}${j.conv!=null?` · ${EN_UI()?'this chat':'这个对话'} ¥${(j.conv||0).toFixed(2)}`:''}` }).catch(()=>{});
   $('#sLang').value=window.HOLA_LANG;
-  $('#sMem').checked=s.autoMemory!==false; $('#sProc').checked=!!s.showProcess; $('#sBrowserAsk').checked=s.browserAsk!==false; $('#sPlanConfirm').checked=s.planConfirm!==false;
+  $('#sMem').checked=s.autoMemory!==false; $('#sProc').checked=!!s.showProcess; $('#sBrowserAsk').checked=s.browserAsk!==false; $('#sPlanConfirm').checked=s.planConfirm!==false; if($('#sWorkMode')) $('#sWorkMode').value=s.workMode==='confirm'?'confirm':'do';
   $('#sHops').value=s.maxAutoTurns??10;
   $('#settings').showModal();
   openUpdField();
@@ -493,7 +493,7 @@ $('#openSettings').onclick=()=>{
 $('#sCancel').onclick=()=>$('#settings').close();
 // 设置页里改了就存（不用再点保存）；语言要刷新页面
 async function saveSettings(){
-  await api('settings',{maxDiscussRounds:+$('#sRounds').value,conclusionBy:$('#sConcl').value,policy:$('#sPolicy').value,autoMemory:$('#sMem').checked,showProcess:$('#sProc').checked,browserAsk:$('#sBrowserAsk').checked,planConfirm:$('#sPlanConfirm').checked,maxAutoTurns:+$('#sHops').value,budget:{perConv:+$('#sBudgetConv').value||0,perDay:+$('#sBudgetDay').value||0}});
+  await api('settings',{maxDiscussRounds:+$('#sRounds').value,conclusionBy:$('#sConcl').value,policy:$('#sPolicy').value,autoMemory:$('#sMem').checked,showProcess:$('#sProc').checked,browserAsk:$('#sBrowserAsk').checked,planConfirm:$('#sPlanConfirm').checked,workMode:($('#sWorkMode')||{}).value||'do',maxAutoTurns:+$('#sHops').value,budget:{perConv:+$('#sBudgetConv').value||0,perDay:+$('#sBudgetDay').value||0}});
   const lang=$('#sLang').value;
   if(lang!==window.HOLA_LANG){ await api('settings',{uiLang:lang}); window.setHolaLang(lang); setTimeout(()=>location.reload(),300); }
 }
@@ -780,6 +780,8 @@ function openMember(m){
   renderSwatches();
   $('#mName').value = m ? m.name : ''; $('#mName').disabled = builtin;
   $('#mStrengths').value = m ? m.strengths : ''; $('#mPersona').value = m ? m.persona || '' : ''; $('#mPersonaField').hidden = builtin; $('#mRole').value = m && m.role==='helper' ? 'helper' : 'brain';
+  // 5.1 Ta 记住的规矩（每个 Bot 自己的记忆）：新建时还没有
+  const mf=$('#mMemoField'); if(mf){ mf.hidden=!m; $('#mMemo').value=''; if(m) fetch('/api/bot/memory?member='+encodeURIComponent(m.id)).then(r=>r.json()).then(j=>{ if(editing&&editing.id===m.id) $('#mMemo').value=(j.rules||[]).join('\n'); }).catch(()=>{}); }
   $('#mEnabled').checked = m ? m.enabled : true;
   setType(m ? m.type : 'api');
   $('#mType').querySelectorAll('button').forEach(b=>b.disabled=builtin);
@@ -885,6 +887,7 @@ $('#mDelete').onclick = async()=>{
 };
 $('#mSave').onclick = async()=>{
   const res=$('#mRes'); res.className='testres'; res.textContent='保存中…';
+  if(editing && $('#mMemoField') && !$('#mMemoField').hidden) api('bot/memory',{member:editing.id,rules:$('#mMemo').value.split('\n')}).catch(()=>{});
   const builtin = !!(editing && editing.builtin);
   const member = { id: editing ? editing.id : undefined, name: builtin ? editing.name : $('#mName').value.trim(), color: mColor,
     strengths: $('#mStrengths').value.trim(), ...(builtin?{}:{persona: $('#mPersona').value}), enabled: $('#mEnabled').checked, role: $('#mRole').value };

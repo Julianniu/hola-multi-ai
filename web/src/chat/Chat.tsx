@@ -212,6 +212,8 @@ function UsageSum() {
 // ---------------------------------------------------------------- 主区：顶栏 + 聊天记录 + 输入框
 const WIDTHS = ['normal', 'wide', 'full'], WIDTH_LABEL: Record<string, string> = { normal: '标准宽度', wide: '加宽', full: '铺满' };
 export function ChatMain() {
+  // 5.1 群里直接发 = 干活，要开会就点这个按钮（派活方式选"先确认"时，群里直接发还是开会，按钮照旧不显示）
+  const groupMeet = useStore((s) => (s.settings || {}).workMode) !== 'confirm';
   useChat((s) => s.ver);
   const cur = useChat((s) => s.cur);
   const conv = useChat((s) => s.conv);
@@ -222,7 +224,7 @@ export function ChatMain() {
   const [width, setWidth] = useState(() => (WIDTHS.includes(store.get('hola.width') || '') ? store.get('hola.width')! : 'normal'));
   const [text, setText] = useState('');
   const [drag, setDrag] = useState(false);
-  const [notice, setNotice] = useState(() => store.get('hola.notice40') || '');
+  const [notice, setNotice] = useState(() => store.get('hola.notice51') || '');
   const input = useRef<HTMLTextAreaElement>(null);
   const fileIn = useRef<HTMLInputElement>(null);
   const dragN = useRef(0);
@@ -236,7 +238,7 @@ export function ChatMain() {
   let title = conv ? conv.title : 'HolaBot', sub = '', edit = false, ph = '说说要做什么，@ 谁就让谁来', head: ReactNode = null;
   if (k === 'hub') { title = mainName(); sub = '主脑 · 现在用 ' + modelOf(mainId()); head = <Av id={mainId()} size={36} busy={busyOf(mainId())} />; edit = true; ph = '跟 ' + mainName() + ' 说…（不用 @，有事都找我）'; }
   else if (k === 'dm') { const m = member(conv!.peer); title = m.name; sub = (m.role === 'helper' ? '帮手 · 只接活，不开会' : '大脑 · 参加开会') + ' · 现在用 ' + modelOf(conv!.peer); head = <Av id={conv!.peer} size={36} busy={busyOf(conv!.peer)} />; edit = true; ph = '直接找 ' + m.name + '（' + mainName() + ' 也看得到）'; }
-  else if (k === 'group') { sub = groupWho(conv!); head = <Av size={36} n={grpN(conv!)} busy={running} />; edit = true; ph = '在群里说话 = 这几位一起讨论'; }
+  else if (k === 'group') { sub = groupWho(conv!); head = <Av size={36} n={grpN(conv!)} busy={running} />; edit = true; ph = groupMeet ? '有事直接说，Hola 交给合适的人去做' : '在群里说话 = 这几位一起讨论'; }
   const canSend = !!(text.trim() || pending.some((p) => p.done)) && !pending.some((p) => !p.done);
   const grow = () => { const el = input.current; if (!el) return; el.style.height = 'auto'; el.style.height = Math.min(el.scrollHeight, 220) + 'px'; };
   useEffect(grow, [text]);
@@ -268,7 +270,7 @@ export function ChatMain() {
       <LibHost />
       <AsksHost />
 
-      <div className="notice" id="v12Notice" hidden={!!notice}><b><T>新的用法</T></b><T>有事直接跟主脑 Hola 说，它回答、派活、验收；要讨论就点它回答下面的「让大家讨论一下」，或者在群里说话。队友私聊里能看到主脑和 Ta 的工作往来。</T><button className="btn" id="v12Ok" onClick={() => { store.set('hola.notice40', '1'); setNotice('1'); }}><T>知道了</T></button></div>
+      <div className="notice" id="v12Notice" hidden={!!notice}><b><T>新的用法</T></b><T>有事直接跟主脑 Hola 说：它自己答，或者交给合适的队友直接开干，做完结果交回这里。要大家讨论出结论，点它回答下面的「让大家讨论一下」，或者在群里点「开会讨论」。</T><button className="btn" id="v12Ok" onClick={() => { store.set('hola.notice51', '1'); setNotice('1'); }}><T>知道了</T></button></div>
 
       <div className="composer-wrap">
         <Board />
@@ -287,8 +289,8 @@ export function ChatMain() {
               onPaste={(e) => { const fs = [...(e.clipboardData?.files || [])]; if (fs.length) { e.preventDefault(); A.addFiles(fs); } }}
               onKeyDown={(e) => { if ((window as any).__mpopKey && (window as any).__mpopKey(e)) return; if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); doSend(); } }} />
             <button className={'stop' + (running ? ' show' : '')} id="stopBtn" onClick={A.stop}><Ic id="i-stop" /><T>叫停</T></button>
-            <button className="meet" id="meetBtn" disabled={!canSend} hidden={k === 'dm' || k === 'group'} title={tz(k === 'hub' ? '拉群讨论：拿到全员讨论组里开会' : '开会讨论：让几位大脑讨论出团队结论')} aria-label={tz('开会讨论')} onClick={() => doSend('discuss')}><Ic id="i-meet" /></button>
-            <SendButton disabled={!canSend} title={tz(k === 'dm' ? '发送：由 Ta 回答' : k === 'group' ? '发送：大家一起讨论' : '发送：由主脑回答')} onClick={() => doSend()} />
+            <button className="meet" id="meetBtn" disabled={!canSend} hidden={k === 'dm' || (k === 'group' && !groupMeet)} title={tz(k === 'hub' ? '拉群讨论：拿到全员讨论组里开会' : k === 'group' ? '开会讨论：让群里的大脑各自作答、讨论出团队结论' : '开会讨论：让几位大脑讨论出团队结论')} aria-label={tz('开会讨论')} onClick={() => doSend('discuss')}><Ic id="i-meet" /></button>
+            <SendButton disabled={!canSend} title={tz(k === 'dm' ? '发送：由 Ta 回答' : k === 'group' ? (groupMeet ? '发送：Hola 交给合适的人去做' : '发送：大家一起讨论') : '发送：由主脑回答')} onClick={() => doSend()} />
           </div>
         </div>
         <div className="under" id="under">
@@ -360,7 +362,7 @@ function Mentions({ text, input, setText }: { text: string; input: React.RefObje
 
 // 输入框上方："在办"条（主脑私聊里各事项做到哪）；别的对话的任务板下一步搬
 // 任务板（主脑私聊以外）：这件事拆成了哪几步、谁在做、做到哪；点没做完的一项可以改派、取消
-const B_REASON: Record<string, string> = { main: '主脑', mention: '点名', handoff: '接力', review: '验收', fix: '返工', replan: '调整', decided: '执行', discuss: '开会' };
+const B_REASON: Record<string, string> = { main: '主脑', route: '派活', mention: '点名', handoff: '接力', review: '验收', fix: '返工', replan: '调整', decided: '执行', discuss: '开会' };
 const B_STATUS: Record<string, string> = { queued: '排队', running: '进行中', done: '完成', error: '出错', cancelled: '已取消', skipped: '跳过', stopped: '中断' };
 function TaskBoard() {
   const st = C(), b = st.conv && st.conv.board, items: Json[] = (b && b.items) || [];

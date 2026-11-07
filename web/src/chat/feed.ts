@@ -134,7 +134,7 @@ export function msgHTML(m: Json, conv?: string): string {
     const txt = (cv.kind || cv.parent) && raw && raw !== mainName() ? String(m.text).split('由 ' + raw + ' ').join('由 ' + mainName() + ' ').split(raw + ' 的回答').join(mainName() + ' 的回答') : m.text;
     return `<div class="divider"><span><i></i>${esc(txt)}</span></div>`;
   }
-  const tag = m.from === 'boss' ? '' : ({ main: '主脑', review: '验收', mention: '被你点名', handoff: `${esc(nameOf(m.by))} 交给 Ta`, initial: '独立作答', discuss: `讨论 · 第 ${m.round} 轮`, conclusion: '', decided: '按你的拍板执行', all: '依次发言', fix: '自查返工', replan: '按你的新要求调整', report: '事项结果', remind: '提醒' } as any)[m.reason] || '';
+  const tag = m.from === 'boss' ? '' : ({ main: '主脑', review: '验收', mention: '被你点名', handoff: `${esc(nameOf(m.by))} 交给 Ta`, initial: '独立作答', discuss: `讨论 · 第 ${m.round} 轮`, conclusion: '', decided: '按你的拍板执行', all: '依次发言', fix: '自查返工', replan: '按你的新要求调整', report: '事项结果', remind: '提醒', route: '派活' } as any)[m.reason] || '';
   // 退回重做是一个红色小标签；通过时在正文上面流出一个水银对勾
   const reviewTag = m.reason === 'review' && m.status === 'done' && m.review === 'redo' ? `<span class="review redo">退回重做</span>` : '';
   const passed = m.reason === 'review' && m.status === 'done' && (m.review === 'pass' || m.review === 'fixed');
@@ -268,9 +268,16 @@ export function renderFeed() {
     const meets = [...st.kids.values()].filter((x) => x.kind === 'meeting');
     // 句子中间夹着名字，整句按界面语言写（翻译表认不出被名字拆开的半句）
     const who = groupWho(c);
-    if (!meets.length) f.innerHTML = '<div class="ghint" data-raw>' + esc(EN() ? 'Talking here starts a discussion with ' + who + ': each answers on their own first, then they discuss and reach a conclusion.' : '在群里说话，就是 ' + who + ' 一起讨论：各自先独立回答，再讨论出结论。') + '</div>';
-    for (const k of meets) { f.appendChild(htmlEl(meetBlockHTML(k))); (k.messages || []).forEach((m: Json) => putMsg(m, false, k.id)); }
-    (c.messages || []).forEach((m: Json) => putMsg(m));
+    const work = (S().settings || {}).workMode !== 'confirm';
+    if (!meets.length && !(c.messages || []).length) f.innerHTML = '<div class="ghint" data-raw>' + esc(work
+      ? (EN() ? 'Say what you need: Hola hands it to the best fit among ' + who + '. To have them discuss and reach a conclusion, click Meeting or write @all.' : '有事直接说：Hola 会交给 ' + who + ' 里最合适的那位去做。要大家各自作答、讨论出结论，点「开会讨论」或者写 @大家。')
+      : (EN() ? 'Talking here starts a discussion with ' + who + ': each answers on their own first, then they discuss and reach a conclusion.' : '在群里说话，就是 ' + who + ' 一起讨论：各自先独立回答，再讨论出结论。')) + '</div>';
+    // 5.1 群里既有直接干的活（群自己的消息），也有开过的会：按时间排在一起
+    const items = [...meets.map((k) => ({ t: k.created || 0, k })), ...(c.messages || []).map((m: Json) => ({ t: m.ts || 0, m }))].sort((a, b) => a.t - b.t);
+    for (const it of items as Json[]) {
+      if (it.k) { f.appendChild(htmlEl(meetBlockHTML(it.k))); (it.k.messages || []).forEach((m: Json) => putMsg(m, false, it.k.id)); }
+      else putMsg(it.m);
+    }
     scrollDown();
     return;
   }

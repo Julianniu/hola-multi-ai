@@ -38,6 +38,8 @@ The name means *union of light*: red, green and blue light combined make white l
 - **Three modes (5.0)**: switch between Chat, Create and Code at the top left. All three share the same teammates, settings and file library.
   - **Code**: open a code folder on your computer and you get a built-in IDE. The file tree is on the left, the editor (Monaco, the one in VS Code) and a terminal are in the middle, and your teammate is on the right. The teammate can be Claude Code, Codex, Gemini or CodeBuddy if you are signed in to them on this computer (they use their own tools), or an API model you set up (run by Hola's Wick engine). You pick one per task. Every file changed in a turn is listed, and you can compare it or undo one file or the whole turn. To get a second opinion, click Review. With Hands-off on, the teammate edits and runs commands directly; turn it off and each command waits for your OK. Your project's CLAUDE.md and AGENTS.md stay where they are, and Hola passes them to the teammate.
   - **Create**: an infinite canvas. Drop in product shots, write a few notes, wire them into image or video generator nodes, and generate with your own keys from Volcengine Ark, Alibaba Bailian, SiliconFlow, Kling, MiniMax, Zhipu, Tencent Hunyuan, OpenAI, Google or a relay. Every result stays in its node, is downloaded to your computer, and can feed the next node as a reference or first frame.
+- **Gets work done, not just chat (5.1)**: tell the main brain, Hola, what you need: it answers, or hands the work to the right teammate, who **starts right away** (no plan card to approve). Whoever does the work owns it, and the result comes back to the main chat. Groups work the same way: just say what you need and Hola picks one owner to do it in the group; click Meeting or write @all only when you want the team to reach a conclusion. Only actions like sending messages, changing outside data or clicks in the built-in browser ask you one by one. For the old way (confirm the plan first, the main brain reviews deliveries), set Settings → Meetings & work → How work is handed out to "Confirm first".
+- **Each teammate has its own memory (5.1)**: tell a teammate "remember: always use the company template for expense forms" and it keeps that rule in its own memory, in every group and task; the work it has done is logged by date too. See, change or delete the rules under Teammates → Edit → Rules they remember.
 - **One group, several AIs**: Claude, Codex and Gemini are there by default, and you can add DeepSeek, Qwen, Kimi, local models or any other AI.
 - **The main brain answers first; you decide when to meet**: just send, and the "main brain" you choose (say, Claude Opus) answers alone, which is fastest. For questions worth thinking through, click "Meet", or "Ask the team to discuss" under the main brain's answer.
 - **Brains and helpers**: teammates are either "brains" (join meetings) or "helpers" (no meetings, only work). The main brain thinks and reviews, and hands routine work such as tables, research, layout and long write-ups to cheaper, faster helpers. Everything handed back is **reviewed** by the main brain: approved, fixed on the spot, or sent back. The "work strategy" (automatic / quality first / balanced / save money) decides how much goes to helpers.
@@ -166,9 +168,9 @@ Linux: the core also works there. Run `node server.js` and open <http://localhos
 
 | You want | Where to say it |
 |---|---|
-| To ask something or hand over a job | Chat with the main brain, Hola: it answers; if it needs hands it shows a plan card, you click **Start**, it hands the work out, reviews it, and the result comes back here |
-| The team to discuss | Click **Ask the team to discuss** under the main brain's answer (the meeting runs in the everyone group and the conclusion comes back to the main chat), or talk in a group |
-| Your own meeting | **+** (top left) → New group, with anyone you like (helpers you add join the discussion too); talking in a group starts a meeting, one per topic |
+| To ask something or hand over a job | Chat with the main brain, Hola: it answers, or hands the work straight to the right teammate, and the result comes back here |
+| The team to discuss | Click **Ask the team to discuss** under the main brain's answer (the meeting runs in the everyone group and the conclusion comes back to the main chat), or click Meeting in a group |
+| Your own team | **+** (top left) → New group, with anyone you like; just say what you need and Hola hands it to the best fit in the group; click Meeting to discuss (helpers you add join too), one meeting per topic |
 | A dedicated bot | Tell the main brain "make me a marketing-expert bot based on DeepSeek": it's created at once with its own private chat; it joins no group until you add it |
 | One teammate directly | Click them in the sidebar to open their private chat; work the main brain gave them shows up folded as "N messages with Hola" |
 | Reach Hola from your phone | Settings → Connections → Feishu: install the CLI, create the bot, send it the pairing code in Feishu; then messaging it is talking to the main brain ("go" starts a plan, "A" decides) |
@@ -211,13 +213,14 @@ Teammates added through an API can do work by default: read and write files in t
 ```
 You send a message
   ├─ @ someone ──→ run in @ order ──→ teammates can @ each other to hand off
-  ├─ just send ──→ the main brain answers alone (may @ helpers for routine work)
+  ├─ just send ──→ the main brain answers, or hands it straight to the right teammate (5.1: no plan card)
+  ├─ just send in a group ──→ Hola picks one owner, who does it in the group
   │                └─ you click "Ask the team to discuss" ──┐
   └─ "Meet" / @all ─────────────────────────────────────────┴─→ the brains answer independently, at the same time
                                                                 └─→ internal discussion, at least one round (each round: agree / object)
                                                                     ├─ all agree ──→ main brain writes the team conclusion ──→ @ teammates for hands-on work
                                                                     └─ still split at the limit ──→ options ──→ boss decides ──→ @ teammates per the decision
-Work handed back ──→ the main brain reviews it (approve / fix on the spot / send back)
+Work handed back ──→ straight to you (with "Confirm first", the main brain reviews it: approve / fix on the spot / send back)
 After each round ──→ the conversation memory is updated automatically
 ```
 

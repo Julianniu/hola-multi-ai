@@ -39,7 +39,7 @@ import m217 from '../tools.js';
 const { canAct } = m217;
 import m218 from '../wick-api.js';
 const { overBudget } = m218;
-import { enqueue, mainBrain, onBossMessage, pendingPlan, planApproved, setPlan } from './dispatch.ts';
+import { doMode, enqueue, mainBrain, onBossMessage, pendingPlan, planApproved, setPlan } from './dispatch.ts';
 import { escalate, pendingDecision, pump } from './flow.ts';
 import { stopConv } from './turn.ts';
 
@@ -74,7 +74,7 @@ export function liveMeeting(g) {
   const r = rt(m);
   return r.running || r.jobs.length || pendingDecision(m) || pendingPlan(m) ? m : null;
 }
-export function groupMessage(g, text, attachments) {
+export function groupMessage(g, text, attachments, mode?) {
   const live = liveMeeting(g);
   if (live) {
     const r = rt(live);
@@ -134,7 +134,7 @@ export function syncDecided(c, concl, key) {
 export function dispatch(c, m, msg, go, taskOf) {
   const steps = go.map((id) => ({ member: id, task: taskOf(id) }));
   const hub = c.kind === 'hub' ? c : (c.kind === 'task' ? convs.get(c.parent) : null) || ensureHub();
-  const approved = settings.planConfirm === false || planApproved(c);
+  const approved = doMode(c) || settings.planConfirm === false || planApproved(c);
   if (approved) {
     if (c.kind === 'task') { for (const s of steps) enqueue(c, { type: 'turn', member: s.member, reason: 'handoff', by: m.id, task: s.task }); rt(c).hops += steps.length; return; }
     spawnTask(hub, c, msg, steps);
