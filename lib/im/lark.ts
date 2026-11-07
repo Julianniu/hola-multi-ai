@@ -150,17 +150,23 @@ export function errText(e: any) {
 // 约定：stderr 出现 "[event] ready" 才算连上；标准输入关闭 = 正常退出（所以一直开着不关）；不要 kill -9。
 // 断了就隔一会儿重连（5 秒起，翻倍，最多 5 分钟）；登录 / 权限问题（退出码 3）不重连，等老板处理
 type Listener = { child: any; ready: boolean; stopped: boolean; retry: number; error: string; timer: any };
-let lis: Listener | null = null;
-export function listenState() { return lis ? { ready: lis.ready, error: lis.error, running: !!lis.child } : { ready: false, error: '', running: false }; }
-export async function listen(onEvent: (e: any) => void, onState: () => void) {
-  stopListen();
+// 收消息一条长连接；5.1.9 卡片按钮的点击（card.action.trigger）另开一条，互不影响
+const listeners = new Map<string, Listener>();
+const MSG_KEY = 'im.message.receive_v1', CARD_KEY = 'card.action.trigger';
+const stateOf = (L?: Listener | null) => (L ? { ready: L.ready, error: L.error, running: !!L.child } : { ready: false, error: '', running: false });
+export function listenState() { return stateOf(listeners.get(MSG_KEY)); }
+export function cardListenState() { return stateOf(listeners.get(CARD_KEY)); }
+export function listen(onEvent: (e: any) => void, onState: () => void) { return listenKey(MSG_KEY, onEvent, onState); }
+export function listenCards(onEvent: (e: any) => void, onState: () => void) { return listenKey(CARD_KEY, onEvent, onState); }
+async function listenKey(key: string, onEvent: (e: any) => void, onState: () => void) {
+  stopKey(key);
   const L: Listener = { child: null, ready: false, stopped: false, retry: 0, error: '', timer: null };
-  lis = L;
+  listeners.set(key, L);
   const start = async () => {
     if (L.stopped) return;
     const cli = await findCli();
     if (!cli) { L.error = T('没装飞书命令行', 'Feishu CLI not installed'); onState(); return; }
-    const child = spawnCli(cli, ['event', 'consume', 'im.message.receive_v1', '--as', 'bot'], { cwd: WORK_DIR, env: childEnv(), stdio: ['pipe', 'pipe', 'pipe'] });
+    const child = spawnCli(cli, ['event', 'consume', key, '--as', 'bot'], { cwd: WORK_DIR, env: childEnv(), stdio: ['pipe', 'pipe', 'pipe'] });
     L.child = child;
     let buf = '', ebuf = '';
     child.stdout.setEncoding('utf8');
@@ -188,7 +194,9 @@ export async function listen(onEvent: (e: any) => void, onState: () => void) {
       const ej = parse(ebuf.slice(Math.max(0, ebuf.lastIndexOf('{"ok"'))));
       if (code !== 0) L.error = ej && ej.error ? errText(ej.error) : T(`飞书连接断了（${code}）`, `Feishu connection closed (${code})`);
       onState();
-      if (code === 3 || code === 2) return; // 登录 / 权限 / 参数问题：重连也没用
+      // 登录 / 权限 / 参数问题：重连也没用。卡片按钮那条例外：老板在飞书里扫码开通"卡片回传交互"后要自己连上，所以每分钟再试一次
+      if ((code === 3 || code === 2) && key !== CARD_KEY) return;
+      if (key === CARD_KEY && /not subscribed|requires callbacks/i.test(L.error)) { L.timer = setTimeout(start, Number(process.env.HOLA_FEISHU_RETRY_MS) || 60000); if (L.timer.unref) L.timer.unref(); return; }
       const wait = Math.min(300000, 5000 * 2 ** (was ? 0 : L.retry++));
       L.timer = setTimeout(start, Number(process.env.HOLA_FEISHU_RETRY_MS) || wait);
       if (L.timer.unref) L.timer.unref();
@@ -196,14 +204,39 @@ export async function listen(onEvent: (e: any) => void, onState: () => void) {
   };
   await start();
 }
-export function stopListen() {
-  if (!lis) return;
-  const L = lis;
+function stopKey(key: string) {
+  const L = listeners.get(key);
+  if (!L) return;
   L.stopped = true;
   clearTimeout(L.timer);
   // 关掉标准输入 = 让它自己正常退出（会顺带注销订阅）；5 秒还不走再结束它
   if (L.child) { try { L.child.stdin.end(); } catch (_) {} const c = L.child; setTimeout(() => { if (c.exitCode === null) { try { c.kill('SIGTERM'); } catch (_) {} } }, 5000).unref(); }
-  lis = null;
+  listeners.delete(key);
+}
+export function stopListen() { for (const k of [...listeners.keys()]) stopKey(k); }
+
+// ---------------------------------------------------------------- 5.1.9 交互卡片（带按钮）：发一张、改一张
+// 内容写成文件交给 lark-cli（不走命令行，免得 Windows 弄坏引号和换行）
+async function withFile<X>(obj: any, fn: (rel: string) => Promise<X>): Promise<X> {
+  const name = `card-${process.pid}-${++fileSeq % 50}.json`;
+  fs.writeFileSync(path.join(WORK_DIR, name), JSON.stringify(obj));
+  try { return await fn('@./' + name); } finally { try { fs.unlinkSync(path.join(WORK_DIR, name)); } catch (_) {} }
+}
+export async function sendCard(openId: string, card: any): Promise<{ id?: string; error?: string }> {
+  return withFile(card, async (f) => {
+    const r = await run(['im', '+messages-send', '--as', 'bot', '--user-id', openId, '--msg-type', 'interactive', '--content', f], { timeout: 30000 });
+    if (r.error) return { error: errText(r.error) };
+    const d = (r.json && (r.json.data || r.json)) || {};
+    return { id: d.message_id || d.messageId || '' };
+  });
+}
+// 机器人发过的卡片换成新内容（卡片要带 config.update_multi）
+export async function patchCard(messageId: string, card: any): Promise<{ ok?: boolean; error?: string }> {
+  if (!/^om_[\w-]+$/.test(messageId)) return { error: 'bad message id' };
+  return withFile({ content: JSON.stringify(card) }, async (f) => {
+    const r = await run(['api', 'PATCH', `/open-apis/im/v1/messages/${messageId}`, '--as', 'bot', '--data', f], { timeout: 30000 });
+    return r.error ? { error: errText(r.error) } : { ok: true };
+  });
 }
 
 // ---------------------------------------------------------------- 安装

@@ -31,7 +31,15 @@ function html(s: Json) {
     return head + `<div class="fsrow"><span class="fsst">在飞书里找到你的机器人，私聊发这 6 位数字完成绑定：</span></div><div class="fsrow"><span class="fspair" data-raw>${esc(s.pair)}</span></div><small>只有发对配对码的那个人能使唤 Hola，别人发的消息一律不理。</small>`;
   }
   const opts = PUSH.map(([v, l]) => `<option value="${v}"${s.push === v ? ' selected' : ''}>${l}</option>`).join('');
-  return head + `<div class="fsrow"><span class="fsst ok">已绑定你的飞书</span></div>
+  // 5.1.9 草稿卡片上的"发送 / 不发"按钮：飞书要在应用里开"卡片回传交互"才把点击交给 Hola
+  // 飞书命令行会给一个"扫码开通"的网址（open.feishu.cn/page/launcher?…），有就直接给这个
+  const scanUrl = ((s.cards && s.cards.error) || '').match(/https:\/\/open\.feishu\.cn\/page\/launcher\?[^\s）)"'<>]+/);
+  const cards = s.on && s.cards && !s.cards.ready && !s.cards.running
+    ? `<div class="fsrow"><span class="fsst bad">飞书卡片上的按钮还点不了：要给这个应用开"卡片回传交互"。</span></div>${scanUrl
+      ? `<small>点下面的按钮，用飞书扫码确认就开好了；开好后一分钟内自动连上，不用重启。</small><div class="fsrow"><a class="btn pri" href="${esc(scanUrl[0])}" target="_blank" rel="noopener">扫码开通卡片按钮</a></div>`
+      : `<small>打开下面的链接 → 事件与回调 → 回调配置 → 订阅方式选"使用长连接接收回调" → 添加回调"卡片回传交互" → 发布版本。开好后一分钟内自动连上。</small><div class="fsrow"><a class="btn" href="https://open.feishu.cn/app/${esc(s.app.appId)}/event" target="_blank" rel="noopener">打开这个应用的事件与回调</a></div>`}`
+    : s.cards && s.cards.ready ? `<div class="fsrow"><span class="fsst ok">卡片按钮已连上：草稿可以直接在飞书里点"发送"</span></div><small>点了没反应，就是应用里还没开"卡片回传交互"：事件与回调 → 回调配置 → 使用长连接接收回调 → 添加"卡片回传交互" → 发布版本。</small><div class="fsrow"><a class="btn" href="https://open.feishu.cn/app/${esc(s.app.appId)}/event" target="_blank" rel="noopener">打开这个应用的事件与回调</a></div>` : '';
+  return head + cards + `<div class="fsrow"><span class="fsst ok">已绑定你的飞书</span></div>
     <div class="fsrow"><span class="fsst">什么时候发到飞书</span><select data-fs="push">${opts}</select></div>
     <div class="fsrow"><button type="button" class="btn" data-fs="test">发一条测试消息</button><button type="button" class="btn" data-fs="unbind">解除绑定</button></div>${s.error ? `<div class="fsst bad" data-raw>${esc(s.error)}</div>` : ''}`;
 }

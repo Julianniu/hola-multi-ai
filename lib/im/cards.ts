@@ -15,6 +15,7 @@ import officeCli from '../office-cli.js';
 import * as dws from './dws.ts';
 import * as lark from './lark.ts';
 import * as mail from './mail.ts';
+import * as bridge from './bridge.ts';
 import wickTeam from '../wick-team.js';
 
 const { T, wick } = core;
@@ -147,9 +148,10 @@ export async function act(o: any): Promise<string | null> {
   }
   if (card.type === 'draft') {
     if (card.status !== 'open' && card.status !== 'failed') return T('这张草稿已经处理过了', 'This draft was already handled');
-    if (a === 'discard') { card.status = 'discarded'; return done(); }
-    if (a === 'redo') { card.status = 'redo'; update(c, msg); say(c, `「${card.to || card.channelName}」那条草稿换个说法，再写一张草稿卡给我。`); return null; }
-    if (a === 'copied') { card.status = 'copied'; return done(); }
+    const sync = () => { bridge.syncDraft(c, msg, Number(o.card)).catch(() => {}); };
+    if (a === 'discard') { card.status = 'discarded'; card.via = o.via === 'feishu' ? 'feishu' : 'app'; done(); sync(); return null; }
+    if (a === 'redo') { card.status = 'redo'; update(c, msg); sync(); say(c, `「${card.to || card.channelName}」那条草稿换个说法，再写一张草稿卡给我。`); return null; }
+    if (a === 'copied') { card.status = 'copied'; done(); sync(); return null; }
     return T('不认识的操作', 'Unknown action');
   }
   if (card.type === 'action') {
@@ -189,7 +191,11 @@ export async function send(o: any): Promise<string | null> {
   if (card.status !== 'open' && card.status !== 'failed') return T('这张草稿已经处理过了', 'This draft was already handled');
   const text = String(o.text != null ? o.text : card.text).trim();
   if (!text) return T('内容是空的', 'The message is empty');
-  card.text = clip(text, 4000);
+  card.text = clip(text, 8000);
+  // 电脑上和飞书里同时点"发送"：先占住，只发一次
+  card.status = 'sending';
+  card.via = o.via === 'feishu' ? 'feishu' : 'app';
+  update(c, msg);
   let err = '';
   if (!card.target) err = T('这张草稿没写发到哪个群 / 哪个人，Hola 没法替你发。复制内容自己发，或者让 Hola 补上目标再写一张。', 'This draft has no target, so Hola cannot send it. Copy it, or ask Hola for a new draft with the target.');
   else if (card.channel === 'dingtalk') {
@@ -208,11 +214,12 @@ export async function send(o: any): Promise<string | null> {
     if (!card.target.message) err = T('飞书草稿要写"飞书消息:消息编号"才能回到原消息。', 'A Feishu draft needs "飞书消息:<message id>" to reply.');
     else { const r: any = await lark.replyAsUser(card.target.message, card.text); if (r && r.error) err = String(r.error); }
   } else err = T('这个渠道 Hola 还不能替你发，复制内容自己发。', 'Hola cannot send on this channel yet; copy it and send it yourself.');
-  if (err) { card.status = 'failed'; card.error = clip(err, 300); update(c, msg); return null; }
+  if (err) { card.status = 'failed'; card.error = clip(err, 300); update(c, msg); bridge.syncDraft(c, msg, Number(o.card)).catch(() => {}); return null; }
   card.status = 'sent';
   card.sentAt = Date.now();
   card.error = '';
   update(c, msg);
+  bridge.syncDraft(c, msg, Number(o.card)).catch(() => {});
   return null;
 }
 
@@ -252,6 +259,8 @@ export function startCards() {
   started = true;
   engine.turnHooks.push(take);
   prompts.addTailHook(guide);
+  // 5.1.9 飞书里点草稿卡片上的"发送 / 不发"（bridge 已经核对过是老板本人、是这张卡）
+  bridge.setCardHandler(async (v) => (v.h === 'send' ? send({ conv: v.conv, msg: v.msg, card: v.card, via: 'feishu' }) : act({ conv: v.conv, msg: v.msg, card: v.card, act: 'discard', via: 'feishu' })));
   // 5.1.5 邮箱：队友的两个只读工具 + 提示词里一句"可以看老板的邮件"
   wickTeam.setMailHook({ on: () => mail.ready(), run: (name: string, args: any) => mail.runTool(name, args) });
   prompts.addTailHook((c: any, _m: any, turn: any) => (c.kind && mail.ready() && !MEETING.includes(turn.reason) && !['review', 'canvas'].includes(turn.reason)

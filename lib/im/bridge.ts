@@ -34,7 +34,7 @@ export async function status(fresh?: boolean) {
   return {
     installed: !!cli, installing: lark.isInstalling(), app, on: st.on, push: st.push,
     bound: !!st.boss, pair: st.boss ? '' : st.pair, creating: lark.createState(),
-    listen: lark.listenState(), error: lastError, away: away(),
+    listen: lark.listenState(), cards: lark.cardListenState(), error: lastError, away: away(),
   };
 }
 const pushState = async () => broadcast({ type: 'feishu', feishu: await status() });
@@ -137,7 +137,7 @@ function fromFeishu(hub: any, m: any) {
   for (let j = i - 1; j >= 0; j--) { const x = hub.messages[j]; if (x.from === 'boss') return x.via === 'feishu'; }
   return false;
 }
-const important = (m: any) => m.reason === 'remind' || (m.reason === 'inbox' && (m.inbox || []).some((x: any) => x.status === 'draft' || x.urgent || x.status === 'failed')) || (m.plan && m.plan.status === 'proposed') || (m.awaitDecision && !m.decided) || m.reason === 'report';
+const important = (m: any) => m.reason === 'remind' || (m.cards || []).some((c: any) => c.type === 'draft' && c.status === 'open') || (m.reason === 'inbox' && (m.inbox || []).some((x: any) => x.status === 'draft' || x.urgent || x.status === 'failed')) || (m.plan && m.plan.status === 'proposed') || (m.awaitDecision && !m.decided) || m.reason === 'report';
 export function shouldSend(hub: any, m: any) {
   if (!m || m.status === 'running' || m.from === 'boss' || m.quiet || NOISE.has(m.reason)) return false;
   if (!String(m.text || '').trim() && !m.plan) return false;
@@ -155,6 +155,72 @@ async function consider(hub: any, id: string) {
   if (sent.size > 1000) sent.delete(sent.values().next().value);
   const r = await lark.sendMarkdown(st.boss!.openId, render(hub, m));
   if (r.error) { lastError = r.error; pushState(); } else if (lastError) { lastError = ''; pushState(); }
+  if (!r.error) { m.toFeishu = true; update(hub, m); }
+  // 5.1.9 草稿卡：整封原文 + "发送 / 不发"按钮发到飞书，老板在手机上就能确认（老板 2026-11-07："直接出带按钮的卡片"）
+  for (const [i, c] of (m.cards || []).entries()) {
+    if (c.type !== 'draft' || c.status !== 'open' || c.feishuMsg) continue;
+    const s = await lark.sendCard(st.boss!.openId, draftCard(hub, m, i));
+    if (s.id) { c.feishuMsg = s.id; update(hub, m); } else if (s.error) { lastError = s.error; pushState(); }
+  }
+}
+
+// ---------------------------------------------------------------- 5.1.9 飞书里的草稿卡片
+const CH: Record<string, string> = { mail: '邮件', dingtalk: '钉钉消息', feishu: '飞书消息' };
+const fmtT = (t: number) => { const d = new Date(t || Date.now()); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
+export function draftCard(hub: any, m: any, i: number) {
+  const c = (m.cards || [])[i] || {};
+  const open = c.status === 'open' || c.status === 'failed';
+  const head = c.status === 'sent' ? T(`已发送 · ${fmtT(c.sentAt)}`, `Sent · ${fmtT(c.sentAt)}`) : c.status === 'discarded' ? T('没发，丢掉了', 'Discarded') : c.status === 'redo' ? T('在换说法', 'Rewording') : c.status === 'copied' ? T('已复制', 'Copied') : c.status === 'failed' ? T('没发出去', 'Not sent') : T('需要你确认', 'Needs your OK');
+  const meta = c.channel === 'mail'
+    ? [`**${T('收件人', 'To')}**：${(c.target && c.target.mail) || ''}`, `**${T('主题', 'Subject')}**：${String(c.to || '').replace(/^\s*主题\s*[:：]\s*/, '')}`, `**${T('发件', 'From')}**：${c.from || ''}`]
+    : [`**${T('发到', 'To')}**：${c.to || ''}`, `**${T('身份', 'As')}**：${T('你本人的账号', 'your own account')}`];
+  const v = (h: string) => ({ hola: 'draft', h, c: hub.id, m: m.id, i: String(i) });
+  const elements: any[] = [
+    { tag: 'div', text: { tag: 'lark_md', content: meta.join('\n') } },
+    { tag: 'hr' },
+    { tag: 'div', text: { tag: 'plain_text', content: String(c.text || '') } },
+  ];
+  if (c.status === 'failed' && c.error) elements.push({ tag: 'note', elements: [{ tag: 'plain_text', content: T('没发出去：', 'Not sent: ') + String(c.error).slice(0, 300) }] });
+  if (open) {
+    elements.push({ tag: 'action', actions: [
+      { tag: 'button', text: { tag: 'plain_text', content: T('发送', 'Send') }, type: 'primary', value: v('send') },
+      { tag: 'button', text: { tag: 'plain_text', content: T('不发', "Don't send") }, type: 'default', value: v('discard') },
+    ] });
+    elements.push({ tag: 'note', elements: [{ tag: 'plain_text', content: T('点"发送"才发出去。想改内容，直接回我怎么改。', 'Nothing is sent until you tap Send. To change it, just tell me how.') }] });
+  } else elements.push({ tag: 'note', elements: [{ tag: 'plain_text', content: head + (c.via === 'feishu' ? T('（在飞书里确认的）', ' (confirmed in Feishu)') : c.via === 'app' ? T('（在电脑上确认的）', ' (confirmed on the computer)') : '') }] });
+  return {
+    config: { wide_screen_mode: true, update_multi: true },
+    header: { template: c.status === 'sent' ? 'green' : c.status === 'failed' ? 'red' : open ? 'orange' : 'grey', title: { tag: 'plain_text', content: `${T(CH[c.channel] || '消息', c.channel === 'mail' ? 'Mail' : 'Message')} · ${head}` } },
+    elements,
+  };
+}
+// 卡片状态变了（在电脑上点了发送 / 丢弃，或者在飞书里点的）：飞书里那张跟着变
+export async function syncDraft(hub: any, m: any, i: number) {
+  const c = (m.cards || [])[i];
+  if (!c || !c.feishuMsg) return;
+  const r = await lark.patchCard(c.feishuMsg, draftCard(hub, m, i));
+  if (r.error) { lastError = r.error; pushState(); }
+}
+// 点了飞书卡片上的按钮：只认绑定的老板本人，而且必须是 Hola 发出去的那张卡（按钮里的编号对得上）
+let cardHandler: ((v: { h: string; conv: string; msg: string; card: number }) => Promise<string | null>) | null = null;
+export function setCardHandler(fn: typeof cardHandler) { cardHandler = fn; }
+const seenAct = new Set<string>();
+export async function onCardEvent(e: any) {
+  if (!e || e.type !== 'card.action.trigger' || !st.boss || !cardHandler) return;
+  if (String(e.operator_id || '') !== st.boss.openId) return; // 别人点的不算
+  const key = String(e.event_id || '') || `${e.message_id}:${e.action_value}`;
+  if (seenAct.has(key)) return;
+  seenAct.add(key);
+  if (seenAct.size > 500) seenAct.delete(seenAct.values().next().value);
+  let v: any = {};
+  try { v = typeof e.action_value === 'string' ? JSON.parse(e.action_value) : e.action_value || {}; } catch (_) { return; }
+  if (v.hola !== 'draft' || !['send', 'discard'].includes(v.h)) return;
+  const hub = convs.get(String(v.c || ''));
+  const m = hub && hub.messages.find((x: any) => x.id === v.m);
+  const c = m && (m.cards || [])[Number(v.i)];
+  if (!c || c.feishuMsg !== e.message_id) return;
+  const err = await cardHandler({ h: v.h, conv: hub.id, msg: m.id, card: Number(v.i) });
+  if (err) reply(T('没办成：', "Couldn't do it: ") + err);
 }
 
 // 飞书里看到的样子：正文 + 开工卡 / 拍板选项 / 事项结果的文件 / 提醒，最后告诉老板怎么回
@@ -196,6 +262,8 @@ export async function start() {
   app = await lark.appConfig();
   if (!app) { lastError = T('还没连上飞书应用', 'No Feishu app connected yet'); return; }
   await lark.listen(onEvent, () => { pushState(); });
+  // 卡片按钮的点击：应用里没开"卡片回传交互"时这条连不上，只影响按钮，收发消息照常
+  await lark.listenCards((e) => { onCardEvent(e).catch(() => {}); }, () => { pushState(); });
 }
 export async function setOptions(o: { on?: boolean; push?: string }) {
   if (typeof o.on === 'boolean') st.on = o.on;

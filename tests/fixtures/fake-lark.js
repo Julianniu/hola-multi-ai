@@ -47,9 +47,11 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     let stop = false;
     process.stdin.on('end', () => { stop = true; });
     process.stdin.resume();
+    // 5.1.9 卡片按钮的点击另走一个文件（cards.ndjson = 老板在飞书里点了卡片上的按钮）
+    const src = args[2] === 'card.action.trigger' ? 'cards.ndjson' : 'inbox.ndjson';
     while (!stop) {
       try {
-        const t = fs.readFileSync(file('inbox.ndjson'), 'utf8');
+        const t = fs.readFileSync(file(src), 'utf8');
         if (t.length > pos) { process.stdout.write(t.slice(pos)); pos = t.length; }
       } catch (_) {}
       await sleep(50);
@@ -80,6 +82,20 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     const text = md.startsWith('@') ? fs.readFileSync(path.resolve(process.cwd(), md.slice(1)), 'utf8') : md;
     fs.appendFileSync(file('replies.ndjson'), JSON.stringify({ as: flag('--as'), to: flag('--message-id'), text }) + '\n');
     ok({ message_id: 'om_reply' + Date.now() });
+  }
+  // 5.1.9 交互卡片：发出去的记在 cardsout.ndjson，改卡片（PATCH）记在 patches.ndjson
+  if (a === 'im' && b === '+messages-send' && flag('--msg-type') === 'interactive') {
+    const c = flag('--content') || '';
+    const card = JSON.parse(c.startsWith('@') ? fs.readFileSync(path.resolve(process.cwd(), c.slice(1)), 'utf8') : c);
+    const n = (() => { try { return fs.readFileSync(file('cardsout.ndjson'), 'utf8').split('\n').filter(Boolean).length; } catch (_) { return 0; } })();
+    fs.appendFileSync(file('cardsout.ndjson'), JSON.stringify({ to: flag('--user-id'), card }) + '\n');
+    ok({ message_id: 'om_card' + (n + 1) });
+  }
+  if (a === 'api' && b === 'PATCH') {
+    const d = flag('--data') || '';
+    const body = JSON.parse(d.startsWith('@') ? fs.readFileSync(path.resolve(process.cwd(), d.slice(1)), 'utf8') : d);
+    fs.appendFileSync(file('patches.ndjson'), JSON.stringify({ path: args[2], card: JSON.parse(body.content) }) + '\n');
+    ok({});
   }
   if (a === 'im' && b === '+messages-send') {
     const md = flag('--markdown') || '';

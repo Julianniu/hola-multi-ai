@@ -75,6 +75,59 @@ describe('飞书桥（5.1）', () => {
     assert.ok(!t.out().some((m) => m.to === 'ou_stranger'), '也不回别人');
   });
 
+  it('5.1.9 草稿在飞书里出带按钮的卡片：别人点不算；老板点"发送"就发出（只发一次），两边卡片都变成已发送；在电脑上丢掉的，飞书卡片也跟着变', async () => {
+    const dd = fs.mkdtempSync(path.join(os.tmpdir(), 'hola-dws-'));
+    fs.writeFileSync(path.join(dd, 'login'), '1');
+    const fake = fs.mkdtempSync(path.join(os.tmpdir(), 'hola-lark-'));
+    const h = await startHola({ settings: HELPER, env: { HOLA_LARK_CLI: FAKE, HOLA_FAKE_LARK_DIR: fake, HOLA_FEISHU_SETTLE_MS: '100', HOLA_FEISHU_RETRY_MS: '300', HOLA_DWS_CLI: path.join(__dirname, 'fixtures', 'fake-dws.js'), HOLA_FAKE_DWS_DIR: dd } });
+    hs.push(h);
+    const say = (text) => fs.appendFileSync(path.join(fake, 'inbox.ndjson'), JSON.stringify({ type: 'im.message.receive_v1', message_id: 'om_in' + (++n), chat_type: 'p2p', message_type: 'text', sender_type: 'user', sender_id: 'ou_boss', content: text }) + '\n');
+    const click = (who, mid, value) => fs.appendFileSync(path.join(fake, 'cards.ndjson'), JSON.stringify({ type: 'card.action.trigger', event_id: 'ev' + (++n), operator_id: who, message_id: mid, action_tag: 'button', action_value: JSON.stringify(value) }) + '\n');
+    await h.post('feishu/keys', { appId: 'cli_test1234', secret: 'S3cretValue' });
+    const s = await until(async () => { const s = await (await fetch(h.base + '/api/feishu')).json(); return s.listen.ready && s.cards && s.cards.ready && s; }, 10000, '两条连接都连上');
+    say('绑定 ' + s.pair);
+    await until(async () => (await (await fetch(h.base + '/api/feishu')).json()).bound, 10000, '绑定');
+    const { hub } = await h.post('hub');
+    say('起草一下');
+    const sentCards = await until(() => { const l = lines(path.join(fake, 'cardsout.ndjson')); return l.length && l; }, 20000, '飞书里的草稿卡片');
+    const card = sentCards[0].card;
+    assert.equal(sentCards[0].to, 'ou_boss');
+    assert.match(card.header.title.content, /钉钉消息 · 需要你确认/);
+    assert.ok(card.elements.some((e) => e.tag === 'div' && e.text.tag === 'plain_text' && /周三前出一版流程初稿/.test(e.text.content)), '卡片里是整封原文');
+    const btns = card.elements.find((e) => e.tag === 'action').actions;
+    assert.deepEqual(btns.map((b) => b.text.content), ['发送', '不发']);
+    const sendV = btns[0].value;
+    const m = (await h.conv(hub)).messages.find((x) => (x.cards || []).some((c) => c.type === 'draft'));
+    assert.equal(m.cards[0].feishuMsg, 'om_card1');
+    // 别人点、点错的卡片：都不算
+    click('ou_stranger', 'om_card1', sendV);
+    click('ou_boss', 'om_card999', sendV);
+    await sleep(800);
+    assert.equal(lines(path.join(dd, 'sent.ndjson')).length, 0, '没发');
+    // 老板本人点"发送"
+    click('ou_boss', 'om_card1', sendV);
+    await until(() => lines(path.join(dd, 'sent.ndjson')).length === 1, 10000, '发出去');
+    assert.deepEqual(lines(path.join(dd, 'sent.ndjson'))[0], { as: 'user', group: 'cid_demo_group', text: '收到张总，这个我来牵头，周三前出一版流程初稿。' });
+    const c1 = (await until(async () => { const x = (await h.conv(hub)).messages.find((y) => y.id === m.id).cards[0]; return x.status === 'sent' && x; }, 5000, '已发送'));
+    assert.equal(c1.via, 'feishu');
+    const p = await until(() => { const l = lines(path.join(fake, 'patches.ndjson')); return l.length && l; }, 5000, '飞书卡片改成已发送');
+    assert.equal(p[0].path, '/open-apis/im/v1/messages/om_card1');
+    assert.match(p[0].card.header.title.content, /已发送/);
+    assert.ok(!p[0].card.elements.some((e) => e.tag === 'action'), '按钮收起来了');
+    // 再点一次：不重发
+    click('ou_boss', 'om_card1', sendV);
+    await sleep(800);
+    assert.equal(lines(path.join(dd, 'sent.ndjson')).length, 1);
+    // 在电脑上丢掉另一张：飞书那张跟着变
+    say('起草一下');
+    await until(() => lines(path.join(fake, 'cardsout.ndjson')).length === 2, 20000, '第二张卡片');
+    const m2 = (await h.conv(hub)).messages.filter((x) => (x.cards || []).some((c) => c.type === 'draft')).pop();
+    await h.post('card/act', { conv: hub, msg: m2.id, card: 0, act: 'discard' });
+    await until(() => lines(path.join(fake, 'patches.ndjson')).some((x) => x.path.endsWith('om_card2') && /丢掉了/.test(x.card.header.title.content) && /在电脑上确认/.test(JSON.stringify(x.card))), 5000, '飞书卡片跟着变');
+    // 回复也挂了"发到飞书"的标记
+    assert.ok((await h.conv(hub)).messages.find((x) => x.id === m.id).toFeishu);
+  });
+
   it('飞书里说话 = 主脑私聊里说话：标"来自飞书"、点个收到、回复发回飞书；电脑上问的、不要紧的不发', async () => {
     const t = await linked();
     const { hub } = await t.h.post('hub');

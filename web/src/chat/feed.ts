@@ -99,7 +99,7 @@ function inboxHTML(m: Json) {
     const reply = open ? `<div class="ibdraft"><span data-raw>${esc(x.draft)}</span></div>${x.status === 'failed' && x.note ? `<div class="ibnote" data-raw>${esc(x.note)}</div>` : ''}<div class="ibbtns"><button type="button" class="btn pri small" data-ibsend="${esc(x.id)}">发送</button><button type="button" class="btn small" data-ibedit="${x.n}">改一下</button><button type="button" class="btn small" data-ibskip="${esc(x.id)}">不用回</button></div>`
       : x.status === 'replied' ? `<div class="ibsent"><span>${x.auto ? '已自动回' : '已回'}</span>：<span data-raw>${esc(x.sent)}</span></div>`
       : x.note ? `<div class="ibnote" data-raw>${esc(x.note)}</div>` : '';
-    return `<div class="ibrow s-${x.status}${x.urgent ? ' urgent' : ''}"><div class="ibhead"><b>#${x.n}</b><span class="ibsrc"><span>${src}</span>${where ? ' · <span>' + where + '</span>' : ''}</span><span class="ibwho" data-raw>${esc(x.fromName || '')}${x.kind === 'at' && x.chat ? ' · ' + esc(x.chat) : ''}</span><span class="ibst"><span>${IB_ST[x.status] || ''}</span></span></div><div class="ibtext" data-raw>${esc(x.text)}</div>${reply}</div>`;
+    return `<div class="ibrow s-${x.status}${x.urgent ? ' urgent' : ''}"><div class="ibhead"><b>#${x.n}</b><span class="ibsrc"><img class="via-inl" src="/apps/${x.src === 'feishu' ? 'feishu' : 'dingtalk'}.png" alt="" aria-hidden="true"><span>${src}</span>${where ? ' · <span>' + where + '</span>' : ''}</span><span class="ibwho" data-raw>${esc(x.fromName || '')}${x.kind === 'at' && x.chat ? ' · ' + esc(x.chat) : ''}</span><span class="ibst"><span>${IB_ST[x.status] || ''}</span></span></div><div class="ibtext" data-raw>${esc(x.text)}</div>${reply}</div>`;
   }).join('');
   return `<div class="ibox">${rows}</div>`;
 }
@@ -125,7 +125,8 @@ function cardsHTML(m: Json) {
     }
     if (c.type === 'draft') {
       const open = c.status === 'open' || c.status === 'failed';
-      const st = c.status === 'sent' ? `<span class="hc-chip ok">已发送 · ${fmtTime(c.sentAt || Date.now())}</span>` : c.status === 'discarded' ? '<span class="hc-chip muted">已丢弃</span>' : c.status === 'redo' ? '<span class="hc-chip muted">在换说法</span>' : c.status === 'copied' ? '<span class="hc-chip muted">已复制</span>' : c.status === 'failed' ? '<span class="hc-chip bad">没发出去</span>' : '<span class="hc-chip warn">需要你确认</span>';
+      const by = c.via === 'feishu' ? `<span class="hc-chip muted"><img class="via-inl" src="/apps/feishu.png" alt="" aria-hidden="true">在飞书里确认</span>` : c.feishuMsg && (c.status === 'open' || c.status === 'failed') ? `<span class="hc-chip muted"><img class="via-inl" src="/apps/feishu.png" alt="" aria-hidden="true">飞书里也能点发送</span>` : '';
+      const st = (c.status === 'sending' ? '<span class="hc-chip warn">正在发…</span>' : c.status === 'sent' ? `<span class="hc-chip ok">已发送 · ${fmtTime(c.sentAt || Date.now())}</span>` : c.status === 'discarded' ? '<span class="hc-chip muted">已丢弃</span>' : c.status === 'redo' ? '<span class="hc-chip muted">在换说法</span>' : c.status === 'copied' ? '<span class="hc-chip muted">已复制</span>' : c.status === 'failed' ? '<span class="hc-chip bad">没发出去</span>' : '<span class="hc-chip warn">需要你确认</span>') + by;
       const canSend = !!c.target && (c.channel === 'dingtalk' || c.channel === 'feishu' || c.channel === 'mail');
       const meta = c.channel === 'mail'
         ? `<div class="hc-kv"><span>收件人</span><span data-raw>${esc((c.target && c.target.mail) || '（没写）')}</span><span>主题</span><span data-raw>${esc(String(c.to || '').replace(/^\s*主题\s*[:：]\s*/, '') || '（没写）')}</span><span>发件</span><span data-raw>${esc(c.from || '你绑的邮箱')}</span></div>`
@@ -233,6 +234,11 @@ export function msgHTML(m: Json, conv?: string): string {
   const sp = showProc(), anySteps = (m.process || []).some((x: Json) => x.k !== 'say');
   const wlabel = !sp && anySteps ? `<span class="lbl" data-raw data-fun="${m.id}">${esc(funLabel(m))}</span>` : `<span class="lbl">${WK[m.reason] || '正在做'}</span>`;
   // 边写边显示：队友正在写的字（服务器每 0.25 秒推一次），写完换成正式回复
+  // 5.1.9 从飞书 / 钉钉来的、发到飞书的：气泡角上挂个小 logo（老板 2026-11-07："用飞书或者钉钉传发布的消息还是要稍微区别下，比如框边有个小图标"）
+  const memb0 = m.from !== 'boss';
+  const viaApp = m.via === 'feishu' || m.via === 'dingtalk' ? m.via : memb0 && m.toFeishu ? 'feishu' : memb0 && m.toDingtalk ? 'dingtalk' : '';
+  const viaTip = viaApp ? (memb0 ? (viaApp === 'feishu' ? '也发到了你的飞书' : '也发到了你的钉钉') : (viaApp === 'feishu' ? '从飞书发来的' : '从钉钉发来的')) : '';
+  const viaIco = viaApp ? `<img class="via-ico" src="/apps/${viaApp}.png" alt="${viaTip}" title="${viaTip}">` : '';
   // 正在写的字里去掉已经单独发出去的那几句（Claude 的草稿是把每段话接在一起的）
   let draftLeft = String(m.draft || '');
   for (const s of says) { const i = draftLeft.indexOf(s.trim()); if (i >= 0) draftLeft = draftLeft.slice(0, i) + draftLeft.slice(i + s.trim().length); }
@@ -247,7 +253,7 @@ export function msgHTML(m: Json, conv?: string): string {
   const pre = [...says, ...parts].map((t) => `<div class="bubble say"><div class="md" data-raw>${md(t)}</div></div>`).join('');
   const quietWait = chatty && running && !m.text && says.length > 0 && !draftLeft;
   if (running && !m.text) body = chatty && says.length ? (draftLeft ? `<div class="md draft" data-raw>${md(draftLeft)}</div>` : '') : `<div class="working"><span class="beam"></span>${wlabel} · <span class="timer" data-start="${m.startedAt}">${dur(Date.now() - m.startedAt)}</span></div>` + (m.draft ? `<div class="md draft" data-raw>${md(m.draft)}</div>` : '');
-  else body = conclHead + reviewHead + `<div class="md" data-raw>${md(m.status === 'error' && !sp ? friendlyErr(mainText) : mainText)}</div>` + decideHTML(m) + planHTML(m) + cardsHTML(m) + routineHTML(m)
+  else body = conclHead + reviewHead + `<div class="md${viaIco && memb0 ? ' has-via' : ''}" data-raw>${md(m.status === 'error' && !sp ? friendlyErr(mainText) : mainText)}${memb0 ? viaIco : ''}</div>` + decideHTML(m) + planHTML(m) + cardsHTML(m) + routineHTML(m)
     // 主脑的回答下面：老板觉得需要，再请大家开会
     + (m.reason === 'main' && m.status === 'done' && !m.escalated ? `<button class="escalate" data-escalate="${m.id}" title="其他大脑先各自独立作答，再和主脑一起讨论出团队结论">让大家讨论一下</button>` : '')
     + (m.replanned ? `<div class="mnote">已转到「<span data-raw>${esc(m.replanned.title)}</span>」那件事，按新要求调整</div>` : '')
@@ -268,7 +274,7 @@ export function msgHTML(m: Json, conv?: string): string {
   const bossPic = !memb && pf.avatar ? ` pic" style="background-image:url('${pf.avatar}')` : '';
   return `<div class="row ${memb ? 'mem' : 'boss'}${concl ? ' concl' : ''}${quietWait ? ' waiting' : ''}" data-conv="${conv || cur}" data-ts="${m.ts}"${quietWait ? ` data-wait="${esc(m.from)}"` : ''}${memb ? ` style="--mc:${colorOf(m.from)}"` : ''}><span class="av ${memb ? 'mem' : 'boss'}${bossPic}">${memb ? avStillHTML(m.from) : ''}</span><div class="col">
     <div class="meta"><span class="who">${esc(nameOf(m.from))}</span>${tag ? `<span>${tag}</span>` : ''}${stance}${reviewTag}${(m.skills || []).map((k: Json) => `<span class="skilltag" data-openskill="${esc(k.id)}" title="用了技能库里的这个技能"><svg class="i"><use href="#i-book"/></svg><span data-raw>${esc(k.name)}</span></span>`).join('')}<span>${fmtTime(m.ts) + state}</span></div>
-    ${files}${pre}${showBubble ? `<div class="bubble${m.status === 'error' ? ' err' : ''}">${body}${latest}</div>` : ''}${m.via === 'feishu' ? '<div class="via">来自飞书</div>' : ''}${out}${proc}</div></div>`;
+    ${files}${pre}${showBubble ? `<div class="bubble${m.status === 'error' ? ' err' : ''}${!memb0 && viaIco ? ' has-via' : ''}">${body}${latest}${!memb0 ? viaIco : ''}</div>` : ''}${out}${proc}</div></div>`;
 }
 
 // ---------------------------------------------------------------- 往 #feed 里放消息

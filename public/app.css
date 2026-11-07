@@ -1095,6 +1095,10 @@ body[data-kind="hub"] #under,body[data-kind="dm"] #under,body[data-kind="group"]
 :is(body[data-kind="hub"],body[data-kind="dm"],body[data-kind="group"]) .row.mem:not(.concl) .bubble.err>.md{background:#FDECEC;color:#7F1D1D}
 :is(body[data-kind="hub"],body[data-kind="dm"],body[data-kind="group"]) .row.boss .bubble{background:var(--ink);color:var(--paper,#fff);box-shadow:none}
 :is(body[data-kind="hub"],body[data-kind="dm"],body[data-kind="group"]) .row.boss .bubble a{color:inherit;text-decoration:underline}
+/* 5.1.9 从飞书 / 钉钉来的、发到飞书的：气泡右上角一个小 logo */
+.bubble.has-via,.md.has-via{position:relative}
+.via-ico{position:absolute;top:-7px;right:-7px;width:18px;height:18px;border-radius:6px;background:#fff;box-shadow:0 0 0 2px var(--paper,#fff),0 1px 4px rgba(0,0,0,.18);pointer-events:auto}
+.via-inl{width:14px;height:14px;border-radius:4px;vertical-align:-2px;margin-right:4px}
 /* 5.1.7 嘴碎一点：一条回复拆成几个气泡连着发 */
 .row .col>.bubble.say+.bubble,.row .col>.bubble.say+.bubble.say{margin-top:6px}
 .row .col>.bubble.say{width:fit-content;max-width:100%}
