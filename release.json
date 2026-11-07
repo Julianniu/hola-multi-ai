@@ -1,5 +1,5 @@
 {
-  "version": "5.1.1",
+  "version": "5.1.2",
   "date": "2026-11-07",
   "minShell": "3.0.0",
   "files": {
@@ -26,7 +26,7 @@
     "lib/code/snap.ts": "c3112fd68ad2bca2403dd8e9faadc1d5c0e86aca5f599c174e5437ac6f250dcb",
     "lib/code/term.ts": "aa13ba6fa7c9fa4863611f73ed7a4b83a14ad42a249a67b1aa27ab2c4d73efc9",
     "lib/convs.js": "9ebbcdb246d7cef5df7a68ce5dd678a8513f572050a934b73cc15a64b95d4e16",
-    "lib/core.js": "67cd3a24bc64bf48944e361c4c3ec6354f72ca26bcb78d084a4b08b61ca786d2",
+    "lib/core.js": "68c07bcfd3cc9a8df422eee31cf69f8cc5108f61e5644044adb9108c2d4d87a6",
     "lib/create/chat.ts": "43d3b8a3f08327717ae3fb610a869c85d8cdeabbd3ed115685417373bf054ec7",
     "lib/create/jobs.ts": "3629cf41239eaf1c11d345e8e51af43b78706864677d75517a046abcd04eb9fd",
     "lib/create/package.json": "0ce00e635c7b098ef6a307e609de09d4d8a839c66ec4c06777eb830482f72320",
@@ -49,7 +49,7 @@
     "lib/members.js": "159b8a2790728b23365aef3e94c02fc948edebb0737c4e34a91a300af294446e",
     "lib/office-cli.js": "f6cbd562a06742229da88a078e8333f1e67164f99575e83df2fcdef2023db23b",
     "lib/office-write.js": "05fb4b7b2344f20fe56fad5e16f60e15b5b45bb56dbb61f746e863f1c99eb89f",
-    "lib/prompts.js": "b15660b077bb8e06806b2394c1280cccfc64e953d9f817caee7213cfaa90672c",
+    "lib/prompts.js": "56fe0e25a95baf1efc404c5bbcfea90c9dc6e349d8a8f21f5770f48af8e2ae3b",
     "lib/run.js": "150d28d35447603d9c0cbac88331bc88fc8afa4cad2170f4ab01f0e29c032ebd",
     "lib/server/get.ts": "bc17ece7dc93c917d87d6b2db64d2bd82e4f1c290d3169b67c7fe03282dc5464",
     "lib/server/index.ts": "fba5bbdaf5630913d6b6b92fc9e1c4d78292ae4aaf084b4333f42d00b7f74d63",
@@ -64,17 +64,17 @@
     "lib/team/flow.ts": "e0b4e3f749ab332f66dc5846144c9332c0ecb6b06a086ae447d2c71312604d50",
     "lib/team/hub.ts": "00693a83aa39ad10aea5ab22bbc98c72467807589df6aa601cb6aef2d25b8c82",
     "lib/team/index.ts": "a04fbebd095960406f409a0d5fa56102cc70138f48a1f219d4be263005d9f57d",
-    "lib/team/memory.ts": "6875afc1ef62b018a8a0f885ffbba876ea21fd47d7e3f7376f65324b4db5003c",
+    "lib/team/memory.ts": "ba045ab590544a6e70d2336933770c7c1751bd6c4af61d073cc74644698156dc",
     "lib/team/package.json": "0ce00e635c7b098ef6a307e609de09d4d8a839c66ec4c06777eb830482f72320",
     "lib/team/resume.ts": "2f87ed001f49465ec47f328e1ad8d04ee5747ea41b2abcf1f3ca231557c17737",
     "lib/team/turn.ts": "49f130a1539661530f448a8c2e6e44a07566130ff9fab54fbf9218a0a6f69656",
-    "lib/tools.js": "1a3fa520c9287cea6153d14a25c4dc642913be472a139ba4a74fb4fc2100e8af",
+    "lib/tools.js": "ff72333099178f40892e357263e994955fb18bc24cc78c3ca775c5a63ed18dfd",
     "lib/wick-api.js": "98ae717f38d372fd63dac6d88692dd9f2caf43c1aeb07013a096ed0e962a9c4e",
     "lib/wick-board.js": "842da72fc8014e4b66a8892fa15797a89804f6ab5cc070ed694d7b24e185990a",
     "lib/wick-cards.js": "23c9a603689ec58c72a5f724ef25e007e88d23c6c2f29d70f5370310324d150c",
     "lib/wick-env.js": "ad7f237e5785dda63b139f8ad5959b3b51d96f516585c753fbc6e221f0b75c47",
     "lib/wick-guard.js": "159749077b9b22523c7092fa552fb5c712586d31e33b1aa8caab1e860b03d947",
-    "lib/wick-session.js": "a1805568434f25de7ee931e8201d0cc079f240b79fc1c32cd9b7906cbaf004e5",
+    "lib/wick-session.js": "e8ee41d55fd7067a10cd7ff9478cde7e8e1deadd5e5c1023a5b0c11e1daac9b1",
     "lib/wick-team.js": "c0c327c96af8776e05149bc90b982ba798ec3fa5b2918d73797d3b04176ecc1b",
     "lib/wick-trace.js": "6d0e44ef1b29b35fb217518a19afb2080281ac527a479c90f391a3e1f9b70f1d",
     "lib/wick-verify.js": "06994deff973f19089cc889a9a0523d97e9d46c114bf1007a4f1ad15a1ac46b6",
@@ -206,5 +206,5 @@
     "tools/hola-team-mcp.js": "3ca5e98ed228481bd3491c8eb4da254fd75ab4e0d4a546a68246a610bf312bf6",
     "tools/release-files.js": "6b5daefba2a13745d34337156837d138c1909581315151cfff5fbfc451f1babe"
   },
-  "sig": "ctKcznbm/VJNK2LptC1KMuI5L0GsrtkRpj851xCdPEwRR7DpYhyODKfErs0PF4fhb0xS37Z3421zhWJolzdWBg=="
+  "sig": "7tGmZ7HLY8JH46gENT+ODqxJl2IZgcO6Ue+6aIAW7Y2BqNTBchspW9+iu5Ld2NhjmlRLx+2NciTiMq85DyiyCw=="
 }

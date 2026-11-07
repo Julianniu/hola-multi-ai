@@ -29,7 +29,7 @@ const { runMember } = m212;
 import m213 from '../skills.js';
 const { broadcastSkills, listSkills, noteSkillUse, parseSkill, syncSkillsTo, writeSkill } = m213;
 import m214 from '../prompts.js';
-const { TAG_NEED, TAG_STANCE, TAG_REVIEW, agentPrompt, extractOptions, fullPromptMeta, loginHint, msgLine, promptParts, sessionPrompt, transcript, describePrompt } = m214;
+const { leanList, TAG_NEED, TAG_STANCE, TAG_REVIEW, agentPrompt, extractOptions, fullPromptMeta, loginHint, msgLine, promptParts, sessionPrompt, transcript, describePrompt } = m214;
 import wickSession from '../wick-session.js';
 import m215 from '../wick-trace.js';
 const { traceStart, traceEnd } = m215;
@@ -47,8 +47,10 @@ export function seqOf(m) { return Number(String(m.id).split('-')[1]) || 0; }
 
 export function newSinceMemory(c) {
   const mark = c.memMark || 0;
-  return c.messages.filter((m) => seqOf(m) > mark && m.reason !== 'memory' && m.reason !== 'skill' && m.reason !== 'describe' && m.status !== 'running' &&
-    (m.from === 'boss' || (members[m.from] && m.status === 'done'))).slice(-60);
+  const all = c.messages.filter((m) => seqOf(m) > mark && m.reason !== 'memory' && m.reason !== 'skill' && m.reason !== 'describe' && m.status !== 'running' &&
+    (m.from === 'boss' || (members[m.from] && m.status === 'done')));
+  // 按需读上下文：寒暄、"好的 / 收到"和对它们的简短回复不拿去整理记忆（聊天模式）
+  return (c.kind && wick('leanContext') ? leanList(all) : all).slice(-60);
 }
 
 export function needsMemory(c) {
@@ -64,9 +66,12 @@ export const MEM_WINDOW = 40;
 export const MEM_IDLE = Number(process.env.HOLA_MEMORY_IDLE_MS || 180000);
 export function memoryDueNow(c) {
   const mark = c.memMark || 0;
-  const vis = c.messages.filter((m) => (m.text || (m.attachments || []).length) && m.status !== 'running' && !['memory', 'skill', 'describe'].includes(m.reason));
+  const lean = !!(c.kind && wick('leanContext'));
+  const all = c.messages.filter((m) => (m.text || (m.attachments || []).length) && m.status !== 'running' && !['memory', 'skill', 'describe'].includes(m.reason));
+  const vis = lean ? leanList(all) : all;
   const i = vis.findIndex((m) => seqOf(m) > mark);
-  return i >= 0 && vis.length - i > MEM_WINDOW;
+  // 按需读上下文时提示词里只有最近 10 条：没整理的攒到 20 条就整理，别让中间那段只能靠翻记录
+  return i >= 0 && vis.length - i > (lean ? 20 : MEM_WINDOW);
 }
 export function scheduleMemory(c) {
   const r = rt(c);
