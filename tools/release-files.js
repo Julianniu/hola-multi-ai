@@ -25,6 +25,7 @@ function RELEASE_FILES(root) {
   // 5.0：编程 / 创作的后台（TypeScript，Node 直接跑）和打包好的新页面（public/web）
   add('lib/code', /\.(ts|json)$/);
   add('lib/create', /\.(ts|json)$/);
+  add('lib/im', /\.(ts|json)$/);
   add('lib/server', /\.(ts|json)$/);
   add('lib/team', /\.(ts|json)$/);
   add('public/web', /./);

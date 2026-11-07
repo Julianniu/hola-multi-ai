@@ -198,6 +198,13 @@ Gemini 和 Claude 认为不先看真实反馈，成本也估不准；Codex 认�
       const base = (q.match(/以\s*([A-Za-z]+)\s*为底座/) || [])[1] || 'Claude';
       return `好，给你建好了，去侧栏的私聊里找它吧。\n【新队友】营销专家｜${base}｜营销专家：擅长直播带货的选品、话术和投放复盘，说话直接，给能马上照做的建议`;
     }
+    // 5.1：老板让主脑到点提醒他。"马上提醒"= 这一分钟（测试用，立刻就到点），别的 = 明天 9 点
+    if (p.includes('【设提醒】') && /提醒我/.test(q)) {
+      const now = new Date(), d = /马上提醒/.test(q) ? now : new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 9, 0);
+      const pad = (n) => String(n).padStart(2, '0');
+      const what = (q.match(/提醒我(.+)$/) || [])[1] || '看一下进度';
+      return `好的，到点我叫你。\n【提醒】${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}｜${what.replace(/[。.!！]+$/, '').trim()}｜${/每天/.test(q) ? '每天' : ''}`;
+    }
     if (/^(hi|hello|你好|大家好|在吗)/i.test(q)) return `老板好，${name} 在线，随时可以开工。`;
     const helper = (p.match(/@帮手（([^）、]+)/) || [])[1];
     if (/表格|做表/.test(q) && helper) return `要点我来定：明确目标人群、设定成本上限、参考外部反馈。\n\n@${helper} 把这三条要点做成表格。`;

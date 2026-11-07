@@ -1,0 +1,72 @@
+// 假的飞书命令行（lark-cli），给 tests/feishu.test.js 用。照官方说明的输出约定回话：
+// 成功 = 退出码 0 + stdout {"ok":true,...}；失败 = stderr {"ok":false,"error":{...}}；event consume 在 stderr 打 "[event] ready" 后一行一个事件。
+// 状态放在 HOLA_FAKE_LARK_DIR：state.json（配好的应用）、inbox.ndjson（测试往里写 = 飞书里有人发消息）、
+// outbox.ndjson（Hola 发出去的消息）、reactions.ndjson、args.log（每次被调用的参数，用来检查密钥没上命令行）、approve（扫码建应用时测试写它 = 老板扫码确认了）
+'use strict';
+const fs = require('fs');
+const path = require('path');
+
+const DIR = process.env.HOLA_FAKE_LARK_DIR;
+const args = process.argv.slice(2);
+fs.appendFileSync(path.join(DIR, 'args.log'), JSON.stringify(args) + '\n');
+const file = (n) => path.join(DIR, n);
+const ok = (data) => { process.stdout.write(JSON.stringify({ ok: true, identity: 'bot', data }) + '\n'); process.exit(0); };
+const fail = (code, error) => { process.stderr.write(JSON.stringify({ ok: false, error }) + '\n'); process.exit(code); };
+const state = () => { try { return JSON.parse(fs.readFileSync(file('state.json'), 'utf8')); } catch (_) { return null; } };
+const flag = (name) => { const i = args.indexOf(name); return i >= 0 ? args[i + 1] : undefined; };
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+(async () => {
+  const [a, b] = args;
+  if (a === 'config' && b === 'show') {
+    const s = state();
+    if (!s) fail(2, { type: 'config', subtype: 'not_configured', message: 'not configured, run lark-cli config init' });
+    ok({ appId: s.appId, brand: 'feishu' });
+  }
+  if (a === 'config' && b === 'init' && args.includes('--new')) {
+    process.stderr.write('Open the link in a browser and confirm with Feishu:\n  https://open.feishu.cn/page/cli?user_code=FAKE-1234\n\nWaiting...\n');
+    for (let i = 0; i < 300; i++) {
+      if (fs.existsSync(file('approve'))) { fs.writeFileSync(file('state.json'), JSON.stringify({ appId: 'cli_fakenew01' })); process.stderr.write('App created: cli_fakenew01\n'); process.exit(0); }
+      await sleep(100);
+    }
+    fail(1, { type: 'authentication', message: 'app registration expired' });
+  }
+  if (a === 'config' && b === 'init') {
+    const appId = flag('--app-id');
+    let secret = '';
+    if (args.includes('--app-secret-stdin')) { for await (const ch of process.stdin) secret += ch; }
+    if (!appId || !secret.trim()) fail(2, { type: 'validation', message: 'app-id and app secret required' });
+    if (secret.trim() === 'wrong') fail(3, { type: 'authentication', subtype: 'invalid_client', message: 'invalid app_id or app_secret' });
+    fs.writeFileSync(file('state.json'), JSON.stringify({ appId, secretLen: secret.trim().length }));
+    ok({ appId });
+  }
+  if (a === 'event' && b === 'consume') {
+    if (!state()) fail(3, { type: 'authentication', message: 'no app configured' });
+    process.stderr.write(`[event] ready event_key=${args[2]}\n`);
+    let pos = 0;
+    let stop = false;
+    process.stdin.on('end', () => { stop = true; });
+    process.stdin.resume();
+    while (!stop) {
+      try {
+        const t = fs.readFileSync(file('inbox.ndjson'), 'utf8');
+        if (t.length > pos) { process.stdout.write(t.slice(pos)); pos = t.length; }
+      } catch (_) {}
+      await sleep(50);
+    }
+    process.stderr.write('[event] exited — received 0 event(s) in 1s (reason: signal)\n');
+    process.exit(0);
+  }
+  if (a === 'im' && b === '+messages-send') {
+    const md = flag('--markdown') || '';
+    const text = md.startsWith('@') ? fs.readFileSync(path.resolve(process.cwd(), md.slice(1)), 'utf8') : md;
+    const n = (() => { try { return fs.readFileSync(file('outbox.ndjson'), 'utf8').split('\n').filter(Boolean).length; } catch (_) { return 0; } })();
+    fs.appendFileSync(file('outbox.ndjson'), JSON.stringify({ to: flag('--user-id'), text }) + '\n');
+    ok({ message_id: 'om_out' + (n + 1) });
+  }
+  if (a === 'im' && b === 'reactions') {
+    fs.appendFileSync(file('reactions.ndjson'), JSON.stringify({ params: JSON.parse(flag('--params')), data: JSON.parse(flag('--data')) }) + '\n');
+    ok({ reaction_id: 'r1' });
+  }
+  fail(2, { type: 'validation', message: 'unknown command: ' + args.join(' ') });
+})();

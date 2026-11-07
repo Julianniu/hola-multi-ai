@@ -216,8 +216,11 @@ export function makeMates(hub, msg) {
   update(hub, msg);
   if (miss.length) sys(hub, T(`没找到底座「${miss.join('、')}」：先在"添加队友"里把它接上，再让主脑新建。`, `No base called "${miss.join(', ')}": connect it under "Add teammate" first, then ask again.`));
 }
+// 别的模块（提醒）也要看主脑私聊里主脑的回复：在这里登记，回复写完后按顺序调用（出错不影响别的）
+export const hubHooks: Array<(hub: any, msg: any) => void> = [];
 export function afterHubMain(hub, msg, job) {
   makeMates(hub, msg);
+  for (const f of hubHooks) { try { f(hub, msg); } catch (_) {} }
   const mt = msg.status === 'done' && (msg.text || '').match(TAG_REPLAN);
   if (!mt) return;
   const t = convs.get((job.hubTasks || [])[Number(mt[1]) - 1]);

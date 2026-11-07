@@ -75,6 +75,19 @@ function decideHTML(m: Json) {
   return `<div class="decide${open ? ' open' : ''}">${head}${list}${hint}</div>`;
 }
 // 开工确认卡：主脑 / 团队结论要派活时，先列出分工，老板点"开工"才动（之后全自动）
+// 主脑回复里设好的提醒（【提醒】那一行收起来变成这张卡），可以取消；到点后标"已提醒"，重复的显示下一次
+const REPEAT: Record<string, string> = { daily: '每天', weekdays: '每个工作日', weekly: '每周', monthly: '每月' };
+function remAt(at: number) {
+  const d = new Date(at), now = new Date(), tm = new Date(now.getTime() + 864e5);
+  const day = d.toDateString() === now.toDateString() ? '今天' : d.toDateString() === tm.toDateString() ? '明天' : (EN() ? d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : (d.getMonth() + 1) + '月' + d.getDate() + '日');
+  return `<span>${day}</span> ${fmtTime(at)}`;
+}
+function remindHTML(m: Json) {
+  return (m.reminders || []).map((r: Json) => {
+    const off = r.cancelled || r.done;
+    return `<div class="remcard${off ? ' off' : ''}"><span class="rmi" aria-hidden="true">⏰</span><span class="rmt"><b><span>${r.cancelled ? '提醒已取消' : r.done ? '已提醒' : '已设提醒'}</span> <span data-raw>${esc(r.text)}</span></b><small>${remAt(r.at)}${r.repeat ? ` · <span>${REPEAT[r.repeat] || ''}</span>` : ''}</small></span>${off ? '' : `<button type="button" class="btn small" data-remcancel="${esc(r.id)}">取消</button>`}</div>`;
+  }).join('');
+}
 function planHTML(m: Json) {
   const p = m.plan; if (!p) return '';
   const open = p.status === 'proposed';
@@ -121,7 +134,7 @@ export function msgHTML(m: Json, conv?: string): string {
     const txt = (cv.kind || cv.parent) && raw && raw !== mainName() ? String(m.text).split('由 ' + raw + ' ').join('由 ' + mainName() + ' ').split(raw + ' 的回答').join(mainName() + ' 的回答') : m.text;
     return `<div class="divider"><span><i></i>${esc(txt)}</span></div>`;
   }
-  const tag = m.from === 'boss' ? '' : ({ main: '主脑', review: '验收', mention: '被你点名', handoff: `${esc(nameOf(m.by))} 交给 Ta`, initial: '独立作答', discuss: `讨论 · 第 ${m.round} 轮`, conclusion: '', decided: '按你的拍板执行', all: '依次发言', fix: '自查返工', replan: '按你的新要求调整', report: '事项结果' } as any)[m.reason] || '';
+  const tag = m.from === 'boss' ? '' : ({ main: '主脑', review: '验收', mention: '被你点名', handoff: `${esc(nameOf(m.by))} 交给 Ta`, initial: '独立作答', discuss: `讨论 · 第 ${m.round} 轮`, conclusion: '', decided: '按你的拍板执行', all: '依次发言', fix: '自查返工', replan: '按你的新要求调整', report: '事项结果', remind: '提醒' } as any)[m.reason] || '';
   // 退回重做是一个红色小标签；通过时在正文上面流出一个水银对勾
   const reviewTag = m.reason === 'review' && m.status === 'done' && m.review === 'redo' ? `<span class="review redo">退回重做</span>` : '';
   const passed = m.reason === 'review' && m.status === 'done' && (m.review === 'pass' || m.review === 'fixed');
@@ -140,7 +153,8 @@ export function msgHTML(m: Json, conv?: string): string {
     + (m.reason === 'main' && m.status === 'done' && !m.escalated ? `<button class="escalate" data-escalate="${m.id}" title="其他大脑先各自独立作答，再和主脑一起讨论出团队结论">让大家讨论一下</button>` : '')
     + (m.replanned ? `<div class="mnote">已转到「<span data-raw>${esc(m.replanned.title)}</span>」那件事，按新要求调整</div>` : '')
     + (m.newMates || []).map((x: Json) => `<div class="nmcard">${stillImg(x.id, 34)}<span class="nmt"><b><span>已新建</span> <span data-raw>${esc(x.name)}</span></b><small><span>底座</span> <span data-raw>${esc(x.base)}${x.model ? ' · ' + esc(x.model) : ''}</span></small></span><button type="button" class="btn pri small" data-gomate="${esc(x.id)}">去私聊</button></div>`).join('')
-    + (m.meetingRef && m.from !== 'system' ? `<button class="linkbtn" data-openmeet="${m.meetingRef.group}">看讨论过程</button>` : '');
+    + (m.meetingRef && m.from !== 'system' ? `<button class="linkbtn" data-openmeet="${m.meetingRef.group}">看讨论过程</button>` : '')
+    + remindHTML(m);
   const proc0 = m.process || [];
   const last = proc0.length ? proc0[proc0.length - 1] : null;
   const latest = !running ? '' : sp ? (last ? `<div class="latest" data-raw>${esc(tz(KIND[last.k] || ''))}　${esc(String(last.t).split('\n')[0])}</div>` : '') : (m.text ? `<div class="latest" data-raw data-fun="${m.id}">${esc(funLabel(m))}</div>` : '');
@@ -155,7 +169,7 @@ export function msgHTML(m: Json, conv?: string): string {
   const bossPic = !memb && pf.avatar ? ` pic" style="background-image:url('${pf.avatar}')` : '';
   return `<div class="row ${memb ? 'mem' : 'boss'}${concl ? ' concl' : ''}" data-conv="${conv || cur}" data-ts="${m.ts}"${memb ? ` style="--mc:${colorOf(m.from)}"` : ''}><span class="av ${memb ? 'mem' : 'boss'}${bossPic}">${memb ? avStillHTML(m.from) : ''}</span><div class="col">
     <div class="meta"><span class="who">${esc(nameOf(m.from))}</span>${tag ? `<span>${tag}</span>` : ''}${stance}${reviewTag}${(m.skills || []).map((k: Json) => `<span class="skilltag" data-openskill="${esc(k.id)}" title="用了技能库里的这个技能"><svg class="i"><use href="#i-book"/></svg><span data-raw>${esc(k.name)}</span></span>`).join('')}<span>${fmtTime(m.ts) + state}</span></div>
-    ${files}${showBubble ? `<div class="bubble${m.status === 'error' ? ' err' : ''}">${body}${latest}</div>` : ''}${out}${proc}</div></div>`;
+    ${files}${showBubble ? `<div class="bubble${m.status === 'error' ? ' err' : ''}">${body}${latest}</div>` : ''}${m.via === 'feishu' ? '<div class="via">来自飞书</div>' : ''}${out}${proc}</div></div>`;
 }
 
 // ---------------------------------------------------------------- 往 #feed 里放消息
@@ -304,7 +318,7 @@ export type FeedHooks = { openConv: (id: string) => void; openMate: (id: string)
 const convAt = (b: Element) => { const r = b.closest('[data-conv]') as HTMLElement | null; return (r && r.dataset.conv) || C().cur || ''; };
 export function onFeedClick(e: MouseEvent, h: FeedHooks) {
   const t = e.target as Element;
-  const b = t.closest('[data-try],[data-escalate],[data-decide],[data-plan],[data-openmem],[data-img],a.flink,[data-reveal],[data-preview],[data-openmeet],[data-gomate],[data-openskill],[data-saveskill]') as HTMLElement | null;
+  const b = t.closest('[data-try],[data-escalate],[data-decide],[data-plan],[data-openmem],[data-img],a.flink,[data-reveal],[data-preview],[data-openmeet],[data-gomate],[data-openskill],[data-saveskill],[data-remcancel]') as HTMLElement | null;
   if (!b) return;
   const d = b.dataset;
   if (d.try !== undefined) { h.setInput(b.textContent || ''); return; }
@@ -330,6 +344,7 @@ export function onFeedClick(e: MouseEvent, h: FeedHooks) {
   if (d.gomate) { h.openMate(d.gomate); return; }
   if (d.openskill !== undefined) { const k = C().skills.find((x) => x.id === d.openskill); if (k) h.openSkill(k); else toast('这个技能已经不在技能库里了'); return; }
   if (d.saveskill) { h.distillSkill(d.saveskill); return; }
+  if (d.remcancel) { (b as HTMLButtonElement).disabled = true; post('remind/cancel', { id: d.remcancel }).then((j) => { if (j.error) { toast(j.error); (b as HTMLButtonElement).disabled = false; } }); return; }
 }
 
 export function markRead() { markSeen(C().cur); bump(); }

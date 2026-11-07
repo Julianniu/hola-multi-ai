@@ -136,6 +136,16 @@ html[lang="zh-CN"] [data-l="zh"],html[lang="en"] [data-l="en"]{display:block}
 <li>每次的结果都留在节点里，能往前翻；图片、视频都下载到“文档\Hola\创作”里。满意的那张点一下，连到下一个节点就用它。</li>
 </ul>
 
+<h2>在飞书里找 Hola、到点提醒（5.1）</h2>
+<ul>
+<li>打开 <b>设置 → 连接</b>，第一张卡就是 <b>飞书</b>：点"一键安装"装飞书官方命令行（需要电脑装有 Node.js），再点"用飞书扫码，新建我的机器人"，在打开的页面用飞书确认。已经有企业自建应用的，点"填钥匙"填 App ID 和 App Secret（应用里要选"使用长连接接收事件"、加"接收消息"事件并发布）。</li>
+<li>卡片上会出现 6 位配对码：在飞书里找到你的机器人，私聊把这 6 位数字发给它，就绑定好了。只有你能使唤它，别人发的一律不理。</li>
+<li>之后在飞书里跟机器人说话，就是在主脑私聊里跟 Hola 说话。要派活时先发分工方案给你，回"开工"就开工、回"先不做"先放着；大家没谈拢时回"A""B"就是拍板；事项做完会把结果发过去。</li>
+<li>"什么时候发到飞书"默认是"我不在电脑前时"：你在飞书里问的，就在飞书里答；你在电脑上问的，只有你离开电脑（页面关了或 5 分钟没看）时，要你处理的事才发到飞书。</li>
+<li>提醒：跟主脑说"明天 9 点提醒我交周报"，回复下面会出现"已设提醒"卡片，不要了点"取消"。到点主脑会提醒你，同时弹系统通知；绑了飞书也会发到飞书。可以说"每天""每个工作日""每周""每月"。</li>
+<li>干活还是在这台电脑上：电脑关着时，飞书里找不到 Hola，提醒也会等下次打开时补上。</li>
+</ul>
+
 <h2>连接外部工具（MCP）</h2>
 <ul>
 <li>打开 <b>设置 → 连接</b>，在"添加"里选一个：<b>钉钉</b>（现成模板）、<b>远程 MCP（网址）</b> 或 <b>本机命令</b>。也可以点"从别的应用导入"，把这台电脑上 Claude、Cursor 里已经配好的服务搬过来，或者粘贴服务说明里的 <code>{"mcpServers": …}</code> 配置。</li>
@@ -288,6 +298,16 @@ html[lang="zh-CN"] [data-l="zh"],html[lang="en"] [data-l="en"]{display:block}
 <li>Drag from a node's <b>+</b> to a generator: images become references (for video, the first is the first frame and the second the last frame), and text is added to the prompt. Pick the model, write the prompt and generate on the right.</li>
 <li>First add your own keys under <b>Create models</b> (Volcengine Ark, Alibaba Bailian, SiliconFlow, Kling, MiniMax, Zhipu, Tencent Hunyuan, OpenAI, Google, or a relay). You are billed by them, and keys stay on this computer.</li>
 <li>Every result stays in its node and can be paged back; images and videos are saved in Documents\Hola\创作. Click the one you like, and the next connected node uses it.</li>
+</ul>
+
+<h2>Reach Hola from Feishu, reminders (5.1)</h2>
+<ul>
+<li>Open <b>Settings → Connections</b>; the first card is <b>Feishu</b>. Click "Install" to install Feishu's official CLI (needs Node.js on this computer), then "Create my bot with Feishu" and confirm on the page that opens. If you already have a custom app, click "enter its keys" and fill in the App ID and App Secret (the app must use the persistent connection for events, have the "Receive messages" event, and be published).</li>
+<li>The card then shows a 6-digit pairing code: find your bot in Feishu and send it those digits. Only you can use it; messages from anyone else are ignored.</li>
+<li>From then on, messaging the bot is talking to Hola in the main chat. Before handing out work it sends you the plan: reply "go" to start or "no" to hold it; when the team couldn't agree, reply "A" or "B" to decide; task results are sent to you when done.</li>
+<li>"When to send to Feishu" defaults to "when I'm away": what you ask in Feishu is answered in Feishu; for what you ask on the computer, things that need you go to Feishu only while you're away (page closed, or not looked at for 5 minutes).</li>
+<li>Reminders: tell the main brain "remind me to send the weekly report tomorrow at 9". A "Reminder set" card appears under the answer; click "Cancel" if you change your mind. When it's due the main brain reminds you and the system shows a notification, plus a Feishu message if linked. "Daily", "every weekday", "weekly" and "monthly" work too.</li>
+<li>The work still happens on this computer: while it's off, Hola can't answer in Feishu, and reminders come the next time it opens.</li>
 </ul>
 
 <h2>Outside tools (MCP)</h2>
