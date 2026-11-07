@@ -9,6 +9,7 @@ import { renderFeed, onFeedClick } from './feed.ts';
 import * as A from './actions.ts';
 import { SideSearch, SearchResults } from './Search.tsx';
 import { RoutinesButton } from './Routines.tsx';
+import { MailDialog } from './Mail.tsx';
 import { L } from './legacy/port.ts';
 import { LibHost, DrawerHost, AsksHost } from './islands.tsx';
 import {
@@ -45,6 +46,7 @@ export function ChatSide({ modes }: { modes: ReactNode }) {
   const profile = useChat((s) => s.profile);
   const members = useStore((s) => s.members);
   const [menu, setMenu] = useState<'' | 'plus' | 'me'>('');
+  const [mailOpen, setMailOpen] = useState(false);
   const [q, setQ] = useState('');
   const [spend, setSpend] = useState<{ text: string; w: number } | null>(null);
   useEffect(() => {
@@ -127,8 +129,10 @@ export function ChatSide({ modes }: { modes: ReactNode }) {
         <button className="ibtn" id="openTeam" title={tz('队友')} aria-label={tz('队友')}><Ic id="i-users" /><span><T>队友</T></span></button>
         <button className="ibtn lib" id="openImages" title={tz('图片库')} aria-label={tz('图片库')}><Ic id="i-image" /><span><T>图片库</T></span></button>
         <button className="ibtn lib" id="openFiles" title={tz('文件库')} aria-label={tz('文件库')}><Ic id="i-file" /><span><T>文件库</T></span></button>
+        <button className="ibtn" id="openMail" title={tz('邮箱')} aria-label={tz('邮箱')} onClick={() => setMailOpen(true)}><svg className="i" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><rect x="3.5" y="5.5" width="17" height="13" rx="2.5" /><path d="M4.5 7l7.5 6 7.5-6" /></svg><span><T>邮箱</T></span></button>
         <button className="ibtn" id="toggleTheme" title={tz('切换深浅色')} aria-label={tz('切换深浅色')} onClick={toggleTheme}><Ic id="i-moon" /><span><T>深浅色</T></span></button>
       </nav>
+      {mailOpen ? <MailDialog close={() => setMailOpen(false)} /> : null}
     </>
   );
 }

@@ -8,6 +8,7 @@ import * as inbox from './inbox.ts';
 import * as dws from './dws.ts';
 import * as cards from './cards.ts';
 import * as routines from './routines.ts';
+import * as mail from './mail.ts';
 
 // 外部消息（钉钉 / 飞书里找老板的消息）的设置状态：两边接没接上、开没开
 async function inboxState() {
@@ -23,6 +24,7 @@ export async function handleGet(url: URL, json: (o: any, code?: number) => void)
   if (url.pathname === '/api/feishu') { json(await bridge.status(true)); return true; }
   if (url.pathname === '/api/reminders') { json({ reminders: remind.active() }); return true; }
   if (url.pathname === '/api/inbox') { json(await inboxState()); return true; }
+  if (url.pathname === '/api/mail') { json(mail.publicState()); return true; }
   // 5.1.4 "动态"面板：Hola 的定时任务和监控、提醒、系统任务计划里队友建的任务
   if (url.pathname === '/api/routines') { json({ routines: routines.all(), reminders: remind.active(), system: await routines.systemTasks(url.searchParams.get('fresh') === '1') }); return true; }
   return false;
@@ -70,6 +72,10 @@ export async function handlePost(url: URL, json: (o: any, code?: number) => void
     case '/api/inbox/set': await inbox.setCfg(body); json({ ok: true, inbox: await inboxState() }); return true;
     // 5.1.3 卡片上的按钮：替老板说一句 / 不用回 / 发送草稿 / 重新登录
     case '/api/card/act': { const err = await cards.act(body); json(err ? { error: err } : { ok: true }, err ? 400 : 200); return true; }
+    // 5.1.5 邮箱：绑定（保存并测试）、再测一次、删掉
+    case '/api/mail/setup': { const err = await mail.setup(body); json({ ...(err ? { error: err } : { ok: true }), mail: mail.publicState() }, err ? 400 : 200); return true; }
+    case '/api/mail/check': { const err = await mail.check(); json({ ...(err ? { error: err } : { ok: true }), mail: mail.publicState() }, err ? 400 : 200); return true; }
+    case '/api/mail/forget': mail.forget(); json({ ok: true, mail: mail.publicState() }); return true;
     case '/api/routines/act': { const err = routines.act(String(body.id || ''), String(body.act || '')); json(err ? { error: err } : { ok: true }, err ? 400 : 200); return true; }
     case '/api/routines/system': { const err = await routines.systemAct(String(body.name || ''), String(body.path || ''), String(body.act || '')); json(err ? { error: err } : { ok: true }, err ? 400 : 200); return true; }
     case '/api/card/send': { const err = await cards.send(body); json(err ? { error: err } : { ok: true }, err ? 400 : 200); return true; }

@@ -126,8 +126,10 @@ function cardsHTML(m: Json) {
     if (c.type === 'draft') {
       const open = c.status === 'open' || c.status === 'failed';
       const st = c.status === 'sent' ? `<span class="hc-chip ok">已发送 · ${fmtTime(c.sentAt || Date.now())}</span>` : c.status === 'discarded' ? '<span class="hc-chip muted">已丢弃</span>' : c.status === 'redo' ? '<span class="hc-chip muted">在换说法</span>' : c.status === 'copied' ? '<span class="hc-chip muted">已复制</span>' : c.status === 'failed' ? '<span class="hc-chip bad">没发出去</span>' : '<span class="hc-chip warn">需要你确认</span>';
-      const canSend = !!c.target && (c.channel === 'dingtalk' || c.channel === 'feishu');
-      const meta = `<div class="hc-kv"><span>发到</span><span data-raw>${esc(c.to || '（没写）')}</span><span>身份</span><span>你本人的账号</span></div>`;
+      const canSend = !!c.target && (c.channel === 'dingtalk' || c.channel === 'feishu' || c.channel === 'mail');
+      const meta = c.channel === 'mail'
+        ? `<div class="hc-kv"><span>收件人</span><span data-raw>${esc((c.target && c.target.mail) || '（没写）')}</span><span>主题</span><span data-raw>${esc(String(c.to || '').replace(/^\s*主题\s*[:：]\s*/, '') || '（没写）')}</span><span>身份</span><span>你绑的邮箱</span></div>`
+        : `<div class="hc-kv"><span>发到</span><span data-raw>${esc(c.to || '（没写）')}</span><span>身份</span><span>你本人的账号</span></div>`;
       const body = open ? `<textarea class="hc-ed" data-hcbody="${esc(m.id)}:${i}" aria-label="消息内容" data-raw>${esc(c.text)}</textarea>${c.status === 'failed' && c.error ? `<div class="hc-err" data-raw>${esc(c.error)}</div>` : ''}<div class="hc-actrow">${canSend ? `<button type="button" class="btn pri small" ${at(i, ' data-hcsend="1"')}>发送</button>` : `<button type="button" class="btn pri small" ${at(i, ' data-hccopy="1"')}>复制内容</button>`}<button type="button" class="btn small" ${at(i, ' data-hcact="redo"')}>换个说法</button><button type="button" class="btn ghost small" ${at(i, ' data-hcact="discard"')}>丢弃</button><span class="hc-sp"></span><small>${canSend ? '点发送才会发出去' : '这条 Hola 不能替你发，复制了自己发'}</small></div>`
         : `<div class="hc-sent" data-raw>${esc(c.text)}</div>`;
       return `<div class="hcard"><div class="hc-head"><b data-raw>${esc(c.channelName || '消息')}</b>${st}</div><div class="hc-pad">${meta}${body}</div></div>`;

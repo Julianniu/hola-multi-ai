@@ -15,6 +15,12 @@ const TOOLS = [
   { name: 'assign', description: '把一项活交给某位队友，和在回复里写"@名字 + 任务"一样：你这一回合结束后才派出去，还没确认方案时会先请老板开工。写清楚要做什么、做到什么标准。',
     inputSchema: obj({ member: { type: 'string', description: '队友的名字，比如 Codex' }, task: { type: 'string', description: '要做的事和标准' } }, ['member', 'task']) },
 ];
+// 5.1.5 老板绑了邮箱：看邮件的两个只读工具（发信只能写草稿卡，老板点"发送"才发）
+if (process.env.HOLA_TEAM_MAIL === '1') TOOLS.push(
+  { name: 'mail_list', description: '看老板邮箱里最近的邮件（只读，不会标成已读）：返回编号、发件人、主题、时间。days=最近几天（默认 7），unread=只看未读，query=按发件人或主题里的词筛。',
+    inputSchema: obj({ days: { type: 'number' }, unread: { type: 'boolean' }, query: { type: 'string' } }) },
+  { name: 'mail_read', description: '读一封邮件的正文和附件名（只读）。uid=mail_list 给的编号。要回信就写一张草稿卡，老板点"发送"才会发。',
+    inputSchema: obj({ uid: { type: 'number' } }, ['uid']) });
 // 5.0 编程模式：只挂"审批"一个工具（Claude 的 --permission-prompt-tool 用它问用户能不能运行命令）
 const ONLY = String(process.env.HOLA_TEAM_TOOLS || '').split(',').filter(Boolean);
 if (ONLY.includes('approve')) TOOLS.push({ name: 'approve', description: 'Hola 用来问用户是否允许运行某个工具（由命令行自己调用，不要主动调用）。', inputSchema: obj({ tool_name: { type: 'string' }, input: { type: 'object' } }, ['tool_name']) });
