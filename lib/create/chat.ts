@@ -38,6 +38,10 @@ const GUIDE = `老板在创作画布旁边的对话框里跟你说话（见上�
   · 名字：2–8 个字，比如"主图""蓝色版"；写一个已有生成节点的名字，就是在那个节点上换提示词再生成一次（旧的几版保留）。
   · 模型：从下面"能用的模型"里挑，留空就用默认的；比例比如 1:1、3:4、16:9；张数 1–4，默认 1。
   · 参考：要参考的素材或节点名字，几个用顿号隔开，比如"耳机.png、主图"；没有就留空（最后的"｜参考"可以不写）。
+- 老板要删画布上的东西（节点、素材、连线，或者"清空"）时，单独起一行写：
+【删除】名字、名字
+  · 名字就是下面"现在有什么"里的素材 / 生成节点名字；要全部清掉就写【删除】全部。连在它们身上的线一起删；"结果""素材"文件夹里的文件不删。
+  · 不要自己去改 canvas.json：老板开着画布时，页面会把你改的内容覆盖回去。删没删掉由 Hola 告诉老板，你只说一句"这就删"，别说"已经删了"。
 - 一次别出太多：老板没说就先出一两个方向；花的是老板自己的 Key。
 - 老板只是问问题、要建议，就直接回答，不用写这一行。回复简短：一两句说你打算怎么画就行，图出来后 Hola 会贴给老板看。`;
 
@@ -161,6 +165,34 @@ function applyTags(c: any, msg: any) {
   }
 }
 
+// ---------------------------------------------------------------- 主脑回复里的【删除】：Hola 自己改画布、告诉页面、如实报告删掉了什么
+const TAG_DEL = /^[ \t>*_-]*【\s*删除\s*】([^\n]*)\n?/gm;
+function applyDeletes(c: any, msg: any) {
+  if (c.kind !== 'canvas' || !msg || msg.status !== 'done' || !TAG_DEL.test(msg.text || '')) { TAG_DEL.lastIndex = 0; return; }
+  TAG_DEL.lastIndex = 0;
+  const cv = Store.load(c.canvas);
+  if (!cv) return;
+  const want: string[] = [];
+  msg.text = String(msg.text).replace(TAG_DEL, (_x: string, body: string) => { want.push(...body.split(/[、，,｜|]/).map((s) => s.trim()).filter(Boolean)); return ''; }).trim() || msg.text;
+  const all = want.some((w) => /^(全部|所有|全部节点|清空|all)$/i.test(w));
+  const hit = new Set<string>(), miss: string[] = [];
+  if (all) cv.nodes.forEach((n) => hit.add(n.id));
+  else for (const w of want) {
+    const bare = w.replace(/^[「『"]|[」』"]$/g, '');
+    const ns = cv.nodes.filter((n) => { const nm = nameOf(cv, n.id); return nm && (nm === bare || path.basename(String(n.data.file || '')) === bare || nm.replace(/\.[^.]+$/, '') === bare.replace(/\.[^.]+$/, '')); });
+    if (ns.length) ns.forEach((n) => hit.add(n.id)); else miss.push(bare);
+  }
+  const names = cv.nodes.filter((n) => hit.has(n.id)).map((n) => nameOf(cv, n.id) || T('节点', 'node'));
+  const removedEdges = cv.edges.filter((e) => hit.has(e.source) || hit.has(e.target)).map((e) => e.id);
+  cv.nodes = cv.nodes.filter((n) => !hit.has(n.id));
+  cv.edges = cv.edges.filter((e) => !removedEdges.includes(e.id));
+  if (hit.size) { Store.markRemoved(cv.id, [...hit, ...removedEdges]); Store.save(cv); broadcast({ type: 'createCanvas', canvas: cv.id, nodes: [], edges: [], removed: [...hit], removedEdges }); }
+  update(c, msg);
+  const done = hit.size ? T(`已从画布上删掉 ${hit.size} 个：${names.join('、')}${removedEdges.length ? `（连着的 ${removedEdges.length} 条线也删了）` : ''}。结果、素材文件夹里的文件没动。`, `Removed ${hit.size} from the canvas: ${names.join(', ')}. Files in the result / asset folders were kept.`) : '';
+  const no = miss.length ? T(`画布上没找到：${miss.join('、')}，没删。`, `Not found on the canvas: ${miss.join(', ')}; nothing removed for those.`) : '';
+  convsMod.sys(c, [done, no].filter(Boolean).join(' ') || T('没有可删的东西。', 'Nothing to remove.'));
+}
+
 // 生成完：主脑在对话框里说一声（带图）；从主脑私聊过来、老板还没在画布这边说过话的，主脑私聊里也贴一份（老板只盯一个地方）
 const waiting = new Map<string, { conv: string; name: string; from: string }>();
 function onRun(evt: any) {
@@ -226,7 +258,7 @@ let started = false;
 export function startCanvasChat() {
   if (started) return;
   started = true;
-  engine.turnHooks.push(applyTags);
+  engine.turnHooks.push(applyDeletes, applyTags);
   engine.hubHooks.push(fromHub);
   tapBroadcast(onRun);
 }

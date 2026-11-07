@@ -81,6 +81,20 @@ describe('Wick', () => {
       assert.equal(after(argsOf('agy-json'), '--conversation'), 'c1');
     });
 
+    it('会话的上下文太大（一次请求超过 20 万）：记下实际大小，下一轮开新会话、送完整提示词', async () => {
+      fs.writeFileSync(path.join(dir(), '.hola', 'big-ctx'), '1');
+      await h.ask(id, '@Claude 这一轮上下文很大');
+      fs.unlinkSync(path.join(dir(), '.hola', 'big-ctx'));
+      const m = (await h.conv(id)).messages.filter((x) => x.from === 'claude').pop();
+      assert.equal(m.ctx, 601003, '记的是最后一次请求的上下文，不是一轮加起来的');
+      await h.ask(id, '@Claude 下一句');
+      assert.ok(argsOf('claude-stream').includes('--session-id'), '开了新会话');
+      assert.ok(!argsOf('claude-stream').includes('--resume'));
+      assert.match(promptOf('claude-stream'), /===== 群聊记录 =====/, '完整提示词');
+      await h.ask(id, '@Claude 再下一句');
+      assert.ok(argsOf('claude-stream').includes('--resume'), '新会话不大，接着续');
+    });
+
     it('续接失败（会话丢了）：丢掉旧会话，送完整提示词重来一次，照样完成', async () => {
       fs.writeFileSync(path.join(dir(), '.hola', 'fail-resume'), '1');
       const { added } = await h.ask(id, '@Claude 第三句');

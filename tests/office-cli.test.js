@@ -44,6 +44,35 @@ async function say(h, id, text, answer) {
   return { asks: seen, reply: ((c.messages.filter((m) => /运行了/.test(m.text || '')).pop()) || {}).text || '', conv: c };
 }
 
+describe('飞书 CLI / 钉钉 dws：登录失效（2026-11-07 老板那里的真实样子）', () => {
+  let h;
+  before(async () => { h = await startHola({ env: { HOLA_FAKE_DWS_EXPIRED: '1' } }); });
+  after(async () => { await h.stop(); });
+
+  it('钉钉登录过期：卡片不再显示"已登录"，一句人话 + 可以重新登录；不再把一堆报错和命令甩给老板', async () => {
+    await act(h, 'install', 'dws');
+    await until(async () => { const t = await tool(h, 'dws'); return t.installed && !t.busy; });
+    await act(h, 'login', 'dws');
+    const t = await until(async () => { const t = await tool(h, 'dws'); return !t.busy && t.stage === '' && t.note && t; });
+    assert.equal(t.signedIn, false);
+    assert.match(t.note, /钉钉登录过期了/);
+    assert.ok(!/dws auth login|profile/.test(t.note + (t.error || '') + (t.alertError || '')), '没有命令和 profile 标识');
+  });
+
+  it('飞书钥匙串里的 App Secret 没了：显示"失效"，点登录先重新建应用再授权，不再报"拿不到授权网址：}"', async () => {
+    await setUp(h, 'lark');
+    const f = path.join(h.dataDir, 'office-cli', 'fake-lark.json');
+    fs.writeFileSync(f, JSON.stringify({ ...JSON.parse(fs.readFileSync(f, 'utf8')), signed: false, secretLost: true }));
+    await act(h, 'refresh', 'lark');
+    let t = await until(async () => { const t = await tool(h, 'lark'); return !t.busy && /失效/.test(t.note || '') && t; });
+    assert.equal(t.signedIn, false);
+    await act(h, 'login', 'lark');
+    t = await until(async () => { const t = await tool(h, 'lark'); return t.signedIn && !t.busy && t; });
+    assert.ok(!t.error, t.error);
+    assert.ok(!/失效/.test(t.note || ''));
+  });
+});
+
 describe('飞书 CLI / 钉钉 dws', () => {
   let h;
   before(async () => { h = await startHola({ env: { HOLA_DEMO_DUMP: 'all' } }); });

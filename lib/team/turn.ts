@@ -130,7 +130,7 @@ export async function agentTurn(c, m, turn, myGen) {
   r.working.delete(m.id);
   clearDraft(msg);
   if (myGen !== r.gen) { if (sess) wickSession.drop(c, m); return null; }
-  if (sess) { if (res.text) wickSession.commit(c, m, sess, { sid: res.sessionId, sent: [...(pr.sent || []), msg.id], hashes: pr.hashes }); else wickSession.drop(c, m); }
+  if (sess) { if (res.text) wickSession.commit(c, m, sess, { sid: res.sessionId, sent: [...(pr.sent || []), msg.id], hashes: pr.hashes, ctx: msg.ctx }); else wickSession.drop(c, m); }
   msg.endedAt = Date.now();
   if (res.text) {
     const tags = extractTags(res.text);

@@ -71,6 +71,21 @@ export function create(title?: string): Canvas {
   return c;
 }
 
+// 5.1 Hola 在后台删掉的节点 / 连线：2 分钟内页面再存进来也不复活（页面那份可能还是删之前的）
+const removed = new Map<string, Map<string, number>>();
+export function markRemoved(canvasId: string, ids: string[]) {
+  const m = removed.get(canvasId) || new Map<string, number>();
+  for (const x of ids) m.set(x, Date.now());
+  removed.set(canvasId, m);
+}
+function removedBy(canvasId: string) {
+  const m = removed.get(canvasId);
+  const out = new Set<string>();
+  if (!m) return out;
+  for (const [k, t] of m) { if (Date.now() - t < 120000) out.add(k); else m.delete(k); }
+  return out;
+}
+
 // 页面存进来的：节点和连线整份换掉，但生成记录（runs）以后台为准（页面上可能是旧的）
 export function update(id: string, patch: Partial<Canvas>) {
   const c = load(id);
@@ -79,9 +94,10 @@ export function update(id: string, patch: Partial<Canvas>) {
   if (patch.viewport) c.viewport = patch.viewport;
   // 5.1 Hola 刚在后台改过的节点 / 连线（data.byHola = 时间）：页面那份可能还是旧的，15 秒内以后台为准、不被页面覆盖或删掉
   const fresh = (x: any) => x && x.data && x.data.byHola && Date.now() - x.data.byHola < 15000;
+  const gone = removedBy(id);
   if (Array.isArray(patch.nodes)) {
     const old = new Map(c.nodes.map((n) => [n.id, n]));
-    const next = patch.nodes.slice(0, 2000).map((n: any) => {
+    const next = patch.nodes.slice(0, 2000).filter((n: any) => !gone.has(String(n.id))).map((n: any) => {
       const o = old.get(n.id);
       let data = { ...(n.data || {}) };
       if (o && fresh(o) && (n.data || {}).byHola !== o.data.byHola) data = { ...data, ...o.data };
@@ -92,7 +108,7 @@ export function update(id: string, patch: Partial<Canvas>) {
     c.nodes = [...next, ...c.nodes.filter((n) => fresh(n) && !ids.has(n.id))];
   }
   if (Array.isArray(patch.edges)) {
-    const next = patch.edges.slice(0, 5000).map((e: any) => ({ id: String(e.id), source: String(e.source), target: String(e.target), sourceHandle: e.sourceHandle || null, targetHandle: e.targetHandle || null, label: e.label || undefined, data: e.data || undefined }));
+    const next = patch.edges.slice(0, 5000).filter((e: any) => !gone.has(String(e.id)) && !gone.has(String(e.source)) && !gone.has(String(e.target))).map((e: any) => ({ id: String(e.id), source: String(e.source), target: String(e.target), sourceHandle: e.sourceHandle || null, targetHandle: e.targetHandle || null, label: e.label || undefined, data: e.data || undefined }));
     const ids = new Set(next.map((e: any) => e.id));
     c.edges = [...next, ...c.edges.filter((e) => fresh(e) && !ids.has(e.id))];
   }

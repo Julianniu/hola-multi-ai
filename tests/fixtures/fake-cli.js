@@ -81,7 +81,8 @@ function run() {
       out({ type: 'assistant', message: { content: [{ type: 'text', text: '我先看一下附件里的价格表。' }, { type: 'tool_use', name: 'Read', input: { file_path: '附件/价格表.csv' } }] } });
       out({ type: 'user', message: { content: [{ type: 'tool_result', content: '商品,价格' }] } });
     }
-    out({ type: 'assistant', message: { content: [{ type: 'thinking', thinking: '先想一想' }, { type: 'text', text: describing ? DESCRIBE : '在线' }] } });
+    // 每次请求自己的 usage（真 Claude 在 assistant 事件里带）；有 .hola/big-ctx 时报一个大数，测会话上限
+    out({ type: 'assistant', message: { usage: { input_tokens: 3, cache_creation_input_tokens: 1000, cache_read_input_tokens: fs.existsSync('.hola/big-ctx') ? 600000 : 20000, output_tokens: 4 }, content: [{ type: 'thinking', thinking: '先想一想' }, { type: 'text', text: describing ? DESCRIBE : '在线' }] } });
     out({ type: 'result', subtype: 'success', is_error: false, result: describing ? DESCRIBE : '在线',
       usage: { input_tokens: 2, cache_creation_input_tokens: 11606, cache_read_input_tokens: 27545, output_tokens: 4 },
       // CodeBuddy：usage 是整个会话累计的，这一次的用量在 modelUsage 里

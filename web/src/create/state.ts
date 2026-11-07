@@ -83,7 +83,11 @@ onEvent((ev: Json) => {
     const nodes = s.nodes.map((n) => { const x: any = byId.get(n.id); if (!x) return n; byId.delete(n.id); return { ...n, data: { ...n.data, ...x.data, runs: (n.data as any).runs || x.data.runs || [] } }; });
     for (const x of byId.values()) nodes.push(toFlow(x as Json));
     const have = new Set(s.edges.map((e) => e.id));
-    s.set({ nodes, edges: [...s.edges, ...(ev.edges || []).filter((e: Json) => !have.has(e.id)).map(edgeFlow)] });
+    // Hola 删掉的节点 / 连线（【删除】）：页面上也拿掉，否则页面下次自动保存会把它们又存回去
+    const gone = new Set<string>(ev.removed || []), goneE = new Set<string>(ev.removedEdges || []);
+    const keepN = nodes.filter((n) => !gone.has(n.id));
+    const keepE = [...s.edges, ...(ev.edges || []).filter((e: Json) => !have.has(e.id)).map(edgeFlow)].filter((e) => !goneE.has(e.id) && !gone.has(e.source) && !gone.has(e.target));
+    s.set({ nodes: keepN, edges: keepE });
   }
 });
 

@@ -204,6 +204,9 @@ Gemini 和 Claude 认为不先看真实反馈，成本也估不准；Codex 认�
   if (p.includes('在创作画布旁边的对话框里跟你说话')) {
     const asset = (p.match(/^- 素材「([^」]+)」/m) || [])[1] || '';
     const node = (p.match(/^- 生成节点「([^」]+)」/m) || [])[1] || '';
+    if (/清空|全部删|都删/.test(q)) return '好，这就清空。\n【删除】全部';
+    const del = q.match(/删掉(.+?)(?:$|[，。])/);
+    if (del) return `好，这就删。\n【删除】${del[1].trim()}`;
     const again = node && /换成|再来|再出|改成/.test(q);
     const name = again ? node : '主图';
     return `好，${again ? '在「' + name + '」上改一版' : '先出一版看看'}。\n【出图】${name}｜｜1:1｜${/两张|2 张/.test(q) ? 2 : 1}｜${q}，产品居中，柔和自然光，干净背景，电商主图质感｜${asset}`;

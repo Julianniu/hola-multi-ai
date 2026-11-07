@@ -76,6 +76,33 @@ describe('创作画布的 Hola 对话框（5.1）', () => {
     assert.equal(canvas.nodes.find((n) => n.id === 'n1').position.x, 5, '页面的改动照样存上');
   });
 
+  it('对话框里说删掉 / 清空：Hola 自己删，如实说删了什么、没找到什么；页面再存一份旧的也不会把删掉的存回去', async () => {
+    const h = await start();
+    const cv = await h.api('create/new', { title: '删' });
+    const { conv } = await h.api('create/chat?canvas=' + cv.id);
+    const old = [{ id: 'a1', type: 'asset', position: { x: 0, y: 0 }, data: { file: '素材/x.png', name: '树叶.png' } }, { id: 'n1', type: 'note', position: { x: 0, y: 300 }, data: { text: '留着' } },
+      { id: 'g1', type: 'gen', position: { x: 300, y: 0 }, data: { kind: 'image', name: '秋天版', prompt: '秋天' } }];
+    await h.api('create/save', { id: cv.id, nodes: old, edges: [{ id: 'e1', source: 'a1', target: 'g1' }] });
+    await h.api('create/chat/send', { canvas: cv.id, text: '删掉秋天版、不存在的' });
+    let c = await until(async () => { const c = await h.conv(conv); return c.messages.some((m) => m.from === 'system' && /已从画布上删掉/.test(m.text)) && c; }, 20000, '删除');
+    const note = c.messages.filter((m) => m.from === 'system').pop().text;
+    assert.match(note, /删掉 1 个：秋天版/);
+    assert.match(note, /连着的 1 条线/);
+    assert.match(note, /没找到：不存在的/);
+    assert.ok(!c.messages.some((m) => /【删除】/.test(m.text || '')), '那一行收起来了');
+    let canvas = await h.api('create/canvas?id=' + cv.id);
+    assert.deepEqual(canvas.nodes.map((n) => n.id).sort(), ['a1', 'n1']);
+    assert.equal(canvas.edges.length, 0);
+    // 页面还拿着删之前的那份，自动存了一次：删掉的不复活
+    await h.api('create/save', { id: cv.id, nodes: old, edges: [{ id: 'e1', source: 'a1', target: 'g1' }] });
+    canvas = await h.api('create/canvas?id=' + cv.id);
+    assert.ok(!canvas.nodes.some((n) => n.id === 'g1'), '删掉的节点没被页面存回去');
+    assert.equal(canvas.edges.length, 0);
+    // 清空
+    await h.api('create/chat/send', { canvas: cv.id, text: '把画布清空' });
+    await until(async () => (await h.api('create/canvas?id=' + cv.id)).nodes.length === 0, 20000, '清空');
+  });
+
   it('主脑私聊里说"做张海报"：开一块画布、附件放进去当素材，在那边出图；出好的图也贴回主脑私聊，点"去画布"过去', async () => {
     const h = await start();
     const { hub } = await h.post('hub');

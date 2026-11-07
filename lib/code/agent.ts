@@ -171,7 +171,7 @@ export async function send(c: any, text: string, opts: { mate?: string } = {}) {
       msg.resumed = false;
       res = await runMember(c, m, fullPrompt(c, m, p, text, p.free !== false, userEdits), msg, [], null, sess, '');
     }
-    if (sess) { if (res.text && myGen === r.gen) wickSession.commit(c, m, sess, { sid: res.sessionId, sent: [msg.id], hashes: {} }); else wickSession.drop(c, m); }
+    if (sess) { if (res.text && myGen === r.gen) wickSession.commit(c, m, sess, { sid: res.sessionId, sent: [msg.id], hashes: {}, ctx: msg.ctx }); else wickSession.drop(c, m); }
   } catch (e: any) { res = { code: -1, text: '', err: e.message }; }
   ap.done();
   // 叫停了也照样记下改动：做到一半改了的文件也要能撤销

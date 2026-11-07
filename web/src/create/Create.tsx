@@ -98,6 +98,13 @@ export async function addFiles(files: File[], at?: { x: number; y: number }) {
 
 // ---------------------------------------------------------------- 节点
 
+// 选中节点时右上角出一个删除按钮（老板 2026-11-07：节点没有删除键，只知道键盘 Delete 的人找不到）
+function NodeX({ id }: { id: string }) {
+  const rf = useReactFlow();
+  const t = useT();
+  return <button className="nodrag ndel" title={t('删除这个节点（Delete 键也行）', 'Delete this node (or press Delete)')} aria-label={t('删除节点', 'Delete node')} onClick={(e) => { e.stopPropagation(); rf.deleteElements({ nodes: [{ id }] }); }}><Icon id="i-x" /></button>;
+}
+
 function Port({ type }: { type: 'source' | 'target' }) {
   return <Handle type={type} position={type === 'source' ? Position.Right : Position.Left} className={'port ' + type}>{type === 'source' ? '+' : ''}</Handle>;
 }
@@ -108,7 +115,7 @@ function AssetNode({ id, data, selected }: NodeProps) {
   const t = useT();
   return (
     <div className={'nd' + (selected ? ' sel' : '')} style={{ width: 210 }}>
-      <div className="nh"><Icon id={isVid(d.file) ? 'p-video' : 'i-image'} /><span className="nt">{d.label || d.name || d.file}</span></div>
+      <div className="nh"><Icon id={isVid(d.file) ? 'p-video' : 'i-image'} /><span className="nt">{d.label || d.name || d.file}</span>{selected ? <NodeX id={id} /> : null}</div>
       <div className="nb">{isImg(d.file) ? <img className="ph" src={fileUrl(cid, d.file)} alt={d.name || ''} draggable={false} /> : isVid(d.file) ? <video className="ph" src={fileUrl(cid, d.file)} controls muted /> : <div className="ph empty">{t('文件不在了', 'Missing')}</div>}</div>
       <Port type="source" />
     </div>
@@ -121,7 +128,7 @@ function NoteNode({ id, data, selected }: NodeProps) {
   return (
     <div className={'nd note' + (selected ? ' sel' : '')} style={{ width: '100%', height: '100%', minWidth: 180, minHeight: 90 }}>
       <NodeResizer isVisible={selected} minWidth={180} minHeight={90} lineClassName="rz" handleClassName="rzh" />
-      <div className="nh"><Icon id="p-note" />{t('文字', 'Text')}</div>
+      <div className="nh"><Icon id="p-note" />{t('文字', 'Text')}{selected ? <NodeX id={id} /> : null}</div>
       <textarea className="nodrag nowheel ntext" value={d.text || ''} placeholder={t('写点什么：卖点、要求、台词……连到生成节点，会接在提示词后面', 'Notes, requirements… connect to a generator to add them to its prompt')} onChange={(e) => patchNode(id, { text: e.target.value })} />
       <Port type="source" />
     </div>
@@ -135,6 +142,7 @@ function FrameNode({ id, data, selected }: NodeProps) {
     <div className={'frame' + (selected ? ' sel' : '')} style={{ width: '100%', height: '100%' }}>
       <NodeResizer isVisible={selected} minWidth={200} minHeight={140} lineClassName="rz" handleClassName="rzh" />
       <input className="nodrag ftitle" value={d.title || ''} placeholder={t('分组', 'Group')} onChange={(e) => patchNode(id, { title: e.target.value })} aria-label={t('分组名', 'Group name')} />
+      {selected ? <span className="fdel"><NodeX id={id} /></span> : null}
     </div>
   );
 }
@@ -157,7 +165,7 @@ function GenNode({ id, data, selected }: NodeProps) {
   return (
     <div className={'nd gen' + (selected ? ' sel' : '')} style={{ width: 280 }}>
       <Port type="target" />
-      <div className="nh" style={{ color: 'var(--accent)' }}><Icon id={d.kind === 'video' ? 'p-video' : 'p-spark'} />{d.kind === 'video' ? t('视频生成', 'Video') : t('图片生成', 'Image')}{d.name ? <b className="gname">{d.name}</b> : null}<span className="sp" /><span className="mn">{model ? model.name : t('还没选模型', 'No model')}</span></div>
+      <div className="nh" style={{ color: 'var(--accent)' }}><Icon id={d.kind === 'video' ? 'p-video' : 'p-spark'} />{d.kind === 'video' ? t('视频生成', 'Video') : t('图片生成', 'Image')}{d.name ? <b className="gname">{d.name}</b> : null}<span className="sp" /><span className="mn">{model ? model.name : t('还没选模型', 'No model')}</span>{selected ? <NodeX id={id} /> : null}</div>
       <div className="nb">
         <div className="prompt">{d.prompt ? d.prompt : <span className="muted">{t('在右边写提示词', 'Write the prompt on the right')}</span>}</div>
         <div className="tags">{ins ? <span className="chipx">{t(`连进来 ${ins} 个`, `${ins} inputs`)}</span> : null}<span className="chipx">{d.ratio || '1:1'}{d.kind === 'video' ? ` · ${d.duration || 5}s` : ` · ${d.n || 1} ${t('张', '')}`}</span></div>

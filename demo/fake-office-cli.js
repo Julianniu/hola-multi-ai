@@ -25,10 +25,13 @@ async function lark() {
   if (a === '--version') return out('lark-cli version 1.0.99');
   if (a === 'auth' && b === 'status') {
     if (!s.app) { err({ ok: false, error: { type: 'config', subtype: 'not_configured', message: 'not configured' } }); process.exit(3); }
+    // 真 lark-cli 2026-11-07 老板那里的样子：config.json 还在，钥匙串里的 App Secret 和用户令牌没了
+    if (s.secretLost) return out({ appId: 'cli_demo', brand: 'feishu', identities: { bot: { status: 'not_configured', available: false, message: 'Bot identity: not configured (missing app secret or bot token)' }, user: { status: 'missing', available: false, openId: 'ou_demo', userName: '演示老板' } } });
     return out({ appId: 'cli_demo', brand: 'feishu', identity: s.signed ? 'user' : 'bot', identities: { user: { status: s.signed ? 'ready' : 'missing', available: !!s.signed, userName: s.signed ? '演示老板' : undefined }, bot: { status: 'ready', available: true } } });
   }
-  if (a === 'config' && b === 'init') { err('打开以下链接配置应用:\n\n  https://open.feishu.cn/page/cli?user_code=DEMO-APP\n\n等待配置应用...'); await sleep(wait); s.app = true; save(); return; }
+  if (a === 'config' && b === 'init') { err('打开以下链接配置应用:\n\n  https://open.feishu.cn/page/cli?user_code=DEMO-APP\n\n等待配置应用...'); await sleep(wait); s.app = true; s.secretLost = false; save(); return; }
   if (a === 'auth' && b === 'login') {
+    if (has('--no-wait') && s.secretLost) { out({ ok: false, error: { type: 'authentication', subtype: 'unknown', message: 'device authorization failed: Device authorization failed: The request is missing a required parameter: client_secret.' } }); process.exit(3); }
     if (has('--no-wait')) return out({ verification_url: 'https://accounts.feishu.cn/oauth/device?code=DEMO', device_code: 'demo-device', expires_in: 600 });
     await sleep(wait); s.signed = true; save();
     if (process.env.HOLA_FAKE_SCOPE_MISSING) { out(JSON.stringify({ event: 'authorization_complete', user_name: '演示老板', missing: ['a:b', 'c:d'], refresh_token_issued: true })); err('[lark-cli] device-flow: token response received'); process.exit(4); } // 真程序：登录成功但有权限没给时退出码不是 0
@@ -45,6 +48,8 @@ async function lark() {
 async function dws() {
   const [a, b] = args;
   if (a === 'version') return out('dws version 1.0.67');
+  // 真 dws 2026-11-07 老板那里的原样：本地 profile 还在，但登录过期了（只读快照仍说已登录）
+  if (a === 'auth' && b === 'status' && s.signed && process.env.HOLA_FAKE_DWS_EXPIRED && !args.includes('--readonly')) return out({ success: true, authenticated: false, message: 'Token 刷新失败: 旧版登录态已无法由当前认证服务刷新；本地 profile 已保留，请重新运行 dws auth login 完成一次重新授权', reason: 'token_refresh_failed', hint: '请重新运行 dws auth login 完成授权。' });
   if (a === 'auth' && b === 'status') return out(s.signed ? { success: true, authenticated: true, token_valid: true, corp_name: '演示公司', user_name: '演示老板' } : { success: true, authenticated: false });
   if (a === 'auth' && b === 'login') {
     out('请在浏览器打开 https://login.dingtalk.com/device?demo=1\n验证码: DEMO-1234\n等待授权...');
