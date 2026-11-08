@@ -10,6 +10,7 @@ import { Icon, MercButton, MercBar } from '../ui/merc.tsx';
 import { ask } from '../ui/ask.ts';
 import { toast } from '../code/actions.ts';
 import { HolaChat } from './HolaChat.tsx';
+import { ProviderKeys, hasReady, openKeys } from './Keys.tsx';
 import { useCreate, C, loadList, loadProviders, openCanvas, newCanvas, saveSoon, flush, patchNode, newId, fileUrl, isImg, isVid, upload } from './state.ts';
 
 const RATIOS = ['1:1', '3:4', '4:3', '16:9', '9:16'];
@@ -164,6 +165,7 @@ function GenNode({ id, data, selected }: NodeProps) {
       <Port type="target" />
       <div className="nh" style={{ color: 'var(--accent)' }}><Icon id={d.kind === 'video' ? 'p-video' : 'p-spark'} />{d.kind === 'video' ? t('视频生成', 'Video') : t('图片生成', 'Image')}{d.name ? <b className="gname">{d.name}</b> : null}<span className="sp" /><span className="mn">{model ? model.name : t('还没选模型', 'No model')}</span>{selected ? <NodeX id={id} /> : null}</div>
       <div className="nb">
+        {!hasReady(providers, d.kind) ? <div className="nokey"><span>{d.kind === 'video' ? t('还没接能出视频的平台', 'No video provider yet') : t('还没接能出图的平台', 'No image provider yet')}</span><button type="button" className="btn pri small nodrag" data-gokeys onClick={() => openKeys()}>{t('去填 Key', 'Add a key')}</button></div> : null}
         <div className="prompt">{d.prompt ? d.prompt : <span className="muted">{t('在右边写提示词', 'Write the prompt on the right')}</span>}</div>
         <div className="tags">{ins ? <span className="chipx">{t(`连进来 ${ins} 个`, `${ins} inputs`)}</span> : null}<span className="chipx">{d.ratio || '1:1'}{d.kind === 'video' ? ` · ${d.duration || 5}s` : ` · ${d.n || 1} ${t('张', '')}`}</span></div>
         {running ? <div className="wait"><MercBar mode="downloading" p={0.6} /><span>{t('正在生成…', 'Generating…')}</span></div> : null}
@@ -373,26 +375,6 @@ function NodePanel() {
 function ModelSettings() {
   const providers = useCreate((s) => s.providers);
   const t = useT();
-  const [open, setOpen] = useState('');
-  const [vals, setVals] = useState<Record<string, string>>({});
-  const [msg, setMsg] = useState<Record<string, { ok: boolean; text: string }>>({});
-  const [busy, setBusy] = useState(false);
-  const p = providers.find((x) => x.id === open);
-  const pick = (x: Json) => { setOpen(x.id === open ? '' : x.id); setVals(Object.fromEntries(x.fields.map((f: Json) => [f.key, f.value || '']))); };
-  const save = async (test: boolean) => {
-    if (!p) return;
-    setBusy(true);
-    const fields: Json = {};
-    for (const f of p.fields) fields[f.key] = f.secret && vals[f.key] === f.value ? { keep: true } : vals[f.key] || '';
-    const j = await post('create/key', { provider: p.id, fields });
-    if (j.providers) C().set({ providers: j.providers });
-    if (test) {
-      const r = await post('create/test', { provider: p.id });
-      setMsg((m) => ({ ...m, [p.id]: r.error ? { ok: false, text: r.error } : { ok: true, text: r.note || t('能用', 'Works') } }));
-      loadProviders();
-    } else setMsg((m) => ({ ...m, [p.id]: { ok: true, text: t('已保存', 'Saved') } }));
-    setBusy(false);
-  };
   const ready = providers.filter((x) => x.ready).length;
   return (
     <section className="setpage" style={{ display: 'flex' }}>
@@ -400,33 +382,7 @@ function ModelSettings() {
         <dialog open><div className="dlg">
           <h3>{t('创作模型', 'Create models')}</h3>
           <div className="mkhead"><b>{t(`已接好 ${ready} 家`, `${ready} ready`)}</b><span className="sp" /><button className="btn" onClick={() => C().set({ settings: false })}>{t('回到画布', 'Back to canvas')}</button></div>
-          <div className="provgrid">
-            {providers.map((x) => (
-              <button key={x.id} type="button" className={'mkcard prov' + (open === x.id ? ' on' : '')} onClick={() => pick(x)}>
-                <span className="lg" style={{ background: x.color }}>{x.mark}</span>
-                <span className="mkt1"><b>{x.name}</b><span>{x.models.map((m: Json) => m.name).join(' · ') || t('自己填模型名', 'Your own models')}</span></span>
-                <i className={x.ready ? 'ok' : 'no'}>{x.ready ? t('已接好', 'Ready') : t('没填 Key', 'No key')}</i>
-              </button>
-            ))}
-          </div>
-          {p ? (
-            <div className="pdet">
-              <h4><span className="lg" style={{ width: 28, height: 28, borderRadius: 9, display: 'grid', placeItems: 'center', color: '#fff', fontSize: 12, background: p.color }}>{p.mark}</span>{p.name}</h4>
-              {p.fields.map((f: Json) => (
-                <div className="field" key={f.key}><label htmlFor={'f-' + f.key}>{f.label}{f.optional ? t('（可不填）', ' (optional)') : ''}</label>
-                  <input id={'f-' + f.key} value={vals[f.key] || ''} placeholder={f.placeholder || (f.secret ? t('粘贴 Key', 'Paste key') : '')} onChange={(e) => setVals((v) => ({ ...v, [f.key]: e.target.value }))} autoComplete="off" spellCheck={false} />
-                </div>
-              ))}
-              {p.models.length ? <p className="muted" style={{ fontSize: 12.5 }}>{t('能用：', 'Models: ')}{p.models.map((m: Json) => `${m.name}（${m.kind === 'video' ? t('视频', 'video') : t('图片', 'image')}）`).join('，')}</p> : null}
-              <div className="row2">
-                <button className="btn pri" disabled={busy} onClick={() => save(true)}>{busy ? t('测试中…', 'Testing…') : t('保存并测试', 'Save and test')}</button>
-                <button className="btn" disabled={busy} onClick={() => save(false)}>{t('只保存', 'Save only')}</button>
-                {p.get ? <a className="lk" href={p.get} target="_blank" rel="noreferrer">{t('去拿 Key ↗', 'Get a key ↗')}</a> : null}
-                {msg[p.id] ? <span className="msg" style={{ color: msg[p.id].ok ? 'var(--ok)' : 'var(--bad)' }}>{msg[p.id].text}</span> : null}
-              </div>
-              <p className="muted" style={{ fontSize: 12, marginTop: 10 }}>{p.hint || t('“保存并测试”会真的生成一张很小的测试图（大约花几分钱）；只有视频模型的不测。', '“Save and test” makes one small test image (costs a little); video-only providers are not tested.')}</p>
-            </div>
-          ) : null}
+          <ProviderKeys />
         </div></dialog>
       </div>
     </section>

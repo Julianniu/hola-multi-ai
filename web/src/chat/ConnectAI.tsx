@@ -1,9 +1,10 @@
 // HolaBot 5.2 · 设置 → 接入 AI（原型 https://claude.ai/artifact/E5z2ofwpYHPf1adEvL3qKK）
-// ① 命令行队友：状态 + 一键安装 + 登录；② 聚合平台 / ③ 官方 API：粘 Key（或浏览器登录）→ 读模型 → 推荐队友 → 试通才加进团队
+// ① 命令行队友：状态 + 一键安装 + 登录；② 聚合平台 / ③ 官方 API：粘 Key（或浏览器登录）→ 读模型 → 推荐队友 → 试通才加进团队；④ 出图 · 视频的 Key（和创作画布的钥匙同一块，create/Keys.tsx）
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { get, post, onEvent, type Json } from '../api.ts';
 import { useT } from '../store.ts';
+import { ProviderKeys } from '../create/Keys.tsx';
 
 const card: React.CSSProperties = { border: '1px solid var(--line)', borderRadius: 16, padding: 16, display: 'flex', flexDirection: 'column', gap: 10, background: 'var(--paper)', minWidth: 0 };
 const mono = (c: string, size = 40): React.CSSProperties => ({ width: size, height: size, borderRadius: size * 0.28, display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700, fontSize: size * 0.42, color: '#fff', background: c, flex: 'none' });
@@ -76,6 +77,12 @@ export function ConnectPanel() {
         <h3 style={h2}>{t('③ 官方 API', '③ Official APIs')} <span style={{ fontWeight: 400, fontSize: 13, color: 'var(--ink2)' }}>{t('直接找模型厂家', 'straight from the model maker')}</span></h3>
         <div style={grid(250)}>{apis.map((p: Json) => <PlatformCard key={p.id} p={p} onOpen={() => setOpen(p)} />)}</div>
         <p style={sub}>{t('自己填地址、公司中转站、本机 Ollama：在「队友」里点「添加队友」。', 'Your own address, a company relay or local Ollama: Teammates → Add teammate.')}</p>
+      </section>
+
+      <section id="aiCreate" style={{ display: 'flex', flexDirection: 'column', gap: 12, scrollMarginTop: 16 }}>
+        <h3 style={h2}>{t('④ 出图 · 视频', '④ Images · video')} <span style={{ fontWeight: 400, fontSize: 13, color: 'var(--ink2)' }}>{t('给「创作」用', 'for Create')}</span></h3>
+        <p style={sub}>{t('这里填的 Key 只用来出图、出视频，不会变成队友。填好一家，在创作画布上或跟 Hola 说一句就能出图。', 'Keys here are only for making images and video; they don’t become teammates. Fill in one, then make pictures on a Create canvas or just ask Hola.')}</p>
+        <ProviderKeys />
       </section>
 
       {open ? createPortal(<ConnectDialog p={open} st={st} onClose={() => { setOpen(null); load(); }} />, document.body) : null}

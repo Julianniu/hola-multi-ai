@@ -254,11 +254,31 @@ prompts.addTailHook((c: any, _m: any, turn: any) => {
 Hola 会在"创作"里开一块画布（老板附的图会放进去当素材），由你在那边写提示词、生成；老板点一下就能过去看、接着改。你在这里只说一句"我去画布那边弄"就行，不用在这里写提示词。`;
 });
 
+// 5.2.6 老板在主脑私聊里要出图 / 出视频，可这一类一家都没接好：回复下面放一张「去填 Key」的办事卡
+// （老板："藏挺深"；不靠主脑自己写卡片，Hola 按老板的话判断，提示词不变）
+const WANT = /(做|画|生成|出|设计|来|弄|整|搞)[一两几]?[张个段版幅套条]?.{0,10}?(图|海报|封面|主图|插画|头像|视频|短片|动画|logo)/i;
+const VIDEO = /视频|短片|动画/;
+function noKeyCard(hub: any, msg: any, job: any) {
+  if (!msg || msg.status !== 'done' || msg.canvasRef || (job && job.reason && job.reason !== 'main')) return;
+  const boss = [...hub.messages].reverse().find((x: any) => x.from === 'boss' && x.ts <= msg.ts);
+  const said = String((boss && boss.text) || '');
+  if (!WANT.test(said)) return;
+  const kind = VIDEO.test(said) ? 'video' : 'image';
+  const ready = Prov.all().some((p) => Prov.config(p.id) && (!p.models.length || p.models.some((m) => m.kind === kind)));
+  if (ready || (msg.cards || []).some((c: any) => c.action === 'open-create-keys')) return;
+  msg.cards = [...(msg.cards || []), {
+    type: 'action', action: 'open-create-keys', label: T('去填 Key', 'Add a key'), status: '',
+    title: kind === 'video' ? T('还没接能出视频的平台', 'No video provider yet') : T('还没接能出图的平台', 'No image provider yet'),
+    sub: T('在 设置 → 接入 AI → 出图 · 视频 里填一家的 Key，就能直接出', 'Add one key under Settings → Connect AI → Images · video'),
+  }].slice(0, 10);
+  update(hub, msg);
+}
+
 let started = false;
 export function startCanvasChat() {
   if (started) return;
   started = true;
   engine.turnHooks.push(applyDeletes, applyTags);
-  engine.hubHooks.push(fromHub);
+  engine.hubHooks.push(fromHub, noKeyCard);
   tapBroadcast(onRun);
 }

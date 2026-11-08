@@ -611,6 +611,8 @@ export function onFeedClick(e: MouseEvent, h: FeedHooks) {
     const lock = (on: boolean) => card.querySelectorAll<HTMLButtonElement>('button').forEach((x) => { x.disabled = on; });
     if (d.hccopy) { const txt = ed ? ed.value : ''; navigator.clipboard.writeText(txt).then(() => toast('已复制，去发吧'), () => toast('复制没成功，手动选中复制一下')); post('card/act', { ...base, act: 'copied' }); return; }
     // 办事卡：登录类的同时打开设置 → 连接，让老板看到授权网址
+    // 5.2.6 出图 / 视频还没填 Key：打开 设置 → 接入 AI，滚到 ④ 出图 · 视频
+    if (d.hcgo === 'open-create-keys') { const g = (window as any).goSet; if (typeof g === 'function') { g('ai'); setTimeout(() => document.getElementById('aiCreate')?.scrollIntoView({ block: 'start', behavior: 'smooth' }), 300); } post('card/act', { ...base, act: 'go' }); return; }
     if (d.hcgo) { const g = (window as any).goSet; if (typeof g === 'function') g('connect'); if (d.hcgo === 'open-connect' || b.textContent === '去看看') { if (d.hcgo === 'open-connect') post('card/act', { ...base, act: 'go' }); return; } }
     lock(true);
     const p = d.hcsend ? post('card/send', { ...base, text: ed ? ed.value : undefined }) : post('card/act', { ...base, act: d.hcact, item: d.hcitem != null ? Number(d.hcitem) : undefined });

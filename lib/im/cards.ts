@@ -24,7 +24,7 @@ const { convs, update, clip } = convsMod;
 const MEETING = ['initial', 'discuss', 'conclusion', 'decided', 'memory', 'skill', 'describe'];
 const BLOCK = /^[ \t>*_-]*【\s*卡片\s*】([^\n]*)\n([\s\S]*?)^[ \t>*_-]*【\s*\/\s*卡片\s*】[ \t]*\n?/gm;
 const KINDS: Record<string, string> = { 回复: 'reply', 文档: 'doc', 图片: 'image', 语音: 'audio', 视频: 'video', 文件: 'file' };
-const ACTIONS: Record<string, string> = { 登录钉钉: 'login-dws', 重新登录钉钉: 'login-dws', 登录飞书: 'login-lark', 重新登录飞书: 'login-lark', 打开连接设置: 'open-connect', 打开设置: 'open-connect' };
+const ACTIONS: Record<string, string> = { 登录钉钉: 'login-dws', 重新登录钉钉: 'login-dws', 登录飞书: 'login-lark', 重新登录飞书: 'login-lark', 打开连接设置: 'open-connect', 打开设置: 'open-connect', 填出图Key: 'open-create-keys' };
 const split = (s: string) => String(s || '').split(/[｜|]/).map((x) => x.trim());
 const lines = (s: string) => String(s || '').split('\n').map((x) => x.replace(/^\s*[-*•]\s*/, '').trim()).filter(Boolean);
 

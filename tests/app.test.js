@@ -728,6 +728,18 @@ describe('桌面版', { skip }, () => {
     await page.evaluate(async (p) => { await api('profile', { profile: { title: p.title || '', tone: p.tone || '' } }); }, before);
   });
 
+  it('5.2.6 出图 · 视频的 Key 在 设置 → 接入 AI 里也能填（和画布上的钥匙同一块）', { skip: !WEB && '新页面才有' }, async () => {
+    await page.evaluate(() => goSet('ai'));
+    await page.waitForSelector('#aiCreate .provgrid [data-prov="demo"]');
+    await page.click('#aiCreate [data-prov="demo"]');
+    await page.waitForSelector('#aiCreate .pdet');
+    if (await page.evaluate(() => localStorage.getItem('hola.lang')) === 'en') {
+      const left = await page.evaluate(() => { const g = document.querySelector('#aiCreate').cloneNode(true); g.querySelectorAll('[data-raw]').forEach((e) => e.remove()); return (g.innerText.match(/[一-鿿][^\n]*/g) || []); });
+      assert.deepEqual(left, []);
+    }
+    await page.evaluate(() => document.getElementById('setBack')?.click());
+  });
+
   it('整个过程没有脚本报错', () => {
     // 网上的字体（Google Fonts）连不上不算错：国内经常连不上，页面会自动换成系统字体
     assert.deepEqual(errors.filter((e) => !/fonts\.(googleapis|gstatic)\.com/.test(e)), []);

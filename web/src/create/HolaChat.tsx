@@ -7,9 +7,11 @@ import { Still, Icon, MercButton, vendorOf } from '../ui/merc.tsx';
 import { Md } from '../ui/md.tsx';
 import { toast } from '../code/actions.ts';
 import { useCreate, C, fileUrl, isVid } from './state.ts';
+import { hasReady, openKeys } from './Keys.tsx';
 
 export function HolaChat() {
   const id = useCreate((s) => s.id);
+  const providers = useCreate((s) => s.providers);
   const members = useStore((s) => s.members);
   const settings = useStore((s) => s.settings);
   const t = useT();
@@ -63,6 +65,7 @@ export function HolaChat() {
           <div className="ahint" />
         ) : msgs.map((m: Json) => <Msg key={m.id} m={m} canvas={id} members={members} onNode={focusNode} />)}
       </div>
+      {providers.length && !hasReady(providers) ? <div className="nokey bar" id="cvNoKey"><span>{t('还没接能出图、出视频的平台，Hola 现在只能帮你想画面。', 'No image or video provider yet, so Hola can only help plan the picture.')}</span><button type="button" className="btn pri small" data-gokeys onClick={() => openKeys()}>{t('去填 Key', 'Add a key')}</button></div> : null}
       {typing ? <div className="typing"><span className="dots"><i /><i /><i /></span><span>{t('Hola 正在输入…', 'Hola is typing…')}</span></div> : null}
       <div className="composer-wrap">
         <div className="composer"><div className="inrow">

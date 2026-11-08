@@ -125,4 +125,22 @@ describe('创作画布的 Hola 对话框（5.1）', () => {
     assert.equal(chat.messages[0].from, 'boss', '老板的原话带过去了');
     assert.match(chat.messages[0].text, /新品海报/);
   });
+  it('5.2.6 主脑私聊里要出视频，可一家能出视频的都没接：回复下面挂一张「去填 Key」的卡片，点了就算办完；能出图的（演示模型）要海报时不挂', async () => {
+    const h = await start();
+    const { hub } = await h.post('hub');
+    await h.ask(hub, '帮我做一段新品宣传视频');
+    let c = await h.conv(hub);
+    const m = [...c.messages].reverse().find((x) => x.from !== 'boss' && x.reason === 'main');
+    const card = (m.cards || []).find((x) => x.action === 'open-create-keys');
+    assert.ok(card, '挂了去填 Key 的卡片');
+    assert.match(card.title, /视频/);
+    const i = m.cards.indexOf(card);
+    assert.equal((await h.post('card/act', { conv: hub, msg: m.id, card: i, act: 'go' })).status, 200);
+    c = await h.conv(hub);
+    assert.equal(c.messages.find((x) => x.id === m.id).cards[i].status, 'done', '点了就算办完');
+    await h.ask(hub, '帮我聊聊下周的直播安排');
+    c = await h.conv(hub);
+    const plain = [...c.messages].reverse().find((x) => x.from !== 'boss' && x.reason === 'main');
+    assert.ok(!(plain.cards || []).some((x) => x.action === 'open-create-keys'), '不是要出图出视频：不挂');
+  });
 });
