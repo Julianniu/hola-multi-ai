@@ -523,7 +523,7 @@ $('#quitApp').onclick=async()=>{ if(!await ask('退出 Hola？\n\n正在进行�
 
 // ---------- 设置页（3.1）：设置、队友、技能库、我的资料从弹窗搬进一个独立页面，左边分类、右边内容。
 // 原来的 dialog 元素留着（不模态地 show），打开它们的老代码照旧调用 showModal / close / .open
-const PAGE_DLG={account:'settings',general:'settings',team:'teamDlg',work:'settings',connect:'settings',spend:'settings',skills:'skillsDlg',profile:'profileDlg'};
+const PAGE_DLG={ai:'settings',account:'settings',general:'settings',team:'teamDlg',work:'settings',connect:'settings',spend:'settings',skills:'skillsDlg',profile:'profileDlg'};
 const PAGE_IDS=['settings','teamDlg','skillsDlg','profileDlg'];
 const dlgShow=HTMLDialogElement.prototype.show, dlgClose=HTMLDialogElement.prototype.close;
 let setSec='general';

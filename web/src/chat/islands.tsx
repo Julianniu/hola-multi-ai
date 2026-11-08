@@ -40,7 +40,9 @@ function Host({ tag = 'section', id, className, label, html, hidden }: { tag?: '
   return <Tag ref={ref} id={id} className={className} aria-label={label} dangerouslySetInnerHTML={{ __html: html }} />;
 }
 // 5.1.12 放上去之前改几处（markup/*.html 要和老页面一字不差，所以在这里改）：花费 → 用量
-const SETPAGE0 = strip(setpageHtml).replace('<span>花费</span>', '<span>用量</span>').replace('#i-coin', '#p-chart');
+const SETPAGE0 = strip(setpageHtml).replace('<span>花费</span>', '<span>用量</span>').replace('#i-coin', '#p-chart')
+  // 5.2 接入 AI（三类：命令行队友、聚合平台、官方 API），排在「通用」后面
+  .replace('<span>通用</span></button>', '<span>通用</span></button>\n    <button type="button" data-go="ai"><svg class="i"><use href="#i-brain"/></svg><span>接入 AI</span></button>');
 const SETPAGE = SETPAGE0;
 const SPLIT = strip(splitHtml), LIBVIEW = strip(libviewHtml), DRAWER = strip(drawerHtml);
 export const SetPageHost = () => <Host id="setPage" className="setpage" label="设置" html={SETPAGE} hidden />;
@@ -69,6 +71,7 @@ function moreSettings(h: string) {
   const mail = '<div class="field" data-sec="connect" id="sMailField"><label>邮箱</label><button type="button" class="btn" id="openMail" style="align-self:flex-start"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="5.5" width="17" height="13" rx="2.5"/><path d="M4.5 7l7.5 6 7.5-6"/></svg>管理邮箱</button></div>';
   return h
     .replace('<div class="field fsbox" data-sec="connect" id="sFeishuField" hidden>', mail + '\n    <div class="field fsbox" data-sec="connect" id="sFeishuField" hidden>')
+    .replace('<h3 class="sh" data-sec="spend">花费</h3>', '<h3 class="sh" data-sec="ai">接入 AI</h3><div class="field aif" data-sec="ai" id="aiField"></div>\n    <h3 class="sh" data-sec="spend">花费</h3>')
     .replace('<h3 class="sh" data-sec="spend">花费</h3>', '<h3 class="sh" data-sec="spend">用量</h3><div class="field usagef" data-sec="spend" id="usageField"></div>')
     .replace('<div class="field" data-sec="work">\n      <label for="sConcl">', name + '\n    <div class="field" data-sec="work">\n      <label for="sConcl">')
     .replace('<select id="sLang"><option value="zh">中文</option><option value="en">English</option></select>\n    </div>', '<select id="sLang"><option value="zh">中文</option><option value="en">English</option></select>\n    </div>\n    ' + width);

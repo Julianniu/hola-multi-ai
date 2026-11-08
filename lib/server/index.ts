@@ -45,6 +45,7 @@ import account from '../account.js';
 import * as code from '../code/routes.ts';
 import * as create from '../create/routes.ts';
 import * as im from '../im/routes.ts';
+import * as ai from '../ai/routes.ts';
 import * as feishu from '../im/bridge.ts';
 import * as canvasChat from '../create/chat.ts';
 import * as cardsMod from '../im/cards.ts';
@@ -84,6 +85,7 @@ export const server = http.createServer(async (req: any, res: any) => {
   if (req.method === 'GET') {
     // 各组接口：认得的就处理（随便返回什么都算处理了），不认得的明确返回 false
     if (await im.handleGet(url, json)) return;
+    if (await ai.handleGet(url, json, res)) return;
     if ((await handleGet(req, res, url, json)) !== false) return;
     res.writeHead(404);
     return res.end('not found');
@@ -102,6 +104,7 @@ export const server = http.createServer(async (req: any, res: any) => {
     const body = await readBody(req);
     const c = body.conv ? convs.get(body.conv) : null;
     if (await im.handlePost(url, json, body)) return;
+    if (await ai.handlePost(url, json, body)) return;
     for (const g of [postChat, postTools, postTeam]) if ((await g.handle(req, res, url, json, body, c)) !== false) return;
   }
   res.writeHead(404);

@@ -26,6 +26,7 @@ function RELEASE_FILES(root) {
   add('lib/code', /\.(ts|json)$/);
   add('lib/create', /\.(ts|json)$/);
   add('lib/im', /\.(ts|json)$/);
+  add('lib/ai', /\.(ts|json)$/);
   add('lib/server', /\.(ts|json)$/);
   add('lib/team', /\.(ts|json)$/);
   add('public/web', /./);

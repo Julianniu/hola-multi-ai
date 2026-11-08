@@ -364,3 +364,12 @@ header .hlights{display:grid;place-items:center;width:46px;height:40px;flex:none
 header .hlights #lightsMerc{width:46px;height:40px;margin:0}
 header .hav:has(.hlights){width:auto;height:auto}
 .hubcard.off .hcav{opacity:.45;filter:grayscale(1)}
+
+/* 5.2 设置 → 接入 AI */
+#settings[data-sec="ai"] [data-sec="ai"]{display:revert}
+#settings[data-sec="ai"] #aiField{display:flex;flex-direction:column}
+#aiField input:not([type=checkbox]):not([type=radio]),#aiField select{border:1px solid var(--line);border-radius:10px;padding:8px 10px;font:inherit;font-size:14px;background:var(--paper);color:var(--ink)}
+#aiDlg input:not([type=checkbox]):not([type=radio]),#aiDlg select{border:1px solid var(--line);border-radius:10px;padding:8px 10px;font:inherit;font-size:14px;background:var(--paper);color:var(--ink);box-sizing:border-box;min-width:0;width:100%}
+#aiDlg .aipick{border:1px solid var(--line);border-radius:14px;padding:10px 12px;display:grid;grid-template-columns:auto 96px 128px minmax(0,1fr);align-items:center;gap:8px}
+@media (max-width:560px){#aiDlg .aipick{grid-template-columns:auto 1fr}#aiDlg .aipick select[aria-label]:last-child{grid-column:1/-1}}
+#aiDlg a{color:var(--accent)}
