@@ -48,7 +48,16 @@ export async function handle(req: any, res: any, url: URL, json: (o: any, code?:
   switch (url.pathname) {
       // HolaBot 账号：邮箱收验证码登录（走 hola-ai.app），登录一次一直保持，直到退出
       case '/api/account/start': return done(await account.start(String(body.email || '')));
-      case '/api/account/verify': return done(await account.verify(String(body.email || ''), String(body.code || ''), body.agree === true));
+      case '/api/account/verify': {
+        const r = await account.verify(String(body.email || ''), String(body.code || ''), body.agree === true);
+        // 5.2.2 首次使用指引：这台电脑上第一次登录，而且是新注册的账号或者还没有能干活的队友 → 登录后先走三步指引
+        // （只在这里打开；演示版、测试、早就登录着的老用户都不会弹）
+        if (r && r.ok && settings.guide === undefined && (r.isNew || !Object.values(members).some((m: any) => m.online))) {
+          settings.guide = 'pending'; saveSettings();
+          broadcast({ type: 'settings', settings, members: publicMembers() });
+        }
+        return done(r);
+      }
       case '/api/account/profile': return done(await account.setName(String(body.name || '')));
       case '/api/account/delete': return done(await account.remove());
       case '/api/account/logout': return done(await account.logout());

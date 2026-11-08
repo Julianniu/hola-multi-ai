@@ -178,6 +178,8 @@ export async function handle(req: any, res: any, url: URL, json: (o: any, code?:
         if (['auto', 'quality', 'balanced', 'saving'].includes(body.policy)) settings.policy = body.policy;
         // 聊天模式：主脑在界面上叫什么（默认 Hola）
         if (typeof body.mainName === 'string') settings.mainName = body.mainName.trim().slice(0, 20);
+        // 首次使用指引：看完 / 跳过 = done；设置里"再看一遍" = pending
+        if (body.guide === 'done' || body.guide === 'pending') settings.guide = body.guide;
         // 主脑：沿用原来"团队结论由谁整理"这一项（mainBrain 是新名字，两个都认）
         if (body.mainBrain && members[body.mainBrain]) settings.conclusionBy = body.mainBrain;
         if (body.uiLang === 'zh' || body.uiLang === 'en') { settings.uiLang = body.uiLang; syncLang(); checkAll(); }

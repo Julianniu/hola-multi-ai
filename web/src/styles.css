@@ -373,3 +373,64 @@ header .hav:has(.hlights){width:auto;height:auto}
 #aiDlg .aipick{border:1px solid var(--line);border-radius:14px;padding:10px 12px;display:grid;grid-template-columns:auto 96px 128px minmax(0,1fr);align-items:center;gap:8px}
 @media (max-width:560px){#aiDlg .aipick{grid-template-columns:auto 1fr}#aiDlg .aipick select[aria-label]:last-child{grid-column:1/-1}}
 #aiDlg a{color:var(--accent)}
+/* 5.2.2 首次使用指引（Guide.tsx）：登录页（z-index 68）下面一层，登录 / 欢迎加入那一步关掉后才露出来 */
+#guide{position:fixed;inset:0;z-index:66;display:flex;align-items:center;justify-content:center;padding:24px;background:color-mix(in srgb,var(--wall) 60%,transparent);-webkit-backdrop-filter:blur(24px) saturate(140%);backdrop-filter:blur(24px) saturate(140%);color:var(--ink)}
+#guide .gd-card{width:min(1128px,100%);height:min(780px,100%);display:flex;flex-direction:column;background:var(--paper);border-radius:22px;box-shadow:0 1px 2px rgba(16,24,40,.06),0 12px 32px rgba(16,24,40,.12);overflow:hidden}
+#guide .gd-head{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:18px 28px;border-bottom:1px solid var(--line)}
+#guide .gd-word{height:26px;width:auto;flex:none;color:var(--ink)}
+#guide .gd-steps{list-style:none;margin:0;padding:0;display:flex;align-items:center;gap:6px;font-size:14px;color:var(--ink2)}
+#guide .gd-steps li{display:flex;align-items:center;gap:8px;padding:6px 14px 6px 7px;border-radius:999px}
+#guide .gd-steps li+li::before{content:"";width:24px;height:1px;background:var(--line);margin:0 6px 0 -8px}
+#guide .gd-steps .n{width:24px;height:24px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:700;box-sizing:border-box;border:1.5px solid var(--line)}
+#guide .gd-steps li.on{background:color-mix(in srgb,var(--btn) 10%,transparent);color:var(--btn);font-weight:500}
+#guide .gd-steps li.on .n{background:var(--btn);border-color:var(--btn);color:var(--btnTx)}
+#guide .gd-steps li.done{color:var(--btn)}
+#guide .gd-steps li.done .n{border:none;background:color-mix(in srgb,var(--btn) 16%,transparent)}
+#guide .gd-skipall{min-width:96px;text-align:right}
+#guide .lnk{background:none;border:none;padding:6px 4px;font:inherit;font-size:14px;color:var(--ink2);cursor:pointer}
+#guide .lnk:hover{color:var(--ink)}
+#guide .gd-body{flex:1;min-height:0;overflow:auto;padding:28px 48px 20px}
+#guide .gd-foot{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px 28px;border-top:1px solid var(--line)}
+#guide .gd-acts{display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:flex-end}
+#guide .gd-count{font-size:13.5px;color:var(--ink2);margin-right:6px}
+#guide .gd-foot .btn{min-height:40px;padding:0 20px}
+#guide .gd-h1{margin:0;font-size:30px;line-height:1.3;font-weight:700;letter-spacing:-.2px}
+#guide .gd-h1.sm{font-size:25px}
+#guide .gd-intro,#guide .gd-profile,#guide .gd-connect{display:flex;flex-direction:column;gap:22px}
+#guide .gd-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+#guide .gd-pf{display:flex;gap:36px}
+#guide .gd-ava{width:120px;flex:none;display:flex;flex-direction:column;align-items:center;gap:10px}
+#guide .gd-avimg{width:96px;height:96px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:color-mix(in srgb,var(--btn) 10%,transparent) center/cover no-repeat;color:var(--btn)}
+#guide .gd-fields{flex:1;min-width:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 18px}
+#guide .gd-fields label{display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:500;color:var(--ink2)}
+#guide .gd-fields label.wide{grid-column:1/-1}
+#guide .gd-fields input,#guide .gd-fields textarea{font:inherit;font-size:15px;color:var(--ink);background:var(--field);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+#guide .gd-fields textarea{resize:none;line-height:1.5}
+#guide .gd-prefs{display:flex;flex-wrap:wrap;gap:24px 32px;padding-left:156px}
+#guide .gd-pref .lab{font-size:13px;font-weight:500;color:var(--ink2);margin-bottom:8px}
+#guide .seg2{display:flex;gap:8px;flex-wrap:wrap}
+#guide .seg2 button{min-height:38px;padding:0 16px;border-radius:999px;border:1px solid var(--line);background:var(--paper);color:var(--ink);font:inherit;font-size:14px;cursor:pointer}
+#guide .seg2 button.on{background:var(--btn);border-color:var(--btn);color:var(--btnTx)}
+#guide .gd-tag{font-size:12px;font-weight:500;color:var(--btn);background:color-mix(in srgb,var(--btn) 10%,transparent);border-radius:6px;padding:2px 8px;white-space:nowrap}
+#guide .gd-tag.pri{color:var(--btnTx);background:var(--btn)}
+#guide .gd-missing{display:flex;align-items:center;flex-wrap:wrap;gap:8px;font-size:13px;color:var(--ink2)}
+#guide .gd-chip{min-height:30px;padding:0 12px;font-size:13px}
+#guide .gd-two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+#guide .gd-split{display:flex;gap:18px;align-items:stretch}
+#guide .gd-num{display:flex;gap:12px;align-items:flex-start;font-size:14.5px;line-height:1.6}
+#guide .gd-num>span{width:24px;height:24px;border-radius:50%;background:var(--btn);color:var(--btnTx);font-size:13px;font-weight:700;display:flex;align-items:center;justify-content:center;flex:none}
+#guide .gd-num a{text-decoration:none;font-weight:500;color:var(--btn)}
+@media (max-width:860px){
+  #guide{padding:0}
+  #guide .gd-card{border-radius:0;height:100%}
+  #guide .gd-head{flex-wrap:wrap;padding:14px 16px}
+  #guide .gd-steps li{padding:4px 8px 4px 4px;font-size:13px}
+  #guide .gd-steps li+li::before{width:10px}
+  #guide .gd-body{padding:20px 16px}
+  #guide .gd-foot{padding:12px 16px}
+  #guide .gd-grid,#guide .gd-two{grid-template-columns:1fr}
+  #guide .gd-pf,#guide .gd-split{flex-direction:column}
+  #guide .gd-fields{grid-template-columns:1fr}
+  #guide .gd-prefs{padding-left:0}
+  #guide .gd-h1{font-size:24px}
+}

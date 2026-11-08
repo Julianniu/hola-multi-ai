@@ -412,6 +412,7 @@
     "用量": "Usage",
     "接入 AI": "Connect AI",
     "聊天区宽度": "Chat width",
+    "首次使用指引": "Getting started", "再看一遍": "Show it again",
     "正常": "Normal",
     "宽": "Wide",
     "主脑的名字": "Main brain's name",

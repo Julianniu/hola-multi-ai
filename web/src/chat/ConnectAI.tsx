@@ -105,7 +105,7 @@ function PlatformCard({ p, onOpen }: { p: Json; onOpen: () => void }) {
 }
 
 const ROLES: Array<[string, string, string]> = [['main', '主脑', 'Main brain'], ['brain', '大脑', 'Brain'], ['helper', '帮手', 'Helper']];
-function ConnectDialog({ p, st, onClose }: { p: Json; st: Json; onClose: () => void }) {
+export function ConnectDialog({ p, st, onClose }: { p: Json; st: Json; onClose: () => void }) {
   const t = useT();
   const [key, setKey] = useState('');
   const [busy, setBusy] = useState('');

@@ -683,6 +683,41 @@ describe('桌面版', { skip }, () => {
     await page.waitForSelector('body[data-ready="1"]', { timeout: 30000 });
   });
 
+  it('5.2.2 首次使用指引：三步走完；资料只存动过的；英文界面没有漏翻；看完不再弹', { skip: !WEB && '指引只在新页面上' }, async () => {
+    const before = await page.evaluate(() => ({ ...S.profile }));
+    await page.evaluate(async () => { await api('settings', { guide: 'pending' }); });
+    await page.waitForSelector('#guide[data-step="1"]');
+    const noChinese = async () => {
+      if (await page.evaluate(() => localStorage.getItem('hola.lang')) !== 'en') return;
+      const left = await page.evaluate(() => { const g = document.querySelector('#guide').cloneNode(true); g.querySelectorAll('[data-raw]').forEach((e) => e.remove()); return (g.innerText.match(/[一-鿿][^\n]*/g) || []); });
+      assert.deepEqual(left, []);
+    };
+    await noChinese();
+    await page.click('#gdNext');
+    await page.waitForSelector('#guide[data-step="2"]');
+    await noChinese();
+    await page.fill('#gd_title', '测试负责人');
+    await page.click('#guide [data-pref="tone"] [data-v="casual"]');
+    assert.equal(await page.getAttribute('#guide [data-pref="tone"] [data-v="casual"]', 'aria-pressed'), 'true');
+    await page.click('#gdNext');
+    await page.waitForSelector('#guide[data-step="3"] .gd-connect');
+    await noChinese();
+    await page.waitForFunction(() => S.profile.title === '测试负责人' && S.profile.tone === 'casual');
+    const after = await page.evaluate(() => ({ ...S.profile }));
+    assert.equal(after.detail || '', before.detail || '', '没点的偏好不存（默认一个都不选）');
+    assert.equal(after.bio || '', before.bio || '', '没动的文字不改');
+    await page.click('#gdStart');
+    await page.waitForSelector('#guide', { state: 'detached' });
+    assert.equal(await page.evaluate(() => S.settings.guide), 'done');
+    // 设置 → 通用 → 再看一遍；"跳过指引"直接关掉
+    await page.evaluate(() => goSet('general'));
+    await page.click('#guideAgain');
+    await page.waitForSelector('#guide[data-step="1"]');
+    await page.click('#gdSkipAll');
+    await page.waitForSelector('#guide', { state: 'detached' });
+    await page.evaluate(async (p) => { await api('profile', { profile: { title: p.title || '', tone: p.tone || '' } }); }, before);
+  });
+
   it('整个过程没有脚本报错', () => {
     // 网上的字体（Google Fonts）连不上不算错：国内经常连不上，页面会自动换成系统字体
     assert.deepEqual(errors.filter((e) => !/fonts\.(googleapis|gstatic)\.com/.test(e)), []);
