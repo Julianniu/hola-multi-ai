@@ -1,5 +1,5 @@
 // Hola 5.0 · 创作模式：各家出图 / 出视频的接口。用户在 设置 → 创作模型 里填自己的 Key，只存在这台电脑上（data/create-keys.json），
-// 页面上只露末尾 4 位，出错信息里也不带 Key。没拿 Key 实测过的模型在界面上标"未实测"。
+// 页面上只露末尾 4 位，出错信息里也不带 Key。没拿 Key 实测过的记在 tested: false（只给我们自己看，界面上不标；老板 2026-11-08）。
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';

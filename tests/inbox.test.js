@@ -75,7 +75,8 @@ describe('外部消息（5.1）', () => {
     const it = await until(async () => (await t.items()).find((x) => x.fromName === '王五' && x.status === 'draft'), 20000, '起草');
     await t.h.ask(t.hub, `第 ${it.n} 条就这么回`);
     await until(() => lines(path.join(t.dd, 'sent.ndjson')).some((x) => x.group === 'cid_prod' && x.text === '周三前给你'), 10000, '老板同意后发出');
-    assert.equal((await t.items()).filter((x) => x.id === it.id).pop().status, 'replied');
+    // 假钉钉先记下"发出去了"，Hola 稍后才把状态改成"已回复"：等它改完再看（以前直接看，偶尔还是"草稿"）
+    await until(async () => (await t.items()).filter((x) => x.id === it.id).pop().status === 'replied', 10000, '标成已回复');
     // DING
     fs.writeFileSync(path.join(t.dd, 'dings.json'), JSON.stringify([{ openDingId: 'ding1', content: '下午三点开会别迟到', sender: { name: '赵总', openDingTalkId: 'od_zhao' }, createTime: Date.now() }]));
     const d = await until(async () => (await t.items()).find((x) => x.kind === 'ding'), 20000, 'DING');

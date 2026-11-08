@@ -41,7 +41,7 @@ function teammatesOn(p: Platform) {
 export function state() {
   return {
     platforms: PLATFORMS.map((p) => ({ id: p.id, kind: p.kind, region: p.region, name: T(p.name, p.nameEn || p.name), desc: T(p.desc || '', p.descEn || p.desc || ''), mono: p.mono, color: p.color, rec: !!p.rec, oauth: !!p.oauth,
-      links: (p.links || []).map(([zh, en, url]) => ({ text: T(zh, en), url })), hasBalance: !!p.balance, untested: !!p.untested,
+      links: (p.links || []).map(([zh, en, url]) => ({ text: T(zh, en), url })), hasBalance: !!p.balance,
       key: keys[p.id] ? keyHint(keys[p.id].key) : '', teammates: teammatesOn(p) })),
     clis: cliState(),
     main: settings.conclusionBy || '',

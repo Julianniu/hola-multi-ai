@@ -97,7 +97,7 @@ function PlatformCard({ p, onOpen }: { p: Json; onOpen: () => void }) {
       </div>
       {p.desc ? <div style={{ fontSize: 12.5, color: 'var(--ink2)', lineHeight: 1.6 }}>{p.desc}</div> : null}
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
-        <span style={on ? chip('ok') : { fontSize: 12.5, color: 'var(--ink3)' }} data-raw>{on ? t('已接入 · ', 'Connected · ') + p.teammates.join('、') : p.untested ? t('未实测', 'Not yet tested') : ''}</span>
+        <span style={on ? chip('ok') : { fontSize: 12.5, color: 'var(--ink3)' }} data-raw>{on ? t('已接入 · ', 'Connected · ') + p.teammates.join('、') : ''}</span>
         <button type="button" className={on ? 'btn' : 'btn pri'} onClick={onOpen}>{on ? t('再加队友', 'Add more') : p.oauth ? t('登录', 'Sign in') : t('接入', 'Connect')}</button>
       </div>
     </div>

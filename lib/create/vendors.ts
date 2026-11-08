@@ -1,6 +1,6 @@
 // Hola 5.0 · 创作模式：各家出图 / 出视频的具体接口，在 providers.ts 里登记。
 // 按各家官方文档写（2026-11-05 核对过：火山方舟、阿里百炼、硅基流动、可灵、MiniMax、智谱、腾讯混元 TokenHub、OpenAI、Google）。
-// 都还没拿真 Key 实测过（tested: false，界面上标"未实测"）；用户第一次"保存并测试"时会真生成一张小图。
+// 都还没拿真 Key 实测过（tested: false，只给我们自己看，界面上不标）；用户第一次"保存并测试"时会真生成一张小图。
 // 结果链接大多只能用几个小时（硅基流动最短 10 分钟），所以 jobs.ts 一做完就下载回本机。
 import crypto from 'node:crypto';
 import core from '../core.js';

@@ -4,7 +4,8 @@
 
 export type Platform = {
   id: string; kind: 'agg' | 'api'; region: 'cn' | 'intl'; name: string; nameEn?: string; short?: string; desc?: string; descEn?: string;
-  mono: string; color: string; rec?: boolean; untested?: boolean;
+  mono: string; color: string; rec?: boolean;
+  untested?: boolean; // 只给我们自己看：还没拿真 Key 跑过（老板 2026-11-08：界面上不标）
   base: string; modelsUrl?: string; headers?: Record<string, string>;
   links?: Array<[string, string, string]>; // [中文, English, 网址]
   balance?: (key: string, getJson: (url: string, key: string, extra?: Record<string, string>) => Promise<any>) => Promise<{ amount: number; currency: string } | null>;

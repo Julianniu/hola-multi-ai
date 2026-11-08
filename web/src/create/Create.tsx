@@ -328,7 +328,7 @@ function NodePanel() {
           <div className="popmenu mpick" role="menu">
             {providers.filter((p) => p.models.some((m: Json) => m.kind === d.kind)).map((p) => (
               <div key={p.id}>
-                <h6><span>{p.name}{p.tested ? '' : t('（未实测）', ' (untested)')}</span><span className={p.ready ? 'ok' : ''}>{p.ready ? t('Key 已填', 'Key set') : t('还没填 Key', 'No key')}</span></h6>
+                <h6><span>{p.name}</span><span className={p.ready ? 'ok' : ''}>{p.ready ? t('Key 已填', 'Key set') : t('还没填 Key', 'No key')}</span></h6>
                 {p.models.filter((m: Json) => m.kind === d.kind).map((m: Json) => (
                   <button key={m.id} type="button" disabled={!p.ready} className={d.model === p.id + ':' + m.id ? 'on' : ''} onClick={() => { patchNode(n.id, { model: p.id + ':' + m.id }); setPick(false); }}>
                     <span className="dt" style={{ background: p.color }} />{m.name}<span className="k">{m.note || ''}</span>
@@ -403,7 +403,7 @@ function ModelSettings() {
               <button key={x.id} type="button" className={'mkcard prov' + (open === x.id ? ' on' : '')} onClick={() => pick(x)}>
                 <span className="lg" style={{ background: x.color }}>{x.mark}</span>
                 <span className="mkt1"><b>{x.name}</b><span>{x.models.map((m: Json) => m.name).join(' · ') || t('自己填模型名', 'Your own models')}</span></span>
-                <i className={x.ready ? 'ok' : 'no'}>{x.ready ? t('已接好', 'Ready') : x.tested ? t('没填 Key', 'No key') : t('没填 Key · 未实测', 'No key · untested')}</i>
+                <i className={x.ready ? 'ok' : 'no'}>{x.ready ? t('已接好', 'Ready') : t('没填 Key', 'No key')}</i>
               </button>
             ))}
           </div>
