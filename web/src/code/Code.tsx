@@ -9,6 +9,7 @@ import { ask } from '../ui/ask.ts';
 import { Editor, DiffView, dropModels } from './Editor.tsx';
 import { TerminalPanel } from './Terminal.tsx';
 import * as A from './actions.ts';
+import { tz } from '../chat/i18n.ts';
 
 // ---------------------------------------------------------------- 左边：项目 + 文件树
 
@@ -330,7 +331,7 @@ function Msg({ m, task, showProc }: { m: Json; task: Json; showProc: boolean }) 
         <div className="meta"><span className="who">{who ? who.name : m.from}</span>{m.reason === 'code-review' ? <span>{t('审一下', 'Review')}</span> : null}<span>{new Date(m.ts).toTimeString().slice(0, 5)}</span></div>
         {steps.length ? (
           <details className="proc"><summary><Icon id="i-chev" />{t(`${steps.length} 步`, `${steps.length} steps`)}{m.endedAt ? t(` · 用时 ${dur(m.endedAt - m.startedAt)}`, ` · ${dur(m.endedAt - m.startedAt)}`) : ''}</summary>
-            <div className="steps">{steps.slice(-80).map((p, i) => <div key={i} className={'step ' + p.k}>{p.t}</div>)}</div>
+            <div className="steps">{steps.slice(-80).map((p, i) => <div key={i} className={'step ' + p.k}>{tz(p.t)}</div>)}</div>
           </details>
         ) : null}
         <div className="bubble">

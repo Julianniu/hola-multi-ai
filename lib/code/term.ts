@@ -9,7 +9,7 @@ import core from '../core.js';
 import members from '../members.js';
 import tools from '../tools.js';
 
-const { IS_WIN, broadcast } = core;
+const { IS_WIN, broadcast, T } = core;
 const { killTree, decodeOut } = members;
 
 export type PtyHandle = { onData(cb: (d: string) => void): void; onExit(cb: (code: number) => void): void; write(d: string): void; resize(c: number, r: number): void; kill(): void };
@@ -45,9 +45,10 @@ export function open(project: string, cwd: string, cols = 100, rows = 24, title 
       t.pty.onData((d) => emit(t, d));
       t.pty.onExit((code) => { t.alive = false; broadcast({ type: 'termExit', id, code }); });
       return info(t);
-    } catch (e: any) { t.mode = 'line'; emit(t, `\r\n（完整终端没开起来：${e.message}，换成简化终端）\r\n`); }
+    } catch (e: any) { t.mode = 'line'; emit(t, T(`\r\n（完整终端没开起来：${e.message}，换成简化终端）\r\n`, `\r\n(The full terminal didn't start: ${e.message}; using the simple terminal)\r\n`)); }
   }
-  emit(t, (IS_WIN ? '简化终端：一行一条命令（npm、git、python 都行）。按 Ctrl+C 结束正在跑的命令。\r\n' : 'Simple terminal: one command per line. Ctrl+C stops the running command.\r\n') + prompt(t));
+  // 跟着界面语言走（以前按是不是 Windows 选，英文界面的 Windows 上也是中文）
+  emit(t, T('简化终端：一行一条命令（npm、git、python 都行）。按 Ctrl+C 结束正在跑的命令。\r\n', 'Simple terminal: one command per line (npm, git, python all work). Ctrl+C stops the running command.\r\n') + prompt(t));
   return info(t);
 }
 

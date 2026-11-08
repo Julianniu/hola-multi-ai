@@ -86,6 +86,10 @@ describe('交付前检查', () => {
     assert.equal(pagesAsked('PPT 第 3 页的标题改一下'), 0, '说的是某一页');
     assert.equal(pagesAsked('每页放 2 张图的 PPT'), 0);
     assert.equal(pagesAsked('PPT 改成 6 页，第 2 页加个表'), 6);
+    // 2026-11-08 老板的原话：Word 要一页、PPT 要 3 页，以前取成了 1
+    assert.equal(pagesAsked('①一份 Word《新品上市简报》（一页，标题、三段要点）；②一个 Excel《渠道预算表》；③一个 3 页的 PPT《新品推广方案》（封面、要点、时间表）。'), 3);
+    assert.equal(pagesAsked('写一页的 Word 简报，再做一份 5 页 PPT'), 5, '同一段里取离 PPT 最近的');
+    assert.equal(pagesAsked('PPT 做 3 页；另一份 PPT 做 5 页'), 0, '说法对不上就不查');
     put('deck4.pptx', writeOffice('pptx', DECK));
     assert.match(checkDelivery(dir, ['deck4.pptx'], '', [], '做一份 5 页的 PPT').map((p) => p.msg).join(), /老板要 5 页，做出来是 4 页/);
     assert.deepEqual(checkDelivery(dir, ['deck4.pptx'], '', [], '做一份 4 页的 PPT'), []);

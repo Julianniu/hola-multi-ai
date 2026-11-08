@@ -67,6 +67,8 @@ function run() {
   if (args.includes('--resume') && fs.existsSync('.hola/fail-resume')) { process.stderr.write('No conversation found with session ID\n'); process.exit(1); }
   const describing = prompt.includes('看不到图片的队友');
   if (describing) fs.appendFileSync('.hola/described.log', mode + '\n');
+  // 测"代看失败换人"：有 .hola/fail-describe-<mode> 时，这家看图就报错（像 2026-11-08 Gemini 的地区限制）
+  if (describing && fs.existsSync(`.hola/fail-describe-${mode}`)) { process.stderr.write('error: Eligibility check failed: Your current account is not eligible for Antigravity, because it is not currently available in your location.\n'); process.exit(1); }
   if (mode === 'claude-stream' || mode === 'codebuddy-stream') {
     const after = (f) => (args.includes(f) ? args[args.indexOf(f) + 1] : '');
     const sid = after('--session-id') || after('--resume') || 's0';

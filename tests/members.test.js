@@ -258,6 +258,22 @@ describe('调用 AI', () => {
       await h.post('members/delete', { id: b });
     });
 
+    // 2026-11-08 真机：Gemini 因为地区限制看不了，以前就不再找别人，DeepSeek 只能说"看不到"
+    it('代看的队友没看成：换下一位能看图的队友再看', async () => {
+      const a = await addApi('TXC', false);
+      const conv = await h.newConv();
+      fs.mkdirSync(path.join(h.workspace, conv, '.hola'), { recursive: true });
+      fs.writeFileSync(path.join(h.workspace, conv, '.hola', 'fail-describe-agy-json'), '1');
+      await h.upload(conv, '截图.png', PNG);
+      const n0 = reqs.length;
+      await h.post('send', { conv, text: '@TXC 说说这张截图', attachments: [{ path: '附件/截图.png' }] });
+      const c = await h.waitIdle(conv);
+      const desc = c.messages.filter((m) => m.reason === 'describe');
+      assert.deepEqual(desc.map((m) => [m.from, m.status]), [['gemini', 'error'], ['claude', 'done']]);
+      assert.match(reqs.slice(n0)[0].body.messages.find((x) => x.role === 'user').content, /下面是能看图的队友写的图片说明/);
+      await h.post('members/delete', { id: a });
+    });
+
     it('API 队友的 Key 不会出现在页面数据里', async () => {
       const m = await member(api.memberId);
       assert.ok(!JSON.stringify(m).includes('sk-test'));

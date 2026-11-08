@@ -47,10 +47,11 @@ import { extractTags } from './memory.ts';
 // 能不能看图：三家命令行都能看；API 队友要在设置里打开"能看图片"
 export const canSeeImages = (m) => (m.type === 'api' ? !!(m.api || {}).vision : ['claude-stream', 'codex-json', 'agy-json', 'codebuddy-stream'].includes(m.parser));
 // 谁来看图写说明：优先 Gemini，其次 Claude、Codex，再其次任何能看图、在线的队友
-export function imageDescriber() {
+export function imageDescribers() {
   const ok = (id) => members[id] && members[id].enabled && members[id].online && canSeeImages(members[id]);
-  return ['gemini', 'claude', 'codex'].find(ok) || enabledIds().find(ok) || null;
+  return [...new Set([...['gemini', 'claude', 'codex'].filter(ok), ...enabledIds().filter(ok)])];
 }
+export const imageDescriber = () => imageDescribers()[0] || null;
 // 同一张图只写一次：好几个看不到图的队友同时要，就等同一份
 export async function ensureImageNotes(c, rels, myGen) {
   const r = rt(c);
@@ -62,20 +63,27 @@ export async function ensureImageNotes(c, rels, myGen) {
     if (myGen !== r.gen) return;
   }
 }
+// 第一位没看成就换下一位（2026-11-08：Gemini 因为地区限制失败，以前就不再找 Claude，看不到图的 DeepSeek 只能说"看不到"），最多试三位
 export async function describeImage(c, rel, myGen) {
-  const id = imageDescriber();
-  if (!id) return; // 没有能看图的队友在线：就照旧告诉 API 队友"看不到"
-  const m = members[id];
+  const r = rt(c);
+  for (const id of imageDescribers().slice(0, 3)) {
+    if (await describeOnce(c, rel, myGen, members[id])) return;
+    if (myGen !== r.gen) return;
+  }
+  // 没有能看图的队友在线，或者都没看成：就照旧告诉 API 队友"看不到"
+}
+async function describeOnce(c, rel, myGen, m): Promise<boolean> {
   const r = rt(c);
   const msg = newMsg(c, m.id, '', { status: 'running', startedAt: Date.now(), reason: 'describe', file: rel });
   r.working.add(m.id);
   broadcastState(c);
   const res = await runMember(c, m, describePrompt(rel), msg, [path.join(convDir(c), rel)]);
   r.working.delete(m.id);
-  if (myGen !== r.gen) return;
+  if (myGen !== r.gen) return false;
   msg.endedAt = Date.now();
   const text = String(res.text || '').trim();
-  if (res.code === 0 && text.length > 10) {
+  const ok = res.code === 0 && text.length > 10;
+  if (ok) {
     fs.mkdirSync(path.join(convDir(c), TEXT_DIR), { recursive: true });
     fs.writeFileSync(path.join(convDir(c), imageNoteRel(rel)), `# 图片说明：${path.basename(rel)}\n\n（${m.name} 看图后写的，给看不到图片的队友参考）\n\n${text}\n`);
     msg.text = path.basename(rel);
@@ -86,6 +94,7 @@ export async function describeImage(c, rel, myGen) {
   }
   update(c, msg);
   broadcastState(c);
+  return ok;
 }
 
 export async function agentTurn(c, m, turn, myGen) {

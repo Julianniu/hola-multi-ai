@@ -447,6 +447,8 @@
   };
 
   const P = [
+    // 队友干活的步骤（lib/run.js describeTool、lib/tools.js stepLabel；编程页的"N 步"里也用）
+    [/^(运行命令|写入|修改|修改文件|读取|查找文件|搜索内容|联网搜索|打开网页|浏览网页|调用工具|读技能|翻聊天记录|交活给)：([\s\S]*)$/, (m, k, rest) => ({ 运行命令: 'Run command', 写入: 'Write', 修改: 'Edit', 修改文件: 'Edit files', 读取: 'Read', 查找文件: 'Find files', 搜索内容: 'Search', 联网搜索: 'Web search', 打开网页: 'Open page', 浏览网页: 'Browse', 调用工具: 'Tool', 读技能: 'Read skill', 翻聊天记录: 'Search chat history', 交活给: 'Hand to' })[k] + ': ' + rest],
     [/^动态 · (\d+) 个等你开启$/, (m, n) => `Activity · ${n} waiting for you`],
     [/^动态 · (\d+) 项在跑$/, (m, n) => `Activity · ${n} running`],
     [/^跟 (.+) 说…$/, (m, x) => `Message ${x}…`],
