@@ -542,6 +542,8 @@ function showSet(sec){
   flushSet(sec);
   setSec=sec; const id=PAGE_DLG[sec];
   PAGE_IDS.forEach(x=>{ const d=$('#'+x); if(x===id){ if(!d.open) dlgShow.call(d) } else if(d.open) dlgClose.call(d) });
+  // 5.2.4 dialog.show() 会把焦点放到第一个能按的东西上，常常是标题旁的 ⓘ，平白多一圈焦点框：拿掉
+  { const a=document.activeElement; if(a&&a.closest&&a.closest('#setBody')&&a.closest('.tipi,h3')) a.blur() }
   if(id==='settings') $('#settings').dataset.sec=sec;
   document.querySelectorAll('#setNav [data-go]').forEach(b=>b.classList.toggle('on',b.dataset.go===sec));
   if(sec==='account') loadDevices();

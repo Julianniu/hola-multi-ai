@@ -1,0 +1,84 @@
+/* ================================================================ 5.2.4 设置页美化（老板 2026-11-08："然后就是设置菜单内全部美化"）
+   规矩：每一项是一行——左边名字（ⓘ 跟在名字后面），右边开关 / 下拉 / 数字；复杂的（飞书、钉钉、长期记忆、接入 AI……）照旧上下排。
+   队友、技能库、我的资料三页和别的页一样放进圆角卡片。只改样式，id / class 不动（测试和老代码都靠它们） */
+
+/* ---------- 页面：标题、内容宽度、留白 */
+.setbody{padding:28px 40px 32px}
+body.own-ctl .setbody{padding-top:60px}
+.setbody dialog{max-width:760px}
+.setbody .dlg h3{font-size:24px;font-weight:650;letter-spacing:.005em;margin:0 0 18px;display:flex;align-items:center;gap:2px;line-height:1.3}
+.setbody .dlg h3 .tipi,.setbody .field label .tipi{width:18px;height:18px;margin-left:4px;flex:none;border:0;background:none;box-shadow:none;padding:0}
+.setbody .dlg h3 .tipi svg,.setbody .field label .tipi svg{width:15px;height:15px;stroke-width:1.6}
+.setbody .dlg>p{color:var(--ink3);margin:-8px 0 18px;line-height:1.7}
+.setbody a{color:var(--link,#2563EB);text-decoration:none}
+.setbody a:hover{text-decoration:underline}
+
+/* 左边的分类：选中的那一项更清楚，图标跟着变色 */
+.setnav{width:216px;padding:20px 12px 14px}
+.setnav button{height:38px;gap:11px}
+.setnav button svg{color:var(--ink3);transition:color var(--t-fast) var(--ease)}
+.setnav button:hover svg,.setnav button.on svg{color:var(--accent,#2563EB)}
+.setnav .snback svg{color:var(--ink3)!important}
+
+/* ---------- 每一项：一张小卡片，名字在左、控件在右 */
+#settings .field{position:relative;padding:14px 18px;border-radius:16px;margin-bottom:8px;transition:box-shadow var(--t-fast) var(--ease)}
+#settings .field:hover{box-shadow:inset 0 0 0 .5px var(--ink3),inset 0 1px 0 var(--lo)}
+#settings .field>label{margin:0;gap:0;font-size:13.5px;font-weight:550;color:var(--ink);line-height:1.45}
+#settings .field>label+*{margin-top:10px}
+/* 一行排得下的：名字 + 下拉 / 输入框 / 分段按钮 / 一个按钮 */
+#settings .field:is(:has(>.hsel),:has(>input:not([type=checkbox])),:has(>.seg2),:has(>#guideAgain),:has(>#openMail)):not(.fsbox):not(:has(>textarea)){display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:24px;row-gap:8px}
+#settings .field:is(:has(>.hsel),:has(>input:not([type=checkbox])),:has(>.seg2),:has(>#guideAgain),:has(>#openMail)):not(.fsbox)>label+*{margin-top:0}
+#settings .field:is(:has(>.hsel),:has(>input:not([type=checkbox])),:has(>.seg2),:has(>#guideAgain),:has(>#openMail)):not(.fsbox)>:not(label):not(.hsel-native){grid-column:2;justify-self:end;margin:0!important;align-self:center!important}
+#settings .field>.hsel{width:300px;max-width:100%}
+#settings .field>input[type=number]{width:88px;text-align:center;font-variant-numeric:tabular-nums}
+#settings .field>input[type=text],#settings .field>input:not([type]){width:300px;max-width:100%}
+#settings .field>input,#settings .field>.hsel{height:38px;border-radius:11px}
+#settings .field .seg2{margin:0}
+/* 上面改成 grid 会盖过"只显示当前分类"的规则（app.css:759）：别的分类的项照旧藏起来 */
+#settings:not([data-sec="account"]) .field[data-sec="account"],#settings:not([data-sec="general"]) .field[data-sec="general"],#settings:not([data-sec="work"]) .field[data-sec="work"],#settings:not([data-sec="connect"]) .field[data-sec="connect"],#settings:not([data-sec="spend"]) .field[data-sec="spend"],#settings:not([data-sec="ai"]) .field[data-sec="ai"]{display:none!important}
+/* 开关：文字在左，开关靠右 */
+#settings .field>label:has(>input[type=checkbox]){display:flex;align-items:center;gap:0;min-height:30px;cursor:pointer}
+#settings .field>label>.tipi{order:2}
+#settings .field>label>input[type=checkbox]{order:3;margin:0 0 0 auto!important;flex:none}
+/* 复杂的几块（飞书、钉钉、长期记忆、邮箱……）：标题和内容之间留出层次 */
+#settings .field.fsbox>label{margin-bottom:12px}
+#settings .field>small{display:block;margin-top:8px;line-height:1.6}
+/* 接入 AI、用量：里面已经是自己的卡片了，外面不要再套一层 */
+#settings #aiField,#settings #usageField{background:none;box-shadow:none;padding:0}
+#settings #aiField:hover,#settings #usageField:hover{box-shadow:none}
+/* 版本号和底部按钮 */
+#settings .ver{margin:14px 2px 0;color:var(--ink3);font-size:12.5px}
+
+/* ---------- 队友、技能库、我的资料：内容放进一张圆角卡片 */
+.setbody :is(#teamDlg,#skillsDlg,#profileDlg) .scrollable{background:var(--wash);border-radius:18px;box-shadow:inset 0 0 0 .5px var(--line),inset 0 1px 0 var(--lo);padding:6px 20px}
+.setbody #profileDlg .scrollable{padding:20px 22px 22px}
+.setbody .team-row{padding:14px 0;gap:14px;border-top-color:var(--line)}
+.setbody .team-row .orb{width:36px;height:36px}
+.setbody .team-row .info b{font-size:14px}
+.setbody .team-row .info small{margin-top:2px;line-height:1.55}
+.setbody .team-row .acts .btn{padding:5px 13px}
+.setbody .skill-row{padding:14px 0;gap:14px;border-top-color:var(--line)}
+/* 技能库还是空的：居中的一块，不是一段灰字 */
+.setbody .skills-empty{padding:34px 18px;line-height:1.8;max-width:520px;margin:0 auto}
+.setbody .skills-empty::before{content:"";display:block;width:40px;height:40px;margin:0 auto 12px;border-radius:13px;background:var(--surface) center/20px no-repeat;box-shadow:0 0 0 .5px var(--line);
+  -webkit-mask:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2394A3B8' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 19.5V5a2 2 0 0 1 2-2h13v16H6.5A2.5 2.5 0 0 0 4 21.5'/%3E%3Cpath d='M8 7h7M8 11h5'/%3E%3C/svg%3E")}
+/* 我的资料：输入框白底、分组标题、偏好一行一行对齐 */
+.setbody #profileDlg .field{margin-bottom:12px}
+.setbody #profileDlg .field input,.setbody #profileDlg .field textarea{background:var(--surface);height:40px;border-radius:11px}
+.setbody #profileDlg .field textarea{height:auto;min-height:88px}
+.setbody #profileDlg .row2{gap:14px}
+.setbody .pf-top{margin:4px 0 20px}
+.setbody .pf-sec{margin:20px 0 12px}
+.setbody .opt{margin-bottom:12px}
+.setbody .opt>span{width:96px;flex:none;font-size:13.5px;font-weight:550}
+/* 底部按钮一排：贴住卡片下边，背景跟页面走 */
+.setbody .dfoot{margin-top:18px}
+
+/* ---------- 窄窗口：控件换到下一行，不挤 */
+@media (max-width:980px){
+  #settings .field:is(:has(>.hsel),:has(>input:not([type=checkbox])),:has(>.seg2),:has(>#guideAgain),:has(>#openMail)):not(.fsbox){grid-template-columns:minmax(0,1fr)}
+  #settings .field:is(:has(>.hsel),:has(>input:not([type=checkbox])),:has(>.seg2),:has(>#guideAgain),:has(>#openMail)):not(.fsbox)>:not(label):not(.hsel-native){grid-column:1;justify-self:stretch}
+  #settings .field>.hsel,#settings .field>input[type=text],#settings .field>input:not([type]){width:100%}
+  #settings .field>input[type=number],#settings .field>#guideAgain,#settings .field>.seg2,#settings .field>.btn{justify-self:start!important}
+  .setbody{padding:24px 20px 28px}
+}

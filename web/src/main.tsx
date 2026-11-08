@@ -8,6 +8,7 @@ import { startChat } from './chat/events.ts';
 import iconsHtml from './ui/hola-icons.html?raw';
 import './styles.css';
 import './polish.css';
+import './settings.css';
 import { startSelects } from './ui/select.ts';
 
 function loadCss(href: string) {
