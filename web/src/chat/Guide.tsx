@@ -11,6 +11,7 @@ import { useChat } from './cstore.ts';
 import { ConnectDialog } from './ConnectAI.tsx';
 import { openHub } from './actions.ts';
 import { WORD_BOX } from '../ui/wordmark.ts';
+import { LETTER_ZH, LETTER_EN, LETTER_SIGN, LETTER_PS } from './letter.ts';
 
 export function startGuide() {
   if (document.getElementById('guideHost')) return;
@@ -40,9 +41,10 @@ function Guide() {
   const t = useT();
   const pending = useStore((s) => (s.settings || {}).guide === 'pending');
   const signedOut = useStore((s) => !!(s.account && s.account.required && !s.account.user));
-  const [step, setStep] = useState(1);
+  // 第 0 步 = 开发者致辞（5.2.5），然后才是四步
+  const [step, setStep] = useState(0);
   const [saveProfile, setSaveProfile] = useState<null | (() => Promise<void>)>(null);
-  useEffect(() => { if (pending) setStep(1); }, [pending]);
+  useEffect(() => { if (pending) setStep(0); }, [pending]);
   if (!pending || signedOut) return null;
   const finish = async () => { await post('settings', { guide: 'done' }).catch(() => {}); openHub().catch(() => {}); };
   const next = async () => {
@@ -56,7 +58,7 @@ function Guide() {
       <div className="gd-card">
         <div className="gd-head">
           <svg className="gd-word" viewBox={WORD_BOX} role="img" aria-label="HolaBot"><use href="#hola-word" /></svg>
-          <ol className="gd-steps">
+          <ol className="gd-steps" hidden={step === 0}>
             {STEPS.map((s, i) => (
               <li key={i} className={i + 1 === step ? 'on' : i + 1 < step ? 'done' : ''}>
                 <span className="n">{i + 1 < step ? <Tick /> : i + 1}</span>{s}
@@ -66,13 +68,13 @@ function Guide() {
           <span className="gd-skipall">{!last ? <button type="button" className="lnk" id="gdSkipAll" onClick={finish}>{t('跳过指引', 'Skip')}</button> : null}</span>
         </div>
         <div className="gd-body">
-          {step === 1 ? <Intro /> : step === 2 ? <Profile onSaver={(f) => setSaveProfile(() => f)} /> : step === 3 ? <Connect /> : <Office />}
+          {step === 0 ? <Letter /> : step === 1 ? <Intro /> : step === 2 ? <Profile onSaver={(f) => setSaveProfile(() => f)} /> : step === 3 ? <Connect /> : <Office />}
         </div>
         <div className="gd-foot">
-          {step > 1 ? <button type="button" className="lnk gd-back" onClick={() => setStep(step - 1)}>‹ {t('上一步', 'Back')}</button> : <span />}
+          {step === 0 ? <span /> : step > 1 ? <button type="button" className="lnk gd-back" onClick={() => setStep(step - 1)}>‹ {t('上一步', 'Back')}</button> : <span />}
           <span className="gd-acts">
-            <span className="gd-count"><Count step={step} /></span>
-            {!last ? <>
+            {step === 0 ? null : <span className="gd-count"><Count step={step} /></span>}
+            {step === 0 ? <button type="button" className="btn pri" id="gdLetterGo" onClick={() => setStep(1)}>{t(LETTER_ZH.go, LETTER_EN.go)}</button> : !last ? <>
               <button type="button" className="btn" id="gdSkip" onClick={() => setStep(step + 1)}>{t('跳过', 'Skip')}</button>
               <button type="button" className="btn pri" id="gdNext" onClick={next}>{t('下一步', 'Next')}</button>
             </> : <>
@@ -91,6 +93,27 @@ function Count({ step }: { step: number }) {
   const n = useStore((s) => (s.members || []).filter((m: Json) => m.online).length);
   if (step !== 3) return <>{t(`第 ${step} 步，共 4 步`, `Step ${step} of 4`)}</>;
   return <>{n ? t(`已有 ${n} 位队友可以干活`, `${n} teammate${n > 1 ? 's' : ''} ready to work`) : t('还没有能干活的队友', 'No teammate ready yet')}</>;
+}
+
+// ⓪ 开发者致辞：一封信，衬线字（中文 HolaLetterSC = 思源宋体裁字，英文 HolaSerif = Fraunces）
+function Letter() {
+  const en = useStore((s) => s.lang) === 'en';
+  const L = en ? LETTER_EN : LETTER_ZH;
+  const rich = (s: string) => s.split(/\*\*(.+?)\*\*/).map((x, i) => (i % 2 ? <b key={i}>{x}</b> : x));
+  return (
+    <article className={'gd-letter' + (en ? ' en' : '')}>
+      <div className="lt-kicker">{L.kicker}</div>
+      <h1 className="lt-title">{L.title}</h1>
+      {L.body.map((p, i) => {
+        const lines = p.split('\n');
+        const items = lines.filter((x) => x.startsWith('- '));
+        if (!items.length) return <p key={i}>{rich(p)}</p>;
+        return <div key={i}><p>{rich(lines[0])}</p><ul>{items.map((x, j) => <li key={j}>{rich(x.slice(2))}</li>)}</ul></div>;
+      })}
+      <p className="lt-sign" data-raw>{LETTER_SIGN}</p>
+      <p className="lt-ps" data-raw>{LETTER_PS}</p>
+    </article>
+  );
 }
 
 // ① 认识 HolaBot

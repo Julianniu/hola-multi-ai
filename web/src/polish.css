@@ -91,3 +91,23 @@ body[data-width=normal] .seg2 [data-chatw=normal],body[data-width=wide] .seg2 [d
 /* ---------- 左下角：模式切换把头像右边占满，三个按钮平分 */
 .sbot .modes{flex:1;min-width:0}
 .sbot .modes button{flex:1;width:auto}
+
+/* ---------- 5.2.5 首次使用指引第 0 页：开发者致辞，一封信 */
+@font-face{font-family:"Hola Letter SC";src:url("/fonts/HolaLetterSC.woff2") format("woff2");font-weight:400 700;font-display:swap}
+/* 中文信：拉丁字母用 Fraunces（只认基本拉丁），引号、标点都交给宋体；英文信整篇 Fraunces */
+@font-face{font-family:"Hola Serif Latin";src:url("/fonts/HolaSerif.woff2") format("woff2");font-weight:400 700;font-display:swap;unicode-range:U+0020-007E,U+00A0-00FF}
+#guide .gd-letter{max-width:640px;margin:0 auto;padding:20px 0 36px;font-family:"Hola Serif Latin","Hola Letter SC",var(--serif);color:var(--ink);font-size:16.5px;line-height:1.95;letter-spacing:.01em;animation:secIn .35s var(--ease-out) both}
+#guide .gd-letter p{margin:0 0 1.05em}
+#guide .gd-letter b{font-weight:650}
+#guide .gd-letter ul{margin:-.4em 0 1.05em;padding-left:1.3em}
+#guide .gd-letter li{margin:.2em 0}
+#guide .gd-letter .lt-kicker{font-family:var(--ui);font-size:13px;font-weight:500;letter-spacing:.08em;color:var(--btn);margin-bottom:10px}
+#guide .gd-letter .lt-title{font-size:34px;line-height:1.3;font-weight:650;letter-spacing:.01em;margin:0 0 28px}
+#guide .gd-letter .lt-sign{margin:2em 0 .6em;font-size:24px;font-weight:600;letter-spacing:.02em}
+#guide .gd-letter .lt-ps{margin:2.4em 0 0;padding-top:14px;border-top:.5px solid var(--line);font-size:12.5px;line-height:1.7;color:var(--ink3);font-style:italic}
+#guide .gd-letter.en{font-family:"Hola Serif",var(--serif);font-size:16px;line-height:1.8;letter-spacing:0}
+@keyframes secIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+#guide[data-step="0"] .gd-foot{justify-content:center}
+#guide[data-step="0"] .gd-foot>span:first-child{display:none}
+#guide #gdLetterGo{min-width:160px}
+#guide .gd-steps[hidden]{display:none}

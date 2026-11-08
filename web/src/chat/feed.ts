@@ -201,7 +201,9 @@ export function msgHTML(m: Json, conv?: string): string {
   if (m.from === 'system' && !m.divider) return `<div class="sys">${esc(m.text)}</div>`;
   if (m.reason === 'memory') {
     // 后台整理的记忆：整理中、没变化、没成功都不打扰老板，只在真的记下了东西时留一行
-    if (m.quiet && (running || !m.memoryChanged)) return '<div class="memline" style="display:none"></div>';
+    // 5.2.5 无感记忆（老板 2026-11-08："以后每次记忆更新也不要再显示了"）：整理中、整理完都不在聊天里出现，
+    // 记了什么在顶栏「对话记忆」里看。「显示后台过程」打开时照旧显示（排查问题用）
+    if (!showProc() || (m.quiet && (running || !m.memoryChanged))) return '<div class="memline" style="display:none"></div>';
     if (running) return `<div class="memline"><svg class="i"><use href="#i-brain"/></svg><span class="beam" style="color:${colorOf(m.from)}"></span>${esc(nameOf(m.from) + ' 正在整理对话记忆…')}</div>`;
     return `<div class="memline${m.status === 'error' ? ' err' : ''}" style="--mc:${colorOf(m.from)}"><svg class="i"><use href="#i-brain"/></svg><span>${m.memoryChanged ? '<b>对话记忆已更新</b>' + (EN() ? ': ' : '：') : ''}<span data-raw>${esc(m.text)}</span></span>${m.memoryChanged ? '<span class="link" data-openmem>查看</span>' : ''}</div>`;
   }

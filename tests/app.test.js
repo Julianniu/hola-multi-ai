@@ -686,12 +686,17 @@ describe('桌面版', { skip }, () => {
   it('5.2.2 首次使用指引：四步走完；资料只存动过的；英文界面没有漏翻；看完不再弹', { skip: !WEB && '指引只在新页面上' }, async () => {
     const before = await page.evaluate(() => ({ ...S.profile }));
     await page.evaluate(async () => { await api('settings', { guide: 'pending' }); });
-    await page.waitForSelector('#guide[data-step="1"]');
+    // ⓪ 开发者致辞（5.2.5）：一封信，签名 Julian，点"开始"进入第一步
+    await page.waitForSelector('#guide[data-step="0"] .gd-letter .lt-sign');
+    assert.equal(await page.evaluate(() => document.querySelector('#guide .gd-steps').hidden), true, '致辞页不显示步骤条');
     const noChinese = async () => {
       if (await page.evaluate(() => localStorage.getItem('hola.lang')) !== 'en') return;
       const left = await page.evaluate(() => { const g = document.querySelector('#guide').cloneNode(true); g.querySelectorAll('[data-raw]').forEach((e) => e.remove()); return (g.innerText.match(/[一-鿿][^\n]*/g) || []); });
       assert.deepEqual(left, []);
     };
+    await noChinese();
+    await page.click('#gdLetterGo');
+    await page.waitForSelector('#guide[data-step="1"]');
     await noChinese();
     await page.click('#gdNext');
     await page.waitForSelector('#guide[data-step="2"]');
@@ -717,7 +722,7 @@ describe('桌面版', { skip }, () => {
     // 设置 → 通用 → 再看一遍；"跳过指引"直接关掉
     await page.evaluate(() => goSet('general'));
     await page.click('#guideAgain');
-    await page.waitForSelector('#guide[data-step="1"]');
+    await page.waitForSelector('#guide[data-step="0"]');
     await page.click('#gdSkipAll');
     await page.waitForSelector('#guide', { state: 'detached' });
     await page.evaluate(async (p) => { await api('profile', { profile: { title: p.title || '', tone: p.tone || '' } }); }, before);
