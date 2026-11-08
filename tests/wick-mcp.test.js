@@ -55,6 +55,29 @@ describe('Hola 团队工具', () => {
     assert.ok(!argsOf('claude-stream').includes('--mcp-config'), '开会不挂');
   });
 
+  // 2026-11-08 老板的 10:00 邮箱早间检查没查成：定时那一轮 Claude 没挂团队工具（邮箱就在里面），提示词却说能查
+  it('定时任务那一轮也挂团队工具；同一个定时再提一次是改原来那个，不建第二个', async () => {
+    const h = await startHola({ config: CONFIG, settings: { autoMemory: false, conclusionBy: 'claude' }, env: { CODEX_HOME: path.join(__dirname, 'fixtures', 'codex-home') } });
+    hs.push(h);
+    const { hub } = await h.post('hub');
+    await h.ask(hub, '每天早上帮我设个定时，查一下邮箱');
+    const card = (await h.conv(hub)).messages.filter((x) => x.from === 'claude').pop().routineCards[0];
+    assert.equal(card.name, '早间检查');
+    await h.post('routines/act', { id: card.id, act: 'on' });
+    await h.post('routines/act', { id: card.id, act: 'run' });
+    for (let i = 0; i < 200; i++) { const c = await h.conv(hub); if (!c.running && c.messages.some((x) => x.reason === 'routine' && x.from === 'claude' && x.status === 'done')) break; await new Promise((r) => setTimeout(r, 100)); }
+    const p = fs.readFileSync(path.join(h.workspace, hub, '.hola', 'prompt-claude-stream.txt'), 'utf8');
+    assert.match(p, /到点了，老板设的定时任务「早间检查」/, '最后一轮是定时那一轮');
+    const servers = JSON.parse(fs.readFileSync(path.join(h.workspace, hub, '.hola', 'mcp-servers-claude-stream.json'), 'utf8')).flat();
+    assert.ok(servers.includes('hola-team'), '定时那一轮挂上了团队工具');
+    // 再提一次一样的：卡片指向同一个任务，还是开着的，不用再点
+    await h.ask(hub, '每天早上帮我设个定时，查一下邮箱');
+    const again = (await h.conv(hub)).messages.filter((x) => x.from === 'claude' && x.routineCards).pop().routineCards[0];
+    assert.equal(again.id, card.id);
+    assert.equal(again.status, 'on');
+    assert.equal((await (await fetch(h.base + '/api/routines')).json()).routines.length, 1);
+  });
+
   it('MCP 服务：能列出工具；通行证不对就拒绝', async () => {
     const h = await startHola({ settings: { autoMemory: false } });
     hs.push(h);

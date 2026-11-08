@@ -82,8 +82,10 @@ function run() {
       out({ type: 'user', message: { content: [{ type: 'tool_result', content: '商品,价格' }] } });
     }
     // 每次请求自己的 usage（真 Claude 在 assistant 事件里带）；有 .hola/big-ctx 时报一个大数，测会话上限
-    out({ type: 'assistant', message: { usage: { input_tokens: 3, cache_creation_input_tokens: 1000, cache_read_input_tokens: fs.existsSync('.hola/big-ctx') ? 600000 : 20000, output_tokens: 4 }, content: [{ type: 'thinking', thinking: '先想一想' }, { type: 'text', text: describing ? DESCRIBE : '在线' }] } });
-    out({ type: 'result', subtype: 'success', is_error: false, result: describing ? DESCRIBE : '在线',
+    // 老板说"设个定时"：像真主脑一样回一个【定时】（测定时那一轮有没有挂上团队工具、重复提的会不会建两个）
+    const said = describing ? DESCRIBE : prompt.includes('设个定时') && !prompt.includes('到点了') ? '好的。\n【定时】早间检查｜每天 09:00｜用 mail_list 查一下邮箱' : '在线';
+    out({ type: 'assistant', message: { usage: { input_tokens: 3, cache_creation_input_tokens: 1000, cache_read_input_tokens: fs.existsSync('.hola/big-ctx') ? 600000 : 20000, output_tokens: 4 }, content: [{ type: 'thinking', thinking: '先想一想' }, { type: 'text', text: said }] } });
+    out({ type: 'result', subtype: 'success', is_error: false, result: said,
       usage: { input_tokens: 2, cache_creation_input_tokens: 11606, cache_read_input_tokens: 27545, output_tokens: 4 },
       // CodeBuddy：usage 是整个会话累计的，这一次的用量在 modelUsage 里
       ...(mode === 'codebuddy-stream' ? { usage: { input_tokens: 900000, cache_read_input_tokens: 500000, output_tokens: 9999 },

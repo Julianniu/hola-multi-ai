@@ -67,7 +67,7 @@ async function dws() {
 }
 // 假的事件长连接：测试往 fake-events.txt 里加一行 JSON（for = at / approval / todo），这里读到就输出，和真 dws 的 ndjson 一样
 async function events() {
-  const key = args.includes('+listen-im') ? 'at' : /approval/.test(args.join(' ')) ? 'approval' : 'todo';
+  const key = args.includes('+listen-im') || args.includes('user_im_message_receive_at') ? 'at' : /approval/.test(args.join(' ')) ? 'approval' : 'todo';
   fs.appendFileSync(path.join(dir, 'fake-watch.log'), key + '\n');
   if (process.env.HOLA_FAKE_EVENT_FAIL === key) { err(JSON.stringify({ error: { cause: '400: the subscription feature is not available', reason: 'personal_subscription_unknown', retry_after_seconds: 1 } }, null, 2)); process.exit(1); } // 真 dws 待办订阅的原样输出
   err(`[event] ready event_key=${key} bus_pid=1 subscribe_id=sub-${key}`);

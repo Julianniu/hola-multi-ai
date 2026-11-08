@@ -2,7 +2,8 @@
 // 找到它、扫码登录（你本人的身份）、实时收"@我"和"私聊我"、查未读 DING、以你本人的身份回消息。
 // 登录凭据由 dws 自己存进系统钥匙串，Hola 不碰。组织要先由管理员在开发者后台打开"CLI 访问管理"（官方共创阶段的要求）。
 // 输出约定按官方 dingtalk-event / dingtalk-chat 技能：--flatten -f ndjson 一行一个事件，stderr 出现 "[event] ready" 才算连上。
-// 2026-11-07 照文档写成，还没有用真钉钉跑过（未实测）。
+// 2026-11-07 照文档写成。2026-11-08 在老板电脑上实测（dws 1.0.67）：`event +listen-im` 不认 --flatten（一启动就报 unknown flag 退出，
+// 所以 5.1.0–5.1.13 从来没收到过钉钉消息），改用文档里的底层写法 `event consume <EventKey> --flatten`，@我 和全部单聊都能连上。
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -93,6 +94,8 @@ export async function startLogin(onDone: (ok: boolean) => void) {
 type Stream = { kind: string; child: any; ready: boolean; stopped: boolean; retry: number; error: string; timer: any };
 const streams = new Map<string, Stream>();
 export const streamState = () => Object.fromEntries([...streams].map(([k, s]) => [k, { ready: s.ready, error: s.error }]));
+// 官方 IM EventKey（dingtalk-event 技能 references/event-im-keys.md）
+export const EVENT_KEYS = { 'at-me': 'user_im_message_receive_at', 'all-direct': 'user_im_message_receive_o2o_all' } as const;
 export async function listen(kind: 'at-me' | 'all-direct', onEvent: (e: any) => void, onState: () => void) {
   stop(kind);
   const S: Stream = { kind, child: null, ready: false, stopped: false, retry: 0, error: '', timer: null };
@@ -101,7 +104,7 @@ export async function listen(kind: 'at-me' | 'all-direct', onEvent: (e: any) => 
     if (S.stopped) return;
     const cli = await findCli();
     if (!cli) { S.error = T('没装钉钉命令行', 'DingTalk CLI not installed'); onState(); return; }
-    const child = spawnCli(cli, ['event', '+listen-im', '--kind', kind, '--flatten', '-f', 'ndjson'], { cwd: WORK_DIR, env: childEnv(), stdio: ['pipe', 'pipe', 'pipe'] });
+    const child = spawnCli(cli, ['event', 'consume', EVENT_KEYS[kind], '--flatten', '-f', 'ndjson'], { cwd: WORK_DIR, env: childEnv(), stdio: ['pipe', 'pipe', 'pipe'] });
     S.child = child;
     let buf = '', ebuf = '';
     child.stdout.setEncoding('utf8');

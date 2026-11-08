@@ -97,7 +97,7 @@ describe('飞书桥（5.1）', () => {
     const btns = card.elements.find((e) => e.tag === 'action').actions;
     assert.deepEqual(btns.map((b) => b.text.content), ['发送', '不发']);
     const sendV = btns[0].value;
-    const m = (await h.conv(hub)).messages.find((x) => (x.cards || []).some((c) => c.type === 'draft'));
+    const m = await until(async () => { const x = (await h.conv(hub)).messages.find((y) => (y.cards || []).some((c) => c.type === 'draft')); return x && x.cards[0].feishuMsg && x; }, 15000, '卡片的编号');
     assert.equal(m.cards[0].feishuMsg, 'om_card1');
     // 别人点、点错的卡片：都不算
     click('ou_stranger', 'om_card1', sendV);
@@ -121,7 +121,8 @@ describe('飞书桥（5.1）', () => {
     // 在电脑上丢掉另一张：飞书那张跟着变
     say('起草一下');
     await until(() => lines(path.join(fake, 'cardsout.ndjson')).length === 2, 20000, '第二张卡片');
-    const m2 = (await h.conv(hub)).messages.filter((x) => (x.cards || []).some((c) => c.type === 'draft')).pop();
+    // 等 Hola 记下飞书那张卡的编号再丢（假飞书先写 cardsout、Hola 稍后才记编号，以前在这中间丢就改不到卡片，测试时好时坏）
+    const m2 = await until(async () => { const x = (await h.conv(hub)).messages.filter((y) => (y.cards || []).some((c) => c.type === 'draft')).pop(); return x && x.cards[0].feishuMsg && x; }, 15000, '第二张卡片的编号');
     await h.post('card/act', { conv: hub, msg: m2.id, card: 0, act: 'discard' });
     await until(() => lines(path.join(fake, 'patches.ndjson')).some((x) => x.path.endsWith('om_card2') && /丢掉了/.test(x.card.header.title.content) && /在电脑上确认/.test(JSON.stringify(x.card))), 15000, '飞书卡片跟着变');
     // 回复也挂了"发到飞书"的标记

@@ -1,4 +1,4 @@
-// 假的钉钉命令行（dws），给 tests/inbox.test.js 用。照官方技能里的约定：--flatten -f ndjson 一行一个事件，stderr 打 "[event] ready" 后开始；
+// 假的钉钉命令行（dws），给 tests/inbox.test.js 用。照官方技能里的约定：event consume <EventKey> --flatten -f ndjson 一行一个事件，stderr 打 "[event] ready" 后开始；
 // 状态放在 HOLA_FAKE_DWS_DIR：login（测试写它 = 老板扫码登录了）、at-me.ndjson / all-direct.ndjson（有人 @老板 / 私聊老板）、
 // dings.json（未读 DING 列表）、sent.ndjson（Hola 以老板身份发出的消息）
 'use strict';
@@ -22,9 +22,15 @@ const logged = () => fs.existsSync(file('login'));
     for (let i = 0; i < 300; i++) { if (logged()) out({ success: true }); await sleep(100); }
     fail(1, 'login expired');
   }
-  if (a === 'event' && b === '+listen-im') {
+  // 真 dws 1.0.67：+listen-im 不认 --flatten，一启动就报 unknown flag（多行 JSON）退出——5.1.13 以前就栽在这上面
+  if (a === 'event' && b === '+listen-im' && args.includes('--flatten')) {
+    process.stdout.write(JSON.stringify({ error: { category: 'validation', cause: 'unknown flag: --flatten', code: 3, reason: 'unknown_flag' } }, null, 2) + '\n');
+    process.exit(3);
+  }
+  const KEYS = { user_im_message_receive_at: 'at-me', user_im_message_receive_o2o_all: 'all-direct' };
+  if (a === 'event' && (b === '+listen-im' || (b === 'consume' && KEYS[args[2]] && args.includes('--flatten')))) {
     if (!logged()) fail(3, 'not logged in');
-    const kind = flag('--kind');
+    const kind = b === 'consume' ? KEYS[args[2]] : flag('--kind');
     process.stderr.write(`[event] ready event_key=user_im_${kind} bus_pid=1 subscribe_id=s1\n`);
     let pos = 0, stop = false;
     process.stdin.on('end', () => { stop = true; });

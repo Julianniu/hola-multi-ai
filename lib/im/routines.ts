@@ -99,13 +99,23 @@ function take(c: any, msg: any, job: any) {
     if (!name || !what || !w) { bad.push(name || when || '?'); return ''; }
     if (kind === 'watch' && !w.every) { bad.push(name); return ''; }
     const every = w.every ? Math.max(kind === 'watch' ? 5 : 60, Math.min(24 * 60, w.every)) : 0;
+    // 同一个对话里已经有同名、或者做同一件事的（没删、没到期），就改那一个，不再建第二个
+    // （2026-11-07 老板问了两次，Grace 提了两次一样的钉钉监控，老板两张卡都点了开启，同一条消息提醒两遍）
+    const nm = clip(name, 30), body2 = clip(what, kind === 'watch' ? 2000 : 600);
+    const same = list.find((x) => x.conv === c.id && x.kind === kind && !['dropped', 'ended'].includes(x.status) && (x.name === nm || x.what === body2));
+    if (same) {
+      Object.assign(same, { name: nm, when, what: body2, until: parseUntil(until), every, at: w.at || '', days: w.days || '', once: w.once || 0, msg: msg.id });
+      if (same.status === 'on') { same.next = nextOf(same, Date.now()); if (!same.next) same.status = 'ended'; }
+      made.push(same.id);
+      return '';
+    }
     const r: Routine = { id: 'rt' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), kind, name: clip(name, 30), when, what: clip(what, kind === 'watch' ? 2000 : 600),
       until: parseUntil(until), every, at: w.at || '', days: w.days || '', once: w.once || 0, status: 'proposed', next: 0, conv: c.id, msg: msg.id, created: Date.now() };
     list.push(r);
     made.push(r.id);
     return '';
   }).trim() || msg.text;
-  if (made.length) { msg.routines = [...(msg.routines || []), ...made]; msg.routineCards = list.filter((r) => made.includes(r.id)).map(pub); save(); push(); }
+  if (made.length) { msg.routines = [...(msg.routines || []), ...made]; msg.routineCards = list.filter((r) => made.includes(r.id)).map(pub); save(); push(); arm(); }
   update(c, msg);
   if (bad.length) newMsg(c, 'system', T(`有 ${bad.length} 个定时任务没看懂（${bad.join('、')}），没建。时间要写成"每天 09:00""工作日 18:00""每 10 分钟"这样。`, `${bad.length} scheduled task(s) weren't understood (${bad.join(', ')}).`));
 }

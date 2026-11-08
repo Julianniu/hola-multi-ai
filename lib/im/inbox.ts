@@ -20,7 +20,7 @@ const { convs, ensureHub, update, clip } = convsMod;
 export type Item = { id: string; n: number; src: 'feishu' | 'dingtalk'; kind: 'at' | 'dm' | 'ding'; chat: string; chatId: string; chatType: string; fromName: string; fromId: string; text: string; ts: number; msgId: string;
   status: 'new' | 'sorting' | 'fyi' | 'draft' | 'replied' | 'assigned' | 'skipped' | 'failed'; draft?: string; work?: string; done?: boolean; sent?: string; auto?: boolean; urgent?: boolean; note?: string; shown?: string[] };
 const FILE = path.join(DATA_DIR, 'inbox.json');
-type Store = { seq: number; items: Item[]; seen: string[]; cfg: { feishu: boolean; dingtalk: boolean; ding: boolean; autoReply: boolean; feishuSince: number }; autoLog: number[] };
+type Store = { seq: number; items: Item[]; seen: string[]; cfg: { feishu: boolean; dingtalk: boolean; ding: boolean; autoReply: boolean; feishuSince: number; feishuFrom?: number }; autoLog: number[] };
 let db: Store = { seq: 0, items: [], seen: [], cfg: { feishu: false, dingtalk: false, ding: true, autoReply: true, feishuSince: 0 }, autoLog: [] };
 try { const j = JSON.parse(fs.readFileSync(FILE, 'utf8')); db = { ...db, ...j, cfg: { ...db.cfg, ...(j.cfg || {}) } }; } catch (_) {}
 let saveT: any = null;
@@ -195,13 +195,15 @@ export async function pollFeishu() {
     if (!feishuMe) feishuMe = await lark.me();
     if (!feishuMe) { lastErr.feishu = T('飞书授权过期了，请重新授权', 'Feishu authorization expired; authorize again'); return; }
     const since = db.cfg.feishuSince || Date.now() - 60000;
-    const list = await lark.searchMine(since);
+    // 往回多搜 5 分钟：飞书搜索收录有先后，晚收录的消息时间可能早于上次搜到的最新一条，不重叠就永远漏掉了
+    // （ingest 按消息 ID 去重；最早不早于打开这个开关的时候）。2026-11-08 测试时好时坏查出来的。
+    const list = await lark.searchMine(Math.max(db.cfg.feishuFrom || 0, since - 5 * 60000));
     let max = since;
     for (const m of list) {
       const sender = m.sender || {};
       if ((sender.id || sender.open_id) === feishuMe.openId || m.deleted) continue;
       const ts = ms(m.create_time);
-      max = Math.max(max, ts + 1000);
+      max = Math.max(max, ts);
       ingest({ src: 'feishu', kind: m._kind, chat: m.chat_name || '', chatId: m.chat_id || '', chatType: m.chat_type || (m._kind === 'dm' ? 'p2p' : 'group'), fromName: sender.name || '', fromId: sender.id || sender.open_id || '', text: String(m.content || ''), ts, msgId: m.message_id || '' });
     }
     db.cfg.feishuSince = max;
@@ -233,7 +235,7 @@ export async function restartDing() {
   await dws.listen('all-direct', onDingEvent, () => onState());
 }
 export async function setCfg(o: any) {
-  if (typeof o.feishu === 'boolean') { db.cfg.feishu = o.feishu; if (o.feishu) { db.cfg.feishuSince = Date.now(); feishuMe = null; } }
+  if (typeof o.feishu === 'boolean') { db.cfg.feishu = o.feishu; if (o.feishu) { db.cfg.feishuSince = db.cfg.feishuFrom = Date.now(); feishuMe = null; } }
   if (typeof o.dingtalk === 'boolean') { db.cfg.dingtalk = o.dingtalk; await restartDing(); officeCli.refreshAlerts(); }
   if (typeof o.ding === 'boolean') db.cfg.ding = o.ding;
   if (typeof o.autoReply === 'boolean') db.cfg.autoReply = o.autoReply;
