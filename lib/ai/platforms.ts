@@ -11,6 +11,8 @@ export type Platform = {
   oauth?: { authorize: (callback: string, challenge: string) => string; exchange: (code: string, verifier: string) => Promise<string> };
   // 模型条目里的类型字段（有的平台有）
   isChat?: (entry: any) => boolean | null;
+  // 不给模型列表的平台（方舟没有这个接口；百炼、智谱、混元、Anthropic 兼容接口没查到）：照官方文档预置的常用型号
+  catalog?: string[];
 };
 
 // 名字一看就不是聊天模型的（向量、重排、语音、画图、视频、审核…）
@@ -28,9 +30,12 @@ export function chatModels(p: Platform, j: any): Array<{ id: string; ctx?: numbe
     const o: any = { id };
     if (e && typeof e === 'object') {
       if (Number(e.context_length) > 0) o.ctx = Number(e.context_length);
-      const mods = e.architecture && e.architecture.input_modalities;
+      if (Number(e.context_size || e.context_window) > 0) o.ctx = Number(e.context_size || e.context_window); // PPIO / DeepSeek
+      const mods = (e.architecture && e.architecture.input_modalities) || e.input_modalities; // OpenRouter / PPIO、DeepSeek
       if (Array.isArray(mods)) o.vision = mods.includes('image');
-      if (Array.isArray(e.supported_parameters)) o.tools = e.supported_parameters.includes('tools');
+      if (typeof e.supports_image_in === 'boolean') o.vision = e.supports_image_in; // Kimi
+      if (Array.isArray(e.supported_parameters)) o.tools = e.supported_parameters.includes('tools'); // OpenRouter
+      if (Array.isArray(e.features)) o.tools = e.features.includes('function-calling'); // PPIO
     }
     out.push(o);
   }
@@ -93,6 +98,75 @@ const testPlatform: Platform[] = TEST ? [{
   },
 }] : [];
 
+// 余额：几家各不一样（字段名照官方文档）
+const num = (v: any) => (v === null || v === undefined || v === '' || isNaN(Number(v)) ? null : Number(v));
+const bal = (amount: any, currency: string) => (num(amount) === null ? null : { amount: Math.round(num(amount)! * 100) / 100, currency });
+
 export const PLATFORMS: Platform[] = [
   ...testPlatform,
+  // ② 聚合平台 · 国内
+  { id: 'siliconflow', kind: 'agg', region: 'cn', name: '硅基流动', nameEn: 'SiliconFlow', short: '硅基', mono: '硅', color: '#7C3AED', rec: true, untested: true,
+    desc: 'DeepSeek、千问、GLM、Kimi 等几十个模型，支付宝 / 微信充值，国内直连。', descEn: 'Dozens of models (DeepSeek, Qwen, GLM, Kimi…), China-based, pay with Alipay / WeChat.',
+    base: 'https://api.siliconflow.cn/v1', modelsUrl: 'https://api.siliconflow.cn/v1/models?type=text&sub_type=chat', // docs.siliconflow.cn quickstart、models API（type / sub_type 过滤）
+    links: [['注册 / 控制台', 'Sign up / console', 'https://cloud.siliconflow.cn/'], ['拿 API Key', 'Get an API key', 'https://cloud.siliconflow.cn/account/ak']],
+    balance: async (key, getJson) => { const r = await getJson('https://api.siliconflow.cn/v1/user/info', key); return r.ok && r.j && r.j.data ? bal(r.j.data.totalBalance ?? r.j.data.balance, '') : null; } },
+  { id: 'dashscope', kind: 'agg', region: 'cn', name: '阿里云百炼', nameEn: 'Alibaba Model Studio', short: '百炼', mono: '百', color: '#EA580C', untested: true,
+    desc: '千问全系，也有 DeepSeek、Kimi、GLM、MiniMax。Coding Plan 的 Key 不能用。', descEn: 'All Qwen models plus DeepSeek, Kimi, GLM, MiniMax. Coding Plan keys do not work here.',
+    base: 'https://dashscope.aliyuncs.com/compatible-mode/v1', // help.aliyun.com/zh/model-studio/base-url（北京）
+    links: [['拿 API Key', 'Get an API key', 'https://bailian.console.aliyun.com/cn-beijing/model/settings/api-key']],
+    catalog: ['qwen3.8-max', 'qwen3.7-plus', 'qwen3.8-flash', 'deepseek-v4-pro-0813', 'deepseek-v4.1-flash', 'kimi-k3', 'glm-5.3', 'MiniMax-M3.1-Flash'] }, // help.aliyun.com/zh/model-studio/models
+  { id: 'ark', kind: 'agg', region: 'cn', name: '火山方舟', nameEn: 'Volcengine Ark', short: '方舟', mono: '火', color: '#DC2626', untested: true,
+    desc: '豆包全系，也有 DeepSeek、Kimi、GLM。第一次用要先在控制台开通模型。', descEn: 'All Doubao models plus DeepSeek, Kimi, GLM. Activate the models in the console first.',
+    base: 'https://ark.cn-beijing.volces.com/api/v3', // docs.volcengine.com/docs/82379/1330626
+    links: [['注册', 'Sign up', 'https://signin.volcengine.com/auth/signup'], ['拿 API Key', 'Get an API key', 'https://ark.volcengine.com/region:cn-beijing/apiKey'], ['开通模型（必做）', 'Activate models (required)', 'https://ark.volcengine.com/region:cn-beijing/openManagement']],
+    catalog: ['doubao-seed-2-1-pro-260915', 'doubao-seed-2-1-lite-260915', 'doubao-seed-2-1-turbo-260628', 'deepseek-v4-pro-ga-260813', 'deepseek-v4-1-flash-261017', 'kimi-k3-1-pro-261024', 'glm-5-2-260617', 'glm-5-3-flash-260828'] }, // docs.volcengine.com/docs/82379/1330310
+  { id: 'qiniu', kind: 'agg', region: 'cn', name: '七牛云', nameEn: 'Qiniu', short: '七牛', mono: '七', color: '#0284C7', untested: true,
+    desc: 'DeepSeek、千问、GLM、Kimi、MiniMax、豆包，同时有 OpenAI 和 Anthropic 两种接口。', descEn: 'DeepSeek, Qwen, GLM, Kimi, MiniMax, Doubao; OpenAI- and Anthropic-style APIs.',
+    base: 'https://api.qnaigc.com/v1', // developer.qiniu.com/aitokenapi/13462
+    links: [['注册', 'Sign up', 'https://portal.qiniu.com/signup'], ['拿 API Key', 'Get an API key', 'https://portal.qiniu.com/ai-inference/api-key'], ['充值', 'Top up', 'https://portal.qiniu.com/financial/recharge']] },
+  { id: 'ppio', kind: 'agg', region: 'cn', name: 'PPIO 派欧云', nameEn: 'PPIO', short: 'PPIO', mono: 'P', color: '#059669', untested: true,
+    desc: '多家开源模型，模型列表里自带能不能用工具、能不能看图。', descEn: 'Many open models; the model list says which can use tools or see images.',
+    base: 'https://api.ppio.com/openai/v1', // ppio.com/docs/models/reference-llm（curl 用的是 /openai/v1/chat/completions）
+    links: [['拿 API Key', 'Get an API key', 'https://ppio.com/settings/key-management']],
+    isChat: (e: any) => (e.status !== undefined && Number(e.status) !== 1 ? false : null),
+    balance: async (key, getJson) => { const r = await getJson('https://api.ppio.com/openapi/v1/billing/balance/detail', key); const v = r.ok && r.j ? num(r.j.availableBalance) : null; return v === null ? null : bal(v / 10000, 'CNY'); } }, // 单位是万分之一元
+  // ② 聚合平台 · 海外
+  { id: 'openrouter', kind: 'agg', region: 'intl', name: 'OpenRouter', short: 'OR', mono: 'O', color: '#374151', untested: true,
+    desc: '几百个模型，浏览器里登录，不用粘 Key。国内账号用不了 Claude、GPT 这类美国模型。', descEn: 'Hundreds of models; sign in in the browser, no key to paste. Accounts in mainland China cannot use US models.',
+    base: 'https://openrouter.ai/api/v1', headers: { 'HTTP-Referer': 'https://hola-ai.app', 'X-Title': 'HolaBot' }, // openrouter.ai/docs/app-attribution
+    isChat: (e: any) => { const o = e.architecture && e.architecture.output_modalities; return Array.isArray(o) ? o.includes('text') && !o.includes('image') : null; },
+    balance: async (key, getJson) => { const r = await getJson('https://openrouter.ai/api/v1/key', key); return r.ok && r.j && r.j.data && r.j.data.limit_remaining !== null ? bal(r.j.data.limit_remaining, 'USD') : null; }, // 普通 Key 只能看这把 Key 的额度（openrouter.ai/docs/api-reference/limits）
+    oauth: { // openrouter.ai/docs/use-cases/oauth-pkce
+      authorize: (cb, ch) => `https://openrouter.ai/auth?callback_url=${encodeURIComponent(cb)}&code_challenge=${ch}&code_challenge_method=S256`,
+      exchange: async (code, verifier) => { const r = await fetch('https://openrouter.ai/api/v1/auth/keys', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code, code_verifier: verifier, code_challenge_method: 'S256' }), signal: AbortSignal.timeout(20000) }); const j: any = await r.json().catch(() => ({})); if (!r.ok) throw new Error((j.error && (j.error.message || j.error)) || 'HTTP ' + r.status); return j.key; } } },
+  // ③ 官方 API · 国内
+  { id: 'deepseek', kind: 'api', region: 'cn', name: 'DeepSeek', short: 'DS', mono: 'D', color: '#1E40AF',
+    base: 'https://api.deepseek.com', // api-docs.deepseek.com
+    balance: async (key, getJson) => { const r = await getJson('https://api.deepseek.com/user/balance', key); const b = r.ok && r.j && (r.j.balance_infos || [])[0]; return b ? bal(b.total_balance, b.currency || '') : null; } },
+  { id: 'moonshot', kind: 'api', region: 'cn', name: 'Kimi（月之暗面）', nameEn: 'Kimi (Moonshot)', short: 'Kimi', mono: 'K', color: '#0F172A', untested: true,
+    base: 'https://api.moonshot.cn/v1', // platform.kimi.com/docs/api/chat
+    balance: async (key, getJson) => { const r = await getJson('https://api.moonshot.cn/v1/users/me/balance', key); return r.ok && r.j && r.j.data ? bal(r.j.data.available_balance, 'CNY') : null; } },
+  { id: 'zhipu', kind: 'api', region: 'cn', name: '智谱 GLM', nameEn: 'Zhipu GLM', short: '智谱', mono: 'Z', color: '#2563EB', untested: true,
+    base: 'https://open.bigmodel.cn/api/paas/v4', // docs.bigmodel.cn/cn/guide/develop/openai/introduction
+    links: [['注册', 'Sign up', 'https://bigmodel.cn'], ['拿 API Key', 'Get an API key', 'https://bigmodel.cn/usercenter/proj-mgmt/apikeys']],
+    catalog: ['glm-5.3', 'glm-5.2', 'glm-5.3-flash'] },
+  { id: 'minimax', kind: 'api', region: 'cn', name: 'MiniMax', short: 'MiniMax', mono: 'M', color: '#BE185D', untested: true,
+    base: 'https://api.minimax.cn/v1', // platform.minimax.cn/docs/api-reference/text-openai-api
+    links: [['注册', 'Sign up', 'https://platform.minimax.cn/login'], ['拿 API Key', 'Get an API key', 'https://platform.minimax.cn/user-center/basic-information/interface-key'], ['充值', 'Top up', 'https://platform.minimax.cn/user-center/payment/balance']] },
+  { id: 'stepfun', kind: 'api', region: 'cn', name: '阶跃星辰', nameEn: 'StepFun', short: '阶跃', mono: '阶', color: '#4338CA', untested: true,
+    base: 'https://api.stepfun.com/v1', // platform.stepfun.com/docs/zh/api-reference/models/list
+    balance: async (key, getJson) => { const r = await getJson('https://api.stepfun.com/v1/accounts', key); return r.ok && r.j ? bal(r.j.balance, '') : null; } },
+  { id: 'hunyuan', kind: 'api', region: 'cn', name: '腾讯混元', nameEn: 'Tencent Hunyuan', short: '混元', mono: '混', color: '#0369A1', untested: true,
+    base: 'https://tokenhub.tencentmaas.com/v1', // cloud.tencent.cn/document/product/1823/132252（混元搬到 TokenHub）
+    links: [['控制台', 'Console', 'https://console.cloud.tencent.com/tokenhub'], ['拿 API Key', 'Get an API key', 'https://console.cloud.tencent.com/tokenhub/apikey']],
+    catalog: ['hy4', 'hy4-preview', 'hy3'] },
+  // ③ 官方 API · 海外
+  { id: 'openai', kind: 'api', region: 'intl', name: 'OpenAI', short: 'OpenAI', mono: 'O', color: '#111827', untested: true, base: 'https://api.openai.com/v1' },
+  { id: 'anthropic', kind: 'api', region: 'intl', name: 'Anthropic', short: 'Anthropic', mono: 'A', color: '#C2410C', untested: true,
+    base: 'https://api.anthropic.com/v1', headers: { 'anthropic-version': '2023-06-01' }, // platform.claude.com/docs/en/api/openai-sdk（官方说兼容接口主要用来试，不建议长期用）
+    links: [['拿 API Key', 'Get an API key', 'https://platform.claude.com/settings/keys']],
+    catalog: ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5'] },
+  { id: 'gemini', kind: 'api', region: 'intl', name: 'Google Gemini', short: 'Gemini', mono: 'G', color: '#1D4ED8', untested: true, base: 'https://generativelanguage.googleapis.com/v1beta/openai' }, // aistudio.google.com/docs/openai
+  { id: 'xai', kind: 'api', region: 'intl', name: 'xAI Grok', short: 'Grok', mono: 'x', color: '#000000', untested: true,
+    base: 'https://api.x.ai/v1', catalog: ['grok-4.7', 'grok-4.3'] }, // docs.x.ai/docs/models
 ];

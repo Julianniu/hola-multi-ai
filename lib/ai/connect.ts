@@ -52,7 +52,7 @@ const push = () => broadcast({ type: 'aiConnect', state: state() });
 
 // ---------------------------------------------------------------- 读模型、余额、推荐
 async function getJson(url: string, key: string, extra: Record<string, string> = {}) {
-  const r = await fetch(url, { headers: { Authorization: 'Bearer ' + key, ...extra }, signal: AbortSignal.timeout(20000) });
+  const r = await fetch(url, { headers: { Authorization: 'Bearer ' + key, 'x-api-key': key, ...extra }, signal: AbortSignal.timeout(20000) });
   const t = await r.text();
   let j: any = null; try { j = JSON.parse(t); } catch (_) {}
   return { ok: r.ok, status: r.status, j, t };
@@ -70,12 +70,15 @@ export async function models(platformId: string, given: string) {
   try {
     const r = await getJson(p.modelsUrl || p.base.replace(/\/+$/, '') + '/models', key, p.headers || {});
     if (r.status === 401 || r.status === 403) return { error: T('Key 不对，或者没有权限（平台返回 ' + r.status + '）', 'The key was refused (' + r.status + ')') };
-    if (!r.ok || !r.j) return { error: scrub(T('没读到模型列表：', "Couldn't load the model list: ") + `HTTP ${r.status} ${String(r.t).slice(0, 160)}`, key) };
-    const list = chatModels(p, r.j);
+    let list = r.ok && r.j ? chatModels(p, r.j) : [];
+    // 这家不给模型列表（或列表是空的）：用照官方文档预置的常用型号，Key 对不对到"加入团队"试第一句话时才知道
+    const fromCatalog = !list.length && !!(p.catalog && p.catalog.length);
+    if (fromCatalog) list = p.catalog!.map((id) => ({ id }));
+    if (!list.length && (!r.ok || !r.j)) return { error: scrub(T('没读到模型列表：', "Couldn't load the model list: ") + `HTTP ${r.status} ${String(r.t).slice(0, 160)}`, key) };
     if (!list.length) return { error: T('这把 Key 能用的模型里没有聊天模型', 'No chat models are available with this key') };
     let balance = null;
     if (p.balance) { try { balance = await p.balance(key, getJson); } catch (_) { balance = null; } }
-    return { ok: true, count: list.length, models: list, balance, picks: recommend(p, list, takenNames()) };
+    return { ok: true, count: list.length, models: list, balance, catalog: fromCatalog, picks: recommend(p, list, takenNames()) };
   } catch (e: any) {
     return { error: scrub(T('连不上平台：', "Can't reach the platform: ") + ((e.cause && (e.cause.code || e.cause.message)) || e.message), key) };
   }
@@ -94,7 +97,7 @@ export function uniqueName(want: string, suffix: string) {
   return base.slice(0, 14) + '-' + crypto.randomBytes(2).toString('hex');
 }
 
-type Pick = { model: string; name: string; role: 'main' | 'brain' | 'helper'; strengths?: string };
+type Pick = { model: string; name: string; role: 'main' | 'brain' | 'helper'; strengths?: string; vision?: boolean };
 export async function join(platformId: string, given: string, picks: Pick[], makeMain: boolean) {
   const p = platformOf(platformId);
   if (!p) return { error: T('不认识这个平台', 'Unknown platform') };
@@ -108,7 +111,9 @@ export async function join(platformId: string, given: string, picks: Pick[], mak
     const name = uniqueName(pk.name || familyOf(pk.model) || 'AI', p.short || p.name);
     const cm: any = { id: 'm' + crypto.randomBytes(3).toString('hex'), color: PALETTE[customMembers.length % PALETTE.length], name, type: 'api', enabled: true,
       strengths: String(pk.strengths || '').slice(0, 300),
-      api: { baseUrl: p.base, model: String(pk.model).slice(0, 120), apiKey: key, temperature: '', vision: true, hands: true, full: false, effort: '', price: null, via: 'ai-connect', platform: p.id } };
+      api: { baseUrl: p.base, model: String(pk.model).slice(0, 120), apiKey: key, temperature: '',
+        // 平台说了能不能看图就听平台的（2026-11-08 实测：deepseek-v4-pro 列表里写着不能看图，发图却不报错，试出来会误判）；没说的先当能看，试的时候看不了会自动取消
+        vision: pk.vision !== false, hands: true, full: false, effort: '', price: null, via: 'ai-connect', platform: p.id } };
     customMembers.push(cm);
     saveCustomMembers();
     if (pk.role === 'helper') { settings.memberPrefs[cm.id] = { ...(settings.memberPrefs[cm.id] || {}), role: 'helper' }; saveSettings(); }
@@ -185,12 +190,13 @@ export const CLIS: Cli[] = [
     login: ['按提示用腾讯账号登录（选中国站）。', '看到输入界面后，输入 /exit 回车退出。'] },
 ];
 // 第二期：先在设置里列出来，标"即将支持"，按钮不可点（老板 2026-11-08 要的几位；要先核实怎么在后台调用、输出什么格式）
-export const LATER = [
-  { name: 'DeepSeek Harness（dsh）', maker: 'DeepSeek', mono: 'D', color: '#1E40AF' },
+// 2026-11-08 查过：iFlow CLI 已于 2026-04-17 停服（官方让改用 Qoder CLI）；旧 Kimi CLI 已归档，现在是 Kimi Code；xAI 有官方的 Grok Build（grok）
+// 厂家名在用的时候按界面语言取（模块加载时界面语言还没定）
+export const LATER = () => [
   { name: 'Qwen Code', maker: T('阿里', 'Alibaba'), mono: 'Q', color: '#7C3AED' },
-  { name: 'Kimi CLI', maker: T('月之暗面', 'Moonshot AI'), mono: 'K', color: '#0F172A' },
-  { name: 'iFlow CLI', maker: T('心流', 'iFlow'), mono: 'i', color: '#0E7490' },
-  { name: 'Grok', maker: 'xAI', mono: 'X', color: '#000000' },
+  { name: 'Grok Build', maker: 'xAI', mono: 'X', color: '#000000' },
+  { name: 'Kimi Code', maker: T('月之暗面', 'Moonshot AI'), mono: 'K', color: '#0F172A' },
+  { name: 'DeepSeek Harness（dsh）', maker: 'DeepSeek', mono: 'D', color: '#1E40AF' },
 ];
 const jobs: Record<string, { busy: string; log: string; error: string; child?: any }> = {};
 function cliState() {
@@ -203,7 +209,7 @@ function cliState() {
         enabled: !!(m && m.enabled), online: !!(m && m.online), installed, problem: m && !m.online ? String(m.problem || '').split('\n')[0].slice(0, 160) : '',
         version: m && m.online ? m.version || '' : '', isMain: settings.conclusionBy === c.id, canInstall: !!(c.npm || (c.script && IS_WIN)), busy: j.busy, log: j.log, error: j.error };
     }),
-    later: LATER,
+    later: LATER(),
   };
 }
 const MIRROR = 'https://registry.npmmirror.com';

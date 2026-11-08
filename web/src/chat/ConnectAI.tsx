@@ -38,7 +38,7 @@ export function ConnectPanel() {
             return (
               <div key={c.id} style={card} data-cli={c.id}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                  <div aria-hidden="true" style={mono(c.color)}>{c.mono}</div>
+                  <div aria-hidden="true" data-raw style={mono(c.color)}>{c.mono}</div>
                   <div style={{ minWidth: 0 }}><div style={{ fontWeight: 700 }} data-raw>{c.name}</div><div style={{ fontSize: 12.5, color: 'var(--ink2)' }}>{c.maker} · {c.pay}</div></div>
                 </div>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
@@ -57,7 +57,7 @@ export function ConnectPanel() {
           {later.map((c) => (
             <div key={c.name} style={{ ...card, opacity: 0.6 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                <div aria-hidden="true" style={mono(c.color)}>{c.mono}</div>
+                <div aria-hidden="true" data-raw style={mono(c.color)}>{c.mono}</div>
                 <div><div style={{ fontWeight: 700 }} data-raw>{c.name}</div><div style={{ fontSize: 12.5, color: 'var(--ink2)' }}>{c.maker}</div></div>
               </div>
               <span style={{ ...chip('none'), alignSelf: 'flex-start' }}>{t('即将支持', 'Coming soon')}</span>
@@ -89,7 +89,7 @@ function PlatformCard({ p, onOpen }: { p: Json; onOpen: () => void }) {
   return (
     <div style={card} data-platform={p.id}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-        <div aria-hidden="true" style={mono(p.color)}>{p.mono}</div>
+        <div aria-hidden="true" data-raw style={mono(p.color)}>{p.mono}</div>
         <div style={{ minWidth: 0 }}>
           <div style={{ fontWeight: 700 }}>{p.name}{p.rec ? <span style={{ ...chip('info'), marginLeft: 6, fontSize: 11 }}>{t('推荐', 'Recommended')}</span> : null}</div>
           <div style={{ fontSize: 12.5, color: 'var(--ink2)' }}>{p.region === 'cn' ? t('国内', 'China') : t('海外', 'Overseas')}{p.oauth ? t(' · 浏览器里登录，不用粘 Key', ' · sign in in the browser') : ''}</div>
@@ -129,7 +129,7 @@ function ConnectDialog({ p, st, onClose }: { p: Json; st: Json; onClose: () => v
   const signIn = async () => { setErr(''); const r = await post('ai/oauth/start', { platform: p.id }); if (r.error) setErr(r.error); else { setBusy('oauth'); window.open(r.url, '_blank', 'noopener'); } };
   const join = async () => {
     setBusy('join'); setErr('');
-    const r = await post('ai/join', { platform: p.id, key, makeMain, picks: picks.filter((x) => x.on).map(({ model, name, role }) => ({ model, name, role })) });
+    const r = await post('ai/join', { platform: p.id, key, makeMain, picks: picks.filter((x) => x.on).map(({ model, name, role }) => ({ model, name, role, vision: (models.find((m) => m.id === model) || {}).vision })) });
     setBusy('');
     if (r.error) setErr(r.error); else setDone(r);
   };
@@ -140,7 +140,7 @@ function ConnectDialog({ p, st, onClose }: { p: Json; st: Json; onClose: () => v
     <div id="aiDlg" role="dialog" aria-modal="true" aria-label={p.name} style={{ position: 'fixed', inset: 0, background: 'rgba(17,24,39,.35)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 200, padding: 16 }} onKeyDown={(e) => { if (e.key === 'Escape') onClose(); }}>
       <div style={{ width: 'min(640px, 100%)', maxHeight: '90vh', overflow: 'auto', background: 'var(--paper)', color: 'var(--ink)', borderRadius: 22, padding: 26, display: 'flex', flexDirection: 'column', gap: 18, boxShadow: '0 24px 60px rgba(17,24,39,.25)' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-          <div aria-hidden="true" style={mono(p.color, 44)}>{p.mono}</div>
+          <div aria-hidden="true" data-raw style={mono(p.color, 44)}>{p.mono}</div>
           <div><div style={{ fontSize: 19, fontWeight: 700 }}>{t('接入', 'Connect ')}{p.name}</div><div style={{ fontSize: 12.5, color: 'var(--ink2)' }}>{p.kind === 'agg' ? t('读出能用的模型，帮你配好一组队友', 'Lists the models and suggests a set of teammates') : t('加一位队友', 'Adds one teammate')}</div></div>
         </div>
 
@@ -172,8 +172,8 @@ function ConnectDialog({ p, st, onClose }: { p: Json; st: Json; onClose: () => v
             {(p.links || []).length ? <div style={{ display: 'flex', flexWrap: 'wrap', gap: 14, fontSize: 13 }}>{p.links.map((l: Json) => <a key={l.url} href={l.url} target="_blank" rel="noreferrer">{l.text}</a>)}</div> : null}
             {info ? (
               <>
-                <div style={{ ...chip('ok'), borderRadius: 10, padding: '8px 12px', fontSize: 13.5 }} data-raw>
-                  {t(`Key 有效 · 读到 ${info.count} 个聊天模型`, `Key works · ${info.count} chat models`)}{info.balance ? t(` · 余额 ${info.balance.currency === 'CNY' ? '¥' : info.balance.currency + ' '}${info.balance.amount}`, ` · balance ${info.balance.currency} ${info.balance.amount}`) : ''}
+                <div style={{ ...chip(info.catalog ? 'info' : 'ok'), borderRadius: 10, padding: '8px 12px', fontSize: 13.5 }} data-raw>
+                  {info.catalog ? t('这家平台不提供模型列表，先按官方文档里的常用型号配；Key 对不对，加进团队时会先试一句话', "This platform doesn't list its models, so these are the common ones from its docs; the key is checked when each teammate is tested") : t(`Key 有效 · 读到 ${info.count} 个聊天模型`, `Key works · ${info.count} chat models`)}{info.balance ? t(` · 余额 ${info.balance.currency === 'CNY' ? '¥' : info.balance.currency + ' '}${info.balance.amount}`, ` · balance ${info.balance.currency} ${info.balance.amount}`) : ''}
                 </div>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                   {picks.map((x, i) => (

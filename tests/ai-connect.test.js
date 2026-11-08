@@ -103,6 +103,10 @@ describe('接入 AI（5.2）', () => {
     assert.equal(again.count, 4);
     const helper = (await h.init()).members.find((m) => m.name === 'GLM');
     assert.equal(helper.role, 'helper');
+    // 平台列表里说了不能看图：就算发图不报错（假平台的千问收图），也照平台说的来（真机：deepseek-v4-pro）
+    const q = await h.post('ai/join', { platform: 'test', key: '', picks: [{ model: 'Qwen/Qwen9-Max', name: '千问', role: 'brain', vision: false }] });
+    assert.equal(q.results[0].ok, true);
+    assert.equal(q.results[0].vision, false);
   });
 
   it('浏览器登录（PKCE）：回来的 state 对了才收 Key，只能用一次', async () => {

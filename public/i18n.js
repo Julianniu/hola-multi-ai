@@ -410,6 +410,7 @@
     "这个群不能改成员": "This group's members can't be changed",
     // 5.1.12 界面精简
     "用量": "Usage",
+    "接入 AI": "Connect AI",
     "聊天区宽度": "Chat width",
     "正常": "Normal",
     "宽": "Wide",
