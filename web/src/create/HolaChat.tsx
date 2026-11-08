@@ -90,7 +90,7 @@ function Msg({ m, canvas, members, onNode }: { m: Json; canvas: string; members:
     <div className="row mem">
       <Still size={36} vendor={vendorOf(who)} />
       <div className="col">
-        <div className="meta"><span className="who">{name}</span><span>{new Date(m.ts).toTimeString().slice(0, 5)}</span></div>
+        <div className="meta"><span className={'who' + (m.from === settings.conclusionBy ? ' mname' : '')}>{name}</span><span>{new Date(m.ts).toTimeString().slice(0, 5)}</span></div>
         <div className="bubble">
           {running ? (m.draft ? <Md text={m.draft} /> : <div className="working"><span>{t('想画面中', 'Thinking')}</span><span className="beam" /></div>) : <Md text={m.text} />}
         </div>

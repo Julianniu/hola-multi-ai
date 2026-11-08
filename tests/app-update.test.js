@@ -35,7 +35,7 @@ describe('桌面版自动更新（真跑一遍）', { skip }, () => {
   async function launch() {
     const app = await pw._electron.launch({
       executablePath: electronPath, args: [ROOT], cwd: ROOT,
-      env: { ...process.env, HOLA_TEST_HIDDEN: '1', HOLA_DEMO_FAST: '1', PORT: String(await freePort()),
+      env: { ...process.env, HOLA_TEST_HIDDEN: '1', HOLA_DEMO_FAST: '1', HOLA_NO_GUIDE_ROUND: '1', PORT: String(await freePort()),
         HOLA_USER_DATA: path.join(dir, 'userdata'), HOLA_DATA_DIR: path.join(dir, 'data'), HOLA_WORKSPACE: path.join(dir, 'workspace'),
         TEAM_CONFIG: path.join(ROOT, 'demo', 'config.json'), // 用假队友，不调用真实 AI
         HOLA_UPDATE_URL: `http://127.0.0.1:${port}/latest`, HOLA_UPDATE_PUBKEY: key.publicKey.export({ type: 'spki', format: 'pem' }), HOLA_UPDATE_DELAY_MS: '300' },

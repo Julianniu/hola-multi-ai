@@ -1,3 +1,4 @@
+Copyright 2020 The Fraunces Project Authors (https://github.com/undercasetype/Fraunces), used for public/fonts/HolaSerif.woff2 (Latin subset)
 Copyright 2014-2021 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source'
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.

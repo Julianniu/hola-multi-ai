@@ -115,7 +115,7 @@ export function ChatSide({ modes }: { modes: ReactNode }) {
       </div>
       <div className="hubwrap">
         <button className={'hubcard' + (hc && hc.id === cur ? ' on' : '') + (hc && unread(hc) && !wait ? ' unread' : '') + (mainOff ? ' off' : '')} id="hubCard" type="button" title={mainOff ? tz(member(mainId()).problem || '不在线') : undefined} onClick={() => go(() => { A.openHub(); })}>
-          <span className="hcav" id="hubAv"><Av id={mainId()} size={64} busy={busyOf(mainId())} /></span><b id="hubName" data-raw>{mainName()}</b>
+          <span className="hcav" id="hubAv"><Av id={mainId()} size={64} busy={busyOf(mainId())} /></span><b id="hubName" className="mname" data-raw>{mainName()}</b>
           <span className="hcpend" id="hubPend" hidden={!wait}>{tz(wait + ' 件等你处理')}</span>
         </button>
         <RoutinesButton />
@@ -298,7 +298,7 @@ export function ChatMain() {
       <header>
         <button className="ibtn menu" id="menuBtn" aria-label={tz('收起 / 展开对话列表')} title={tz('收起 / 展开对话列表')} onClick={() => { if (matchMedia('(max-width:760px)').matches) { document.getElementById('side')!.classList.toggle('show'); return; } store.set('hola.sideOff', document.body.classList.toggle('side-off') ? '1' : ''); }}><Ic id="i-menu" /></button>
         <span className="hav" id="headAv">{head}</span>
-        <div className="ttl"><div className="title" id="title" data-raw>{lib ? tz(lib === 'images' ? '图片库' : '文件库') : title}</div></div>
+        <div className="ttl"><div className={'title' + (k === 'hub' && !lib ? ' mname' : '')} id="title" data-raw>{lib ? tz(lib === 'images' ? '图片库' : '文件库') : title}</div></div>
         {/* 老代码还给这两个按钮挂了点击：改名挪到侧栏 ⋯ 和设置里，技能库挪到"我"的菜单，按钮留着但不显示 */}
         <span style={{ display: 'none' }}><button id="editThread" type="button" /><button id="skillsBtn" type="button" /></span>
         <button className="hbtn" id="memBtn" title={tz('对话记忆')} aria-label={tz('对话记忆')}><Ic id="i-brain" /></button>

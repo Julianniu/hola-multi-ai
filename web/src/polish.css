@@ -79,3 +79,15 @@ body[data-width=normal] .seg2 [data-chatw=normal],body[data-width=wide] .seg2 [d
   #feed{padding-left:10px;padding-right:4px}
   #main>header{padding-top:12px;padding-bottom:10px}
 }
+
+/* ---------- 5.2.5 主脑的名字一律用衬线体（老板 2026-11-08）：英文是 HolaBot 标志同款 Fraunces（只裁了拉丁字母，31 KB），中文落到系统里的思源宋体 / 宋体 */
+@font-face{font-family:"Hola Serif";src:url("/fonts/HolaSerif.woff2") format("woff2");font-weight:400 700;font-display:swap;unicode-range:U+0020-007E,U+00A0-00FF,U+2010-203A,U+20AC}
+:root{--serif:"Hola Serif","Noto Serif SC","Source Han Serif SC","Songti SC","STSong","SimSun",Georgia,serif}
+.mname{font-family:var(--serif)!important;font-weight:600;letter-spacing:.005em;font-feature-settings:"lnum"}
+#hubName.mname{font-size:16px}
+#title.mname{font-size:17px}
+#cvTabHola.mname{font-weight:600}
+
+/* ---------- 左下角：模式切换把头像右边占满，三个按钮平分 */
+.sbot .modes{flex:1;min-width:0}
+.sbot .modes button{flex:1;width:auto}

@@ -72,7 +72,7 @@ export function SearchResults({ q, done }: { q: string; done: () => void }) {
       {res && !res.length ? <div className="phint">{tz('没找到')}</div> : null}
       {(res || []).map((r) => (
         <button key={r.conv + ':' + r.msg} type="button" className="shit" onClick={() => { go(r); done(); }}>
-          <span className="sl"><b data-raw>{r.kind === 'hub' ? mainName() : r.title}</b><span className="tm">{timeOf(r.ts)}</span></span>
+          <span className="sl"><b data-raw className={r.kind === 'hub' ? 'mname' : undefined}>{r.kind === 'hub' ? mainName() : r.title}</b><span className="tm">{timeOf(r.ts)}</span></span>
           <span className="sw"><em>{where(r)}</em><span data-raw>{r.from === 'boss' ? tz('你') : nameOf(r.from)}</span></span>
           <span className="sn" data-raw dangerouslySetInnerHTML={{ __html: marked(r.snippet, terms) }} />
         </button>

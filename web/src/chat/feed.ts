@@ -273,7 +273,7 @@ export function msgHTML(m: Json, conv?: string): string {
   const pf = C().profile;
   const bossPic = !memb && pf.avatar ? ` pic" style="background-image:url('${pf.avatar}')` : '';
   return `<div class="row ${memb ? 'mem' : 'boss'}${concl ? ' concl' : ''}${quietWait ? ' waiting' : ''}" data-conv="${conv || cur}" data-ts="${m.ts}"${quietWait ? ` data-wait="${esc(m.from)}"` : ''}${memb ? ` style="--mc:${colorOf(m.from)}"` : ''}><span class="av ${memb ? 'mem' : 'boss'}${bossPic}">${memb ? avStillHTML(m.from) : ''}</span><div class="col">
-    <div class="meta"><span class="who">${esc(nameOf(m.from))}</span>${tag ? `<span>${tag}</span>` : ''}${stance}${reviewTag}${(m.skills || []).map((k: Json) => `<span class="skilltag" data-openskill="${esc(k.id)}" title="用了技能库里的这个技能"><svg class="i"><use href="#i-book"/></svg><span data-raw>${esc(k.name)}</span></span>`).join('')}<span>${fmtTime(m.ts) + state}</span></div>
+    <div class="meta"><span class="who${isMain(m.from) ? ' mname' : ''}">${esc(nameOf(m.from))}</span>${tag ? `<span>${tag}</span>` : ''}${stance}${reviewTag}${(m.skills || []).map((k: Json) => `<span class="skilltag" data-openskill="${esc(k.id)}" title="用了技能库里的这个技能"><svg class="i"><use href="#i-book"/></svg><span data-raw>${esc(k.name)}</span></span>`).join('')}<span>${fmtTime(m.ts) + state}</span></div>
     ${files}${pre}${showBubble ? `<div class="bline"><div class="bubble${m.status === 'error' ? ' err' : ''}${!memb0 && viaIco ? ' has-via' : ''}">${body}${latest}${!memb0 ? viaIco : ''}</div>${more}</div>` : ''}${out}${proc}</div></div>`;
 }
 
@@ -412,7 +412,7 @@ export function updateTyping() {
   const keep = nearBottom();
   f.appendChild(box);
   if (keep) scrollDown();
-  const names = ids.map((id) => esc(isMain(id) ? mainName() : nameOf(id)));
+  const names = ids.map((id) => (isMain(id) ? '<b class="mname">' + esc(mainName()) + '</b>' : esc(nameOf(id))));
   box.innerHTML = `<span class="dots"><i></i><i></i><i></i></span><span data-raw>${names.slice(0, 3).join('、')}${names.length > 3 ? ' …' : ''}</span> <span>${EN() ? (names.length > 1 ? 'are typing…' : 'is typing…') : '正在输入…'}</span>`;
   box.hidden = false;
 }
@@ -509,7 +509,7 @@ async function loadFolds() {
   for (const t of j.tasks || []) {
     C().kids.set(t.id, t);
     const open = foldOpen.has(t.id);
-    const html = '<div class="fold" data-task="' + t.id + '" data-conv="' + t.id + '" data-created="' + (t.created || 0) + '"><button class="foldbtn" aria-expanded="' + open + '"><span>' + esc(t.messages.length + ' 条消息往来：') + '</span>' + stillImg(mainId(), 20) + '<b data-raw>' + esc(mainName()) + '</b><span class="fst">· ' + (F_ST[t.state] || '') + '</span><svg class="i chev' + (open ? ' up' : '') + '"><use href="#i-chev"/></svg></button><div class="foldbody"' + (open ? '' : ' hidden') + '>' + t.messages.map((m: Json) => msgHTML(m, t.id)).join('') + '</div></div>';
+    const html = '<div class="fold" data-task="' + t.id + '" data-conv="' + t.id + '" data-created="' + (t.created || 0) + '"><button class="foldbtn" aria-expanded="' + open + '"><span>' + esc(t.messages.length + ' 条消息往来：') + '</span>' + stillImg(mainId(), 20) + '<b class="mname" data-raw>' + esc(mainName()) + '</b><span class="fst">· ' + (F_ST[t.state] || '') + '</span><svg class="i chev' + (open ? ' up' : '') + '"><use href="#i-chev"/></svg></button><div class="foldbody"' + (open ? '' : ' hidden') + '>' + t.messages.map((m: Json) => msgHTML(m, t.id)).join('') + '</div></div>';
     const el = htmlEl(html);
     placeFold(el);
     el.querySelector('.foldbtn')!.addEventListener('click', () => {

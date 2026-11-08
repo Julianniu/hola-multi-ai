@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ReactFlow, ReactFlowProvider, Background, Controls, Handle, Position, NodeResizer, applyNodeChanges, applyEdgeChanges, addEdge, useReactFlow, type Node, type Edge, type NodeChange, type EdgeChange, type Connection, type NodeProps } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import { post, type Json } from '../api.ts';
-import { useT, t as tr } from '../store.ts';
+import { useT, t as tr, useStore } from '../store.ts';
 import { Icon, MercButton, MercBar } from '../ui/merc.tsx';
 import { ask } from '../ui/ask.ts';
 import { toast } from '../code/actions.ts';
@@ -269,12 +269,14 @@ export function Inspector() {
   const sel = useCreate((s) => s.sel);
   const tab = useCreate((s) => s.tab);
   const t = useT();
+  // 和主脑同名（设置 → 开会与干活 → 主脑的名字），用衬线体
+  const mainName = useStore((s) => (s.settings || {}).mainName) || 'Hola';
   useEffect(() => { if (sel) C().set({ tab: 'node' }); }, [sel]);
   if (settings || !id) return null;
   return (
-    <section className="split insp cvside" aria-label={tab === 'hola' ? 'Hola' : t('节点设置', 'Node settings')}>
+    <section className="split insp cvside" aria-label={tab === 'hola' ? mainName : t('节点设置', 'Node settings')}>
       <div className="cvtabs" role="tablist">
-        <button type="button" role="tab" id="cvTabHola" aria-selected={tab === 'hola'} className={tab === 'hola' ? 'on' : ''} onClick={() => C().set({ tab: 'hola' })}>Hola</button>
+        <button type="button" role="tab" id="cvTabHola" aria-selected={tab === 'hola'} className={'mname' + (tab === 'hola' ? ' on' : '')} onClick={() => C().set({ tab: 'hola' })} data-raw>{mainName}</button>
         <button type="button" role="tab" id="cvTabNode" aria-selected={tab !== 'hola'} className={tab !== 'hola' ? 'on' : ''} onClick={() => C().set({ tab: 'node' })}>{t('节点设置', 'Node settings')}</button>
       </div>
       {tab === 'hola' ? <HolaChat /> : <NodePanel />}
