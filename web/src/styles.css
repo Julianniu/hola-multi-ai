@@ -434,3 +434,4 @@ header .hav:has(.hlights){width:auto;height:auto}
   #guide .gd-prefs{padding-left:0}
   #guide .gd-h1{font-size:24px}
 }
+#guide .gd-pair{font-size:30px;font-weight:700;letter-spacing:8px;font-variant-numeric:tabular-nums;color:var(--btn)}

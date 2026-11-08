@@ -1,5 +1,6 @@
 // HolaBot 5.2.2 · 首次使用指引（老板在 Mac 上做的原型 https://claude.ai/artifact/SmPkkmCDdtJywc7SJXTB9W）
-// 三步：① 认识 HolaBot ② 你的资料 ③ 接入 AI（电脑上已经有 AI 工具 → 直接用；什么都没装 → 粘一个聚合平台的 Key，或一键安装）。
+// 四步：① 认识 HolaBot ② 你的资料 ③ 接入 AI（电脑上已经有 AI 工具 → 直接用；什么都没装 → 粘一个聚合平台的 Key，或一键安装）
+// ④ 钉钉、飞书（原型里没有，老板 2026-11-08 加的："引导还有钉钉和飞书那一页要做"；和 设置 → 连接 用同一套接口，只放最短的那条路）。
 // 什么时候出现：后台 settings.guide === 'pending'（这台电脑上第一次登录、新注册或还没有能干活的队友时，由 /api/account/verify 打开；
 // 设置 → 账号 → 再看一遍也会打开）。每一步都能跳过，跳过 / 看完都记成 done，以后不再弹。
 import { useEffect, useRef, useState } from 'react';
@@ -48,7 +49,8 @@ function Guide() {
     if (step === 2 && saveProfile) await saveProfile();
     setStep(step + 1);
   };
-  const STEPS = [t('认识 HolaBot', 'Meet HolaBot'), t('你的资料', 'About you'), t('接入 AI', 'Connect AI')];
+  const STEPS = [t('认识 HolaBot', 'Meet HolaBot'), t('你的资料', 'About you'), t('接入 AI', 'Connect AI'), t('钉钉、飞书', 'DingTalk & Feishu')];
+  const last = step === STEPS.length;
   return (
     <div id="guide" role="dialog" aria-modal="true" aria-label={t('首次使用指引', 'Getting started')} data-step={step}>
       <div className="gd-card">
@@ -61,16 +63,16 @@ function Guide() {
               </li>
             ))}
           </ol>
-          <span className="gd-skipall">{step < 3 ? <button type="button" className="lnk" id="gdSkipAll" onClick={finish}>{t('跳过指引', 'Skip')}</button> : null}</span>
+          <span className="gd-skipall">{!last ? <button type="button" className="lnk" id="gdSkipAll" onClick={finish}>{t('跳过指引', 'Skip')}</button> : null}</span>
         </div>
         <div className="gd-body">
-          {step === 1 ? <Intro /> : step === 2 ? <Profile onSaver={(f) => setSaveProfile(() => f)} /> : <Connect />}
+          {step === 1 ? <Intro /> : step === 2 ? <Profile onSaver={(f) => setSaveProfile(() => f)} /> : step === 3 ? <Connect /> : <Office />}
         </div>
         <div className="gd-foot">
           {step > 1 ? <button type="button" className="lnk gd-back" onClick={() => setStep(step - 1)}>‹ {t('上一步', 'Back')}</button> : <span />}
           <span className="gd-acts">
             <span className="gd-count"><Count step={step} /></span>
-            {step < 3 ? <>
+            {!last ? <>
               <button type="button" className="btn" id="gdSkip" onClick={() => setStep(step + 1)}>{t('跳过', 'Skip')}</button>
               <button type="button" className="btn pri" id="gdNext" onClick={next}>{t('下一步', 'Next')}</button>
             </> : <>
@@ -87,7 +89,7 @@ function Guide() {
 function Count({ step }: { step: number }) {
   const t = useT();
   const n = useStore((s) => (s.members || []).filter((m: Json) => m.online).length);
-  if (step < 3) return <>{t(`第 ${step} 步，共 3 步`, `Step ${step} of 3`)}</>;
+  if (step !== 3) return <>{t(`第 ${step} 步，共 4 步`, `Step ${step} of 4`)}</>;
   return <>{n ? t(`已有 ${n} 位队友可以干活`, `${n} teammate${n > 1 ? 's' : ''} ready to work`) : t('还没有能干活的队友', 'No teammate ready yet')}</>;
 }
 
@@ -384,6 +386,91 @@ function QuickKey({ p, mainOnline }: { p: Json; mainOnline: boolean }) {
           </div>
         </div>
       )}
+    </div>
+  );
+}
+
+// ④ 钉钉、飞书：和 设置 → 连接 里飞书卡 / 钉钉卡（feishu.ts）同一套接口，只放最短的那条路：
+// 飞书 = 装命令行 → 扫码建机器人 → 私聊机器人发配对码（之后还能授权 @我、私聊我的消息）；钉钉 = 装命令行 → 扫码登录（登录好就自动开始接 @我、私聊我、DING）。
+// 填企业自建应用的钥匙、什么时候发到飞书、自动回复这些留在设置里（老板定过：回复都等他点头）。
+function Office() {
+  const t = useT();
+  const [fs, setFs] = useState<Json | null>(null);
+  const [ib, setIb] = useState<Json | null>(null);
+  const [busy, setBusy] = useState('');
+  const [err, setErr] = useState('');
+  useEffect(() => {
+    Promise.all([get('feishu'), get('inbox')]).then(([a, b]) => { setFs(a); setIb(b); }).catch(() => {});
+    return onEvent((ev) => {
+      if (ev.type === 'feishu' && ev.feishu) { setFs(ev.feishu); get('inbox').then(setIb).catch(() => {}); }
+      if (ev.type === 'inbox' && ev.inbox) setIb(ev.inbox);
+    });
+  }, []);
+  // 点了按钮：发请求，带回来的状态直接换上；有网址（扫码页、授权页）就在浏览器里打开
+  const run = async (k: string, path: string, body: Json = {}) => {
+    setBusy(k); setErr('');
+    try {
+      const j = await post(path, body);
+      if (j.feishu) setFs(j.feishu);
+      if (j.inbox) setIb(j.inbox);
+      if (j.error) setErr(j.error);
+      if (j.url) window.open(j.url, '_blank', 'noopener');
+    } catch (e: any) { setErr(String((e && e.message) || e)); } finally { setBusy(''); }
+  };
+  if (!fs || !ib) return <div style={sub}>{t('Hola 正在看你电脑上的飞书、钉钉…', 'Hola is checking Feishu and DingTalk on this computer…')}</div>;
+  const ding = ib.dingtalk || {}, cfg = ib.cfg || {};
+  const me = ib.feishu && ib.feishu.me, au = ib.feishu && ib.feishu.auth;
+  const btn = (k: string, label: string, onClick: () => void, pri = true) => <button type="button" className={pri ? 'btn pri' : 'btn'} data-office={k} disabled={!!busy} onClick={onClick}>{busy === k ? t('请稍等…', 'One moment…') : label}</button>;
+  const link = (url: string, label: string) => <a className="btn pri" href={url} target="_blank" rel="noopener noreferrer">{label}</a>;
+  const done = (text: string) => <div style={ok}><Tick />{text}</div>;
+  const note = (text: string) => <div style={{ fontSize: 13, lineHeight: 1.6, color: 'var(--ink2)' }}>{text}</div>;
+
+  // 飞书：每次只给下一步
+  let fsNow: React.ReactNode;
+  const c = fs.creating;
+  if (!fs.installed) fsNow = <>{note(t('先装飞书官方的命令行工具，装一次就行。', "First install Feishu's official command-line tool, once."))}<div>{fs.installing ? note(t('正在安装…', 'Installing…')) : btn('fsInstall', t('一键安装', 'Install'), () => run('fsInstall', 'feishu/install'))}</div></>;
+  else if (!fs.app) fsNow = c && !c.done && c.url
+    ? <>{note(t('打开授权页，用飞书扫码确认，HolaBot 会自动建好你的机器人。', 'Open the page and confirm with Feishu; HolaBot creates your bot.'))}<div style={{ display: 'flex', gap: 8 }}>{link(c.url, t('打开授权页', 'Open the page'))}{btn('fsCancel', t('取消', 'Cancel'), () => run('fsCancel', 'feishu/create/cancel'), false)}</div></>
+    : <>{note(t('用飞书扫一下码，HolaBot 自动给你建一个机器人，不用去开发者后台。', 'Scan with Feishu and HolaBot creates a bot for you, no developer console needed.'))}<div>{btn('fsCreate', t('用飞书扫码，新建我的机器人', 'Scan with Feishu to create my bot'), () => run('fsCreate', 'feishu/create'))}</div></>;
+  else if (!fs.bound) fsNow = <>{note(t('在飞书里找到你的机器人，私聊发这 6 位数字，就绑好了。只有你能使唤它。', 'Find your bot in Feishu and DM it these 6 digits. Only you can use it.'))}<div className="gd-pair" data-raw>{fs.pair}</div></>;
+  else fsNow = <>
+    {done(t('已绑定：在飞书里私聊机器人，就是在跟 Hola 说话', "Linked: DM the bot in Feishu and you're talking to Hola"))}
+    {me && cfg.feishu ? done(t('@你、私聊你的消息也交给 Hola 了', 'Messages that @ or DM you go to Hola too'))
+      : au && !au.done && au.url ? <>{note(t('打开授权页，用飞书确认：', 'Open the page and confirm in Feishu:'))}<div>{link(au.url, t('打开授权页', 'Open the page'))}</div></>
+      : <>{note(t('可选：别人 @你、私聊你的消息也交给 Hola 整理（要以你本人的身份授权）。', 'Optional: let Hola sort messages that @ or DM you (needs your own authorization).'))}<div>{me ? btn('fsInbox', t('开启', 'Turn on'), () => run('fsInbox', 'inbox/set', { feishu: true }), false) : btn('fsAuth', t('授权读取', 'Authorize'), () => run('fsAuth', 'inbox/feishu-auth'), false)}</div></>}
+  </>;
+
+  // 钉钉：装好、扫码登录，登录好就自动开始接消息
+  let dingNow: React.ReactNode;
+  const l = ding.login;
+  if (!ding.installed) dingNow = <>{note(t('先装钉钉官方的命令行工具。它比较大，要装几分钟，可以先去做别的。', "First install DingTalk's official command-line tool. It's large and takes a few minutes; you can carry on meanwhile."))}<div>{ding.installing ? note(t('正在安装…', 'Installing…')) : btn('dingInstall', t('一键安装', 'Install'), () => run('dingInstall', 'inbox/ding/install'))}</div></>;
+  else if (!ding.loggedIn) dingNow = l && !l.done && l.url
+    ? <>{note(t('打开登录页，用钉钉扫码确认：', 'Open the sign-in page and confirm with DingTalk:'))}<div>{link(l.url, t('打开登录页', 'Open sign-in'))}</div></>
+    : <>{note(t('用你自己的钉钉账号扫码登录。', 'Sign in with your own DingTalk account.'))}<div>{btn('dingLogin', t('用钉钉扫码登录', 'Sign in with DingTalk'), () => run('dingLogin', 'inbox/ding/login'))}</div></>;
+  else if (!cfg.dingtalk) dingNow = <>{done(t('已登录', 'Signed in'))}<div>{btn('dingOn', t('开始接消息', 'Turn on'), () => run('dingOn', 'inbox/set', { dingtalk: true }))}</div></>;
+  else dingNow = done(t('已连上：@你、私聊你、DING 你的消息交给 Hola 了', 'Connected: messages that @, DM or DING you go to Hola'));
+
+  const card = (id: string, logo: string, name: string, what: string, now: React.ReactNode) => (
+    <div style={{ ...box, flex: '1 1 0', gap: 14 }} data-office-card={id}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+        <img src={logo} alt="" width={42} height={42} style={{ borderRadius: 12, flex: 'none' }} />
+        <span style={{ fontSize: 17, fontWeight: 700 }}>{name}</span>
+      </div>
+      <div style={{ fontSize: 14, lineHeight: 1.65 }}>{what}</div>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: 'auto' }}>{now}</div>
+    </div>
+  );
+  return (
+    <div className="gd-connect gd-office">
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+        <h1 className="gd-h1 sm">{t('不在电脑前，也能找 Hola', "Reach Hola when you're away from your desk")}</h1>
+        <p style={sub}>{t('连上你平时用的飞书或钉钉，在手机上就能派活、收结果；找你的消息 Hola 先帮你整理，回复先起草好，等你点头才发。都可以跳过，以后在 设置 → 连接 里再弄。', 'Link the Feishu or DingTalk you already use: hand out work and get results from your phone; Hola sorts the messages for you and drafts replies that wait for your OK. Both optional; set them up later in Settings → Connections.')}</p>
+      </div>
+      <div className="gd-split">
+        {card('feishu', '/apps/feishu.png', t('飞书', 'Feishu'), t('在飞书里私聊你的机器人，就是在跟 Hola 说话：派活、问进度，结果和提醒也发到飞书。', 'DM your bot in Feishu to talk to Hola: hand out work, check progress, and get results and reminders there.'), fsNow)}
+        {card('dingtalk', '/apps/dingtalk.png', t('钉钉', 'DingTalk'), t('同事 @你、私聊你、DING 你，Hola 帮你汇总成几句话，该回的先写好草稿。', 'When colleagues @, DM or DING you, Hola sums it up in a few lines and drafts the replies.'), dingNow)}
+      </div>
+      {err ? <div style={{ color: 'var(--bad)', fontSize: 13 }} data-raw>{err}</div> : null}
     </div>
   );
 }

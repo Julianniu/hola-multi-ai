@@ -683,7 +683,7 @@ describe('桌面版', { skip }, () => {
     await page.waitForSelector('body[data-ready="1"]', { timeout: 30000 });
   });
 
-  it('5.2.2 首次使用指引：三步走完；资料只存动过的；英文界面没有漏翻；看完不再弹', { skip: !WEB && '指引只在新页面上' }, async () => {
+  it('5.2.2 首次使用指引：四步走完；资料只存动过的；英文界面没有漏翻；看完不再弹', { skip: !WEB && '指引只在新页面上' }, async () => {
     const before = await page.evaluate(() => ({ ...S.profile }));
     await page.evaluate(async () => { await api('settings', { guide: 'pending' }); });
     await page.waitForSelector('#guide[data-step="1"]');
@@ -706,6 +706,11 @@ describe('桌面版', { skip }, () => {
     const after = await page.evaluate(() => ({ ...S.profile }));
     assert.equal(after.detail || '', before.detail || '', '没点的偏好不存（默认一个都不选）');
     assert.equal(after.bio || '', before.bio || '', '没动的文字不改');
+    // ④ 钉钉、飞书：两张卡都画出来，各自给出下一步
+    await page.click('#gdNext');
+    await page.waitForSelector('#guide[data-step="4"] .gd-office [data-office-card="dingtalk"]');
+    assert.ok(await page.$('#guide [data-office-card="feishu"] :is(button, a, .gd-pair, svg)'), '飞书卡有下一步');
+    await noChinese();
     await page.click('#gdStart');
     await page.waitForSelector('#guide', { state: 'detached' });
     assert.equal(await page.evaluate(() => S.settings.guide), 'done');
