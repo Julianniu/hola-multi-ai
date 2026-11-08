@@ -1,0 +1,81 @@
+/* ================================================================ 5.2.3 流畅度和细节（老板 2026-11-08："任何卡顿都不能有……整体要流畅，细节该做好的就做好"）
+   动效统一：出现 / 收起 150–250 ms，同一条缓动曲线；系统里打开"减少动态效果"时，app.css 第 92 行已经把所有动画、过渡关掉 */
+:root{--ease:cubic-bezier(.2,.8,.2,1);--ease-out:cubic-bezier(.16,1,.3,1);--t-fast:.15s;--t:.2s;--t-slow:.25s}
+
+/* 长对话：顶上"更早的消息"（翻到附近自动补上） */
+#feed>.fmore{display:flex;justify-content:center;padding:4px 0 14px}
+#feed>.fmore .btn{color:var(--ink3)}
+/* 换对话：整块淡入，不闪 */
+#feed.swap{animation:feedIn var(--t) var(--ease) both}
+@keyframes feedIn{from{opacity:0}to{opacity:1}}
+
+/* 编程、创作第一次打开时下载编辑器 / 画布：先放几条会呼吸的灰条，不是一片空白 */
+.skel{display:flex;flex-direction:column;gap:10px;padding:14px}
+.skel i{display:block;height:14px;border-radius:7px;background:var(--wash2);animation:skel 1.2s ease-in-out infinite alternate}
+.skel i:nth-child(2){width:72%}.skel i:nth-child(3){width:86%}.skel i:nth-child(4){width:58%}
+.skel-main .skel{max-width:520px;margin:56px auto 0;width:100%}
+.skel-main .skel i{height:16px}
+@keyframes skel{from{opacity:.45}to{opacity:1}}
+
+/* 聊天记录里的静止头像：着色器编好前是空位，编好后淡入（不再为了它卡住整页） */
+img.avst{transition:opacity var(--t) var(--ease)}
+img.avst.pend{opacity:0}
+
+/* ---------- 新出现的东西：淡入 + 往上浮一点（整条消息重画时不重播，见 feed.ts markEnter） */
+#feed .enter,#typing.enter{animation:msgIn var(--t-slow) var(--ease-out) both}
+@keyframes msgIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+/* 开页面：侧栏、主区浮上来（以前 0.8 秒，太慢），从编程 / 创作切回来也一样 */
+body[data-ready] aside,body[data-ready] main{animation-duration:.35s}
+
+/* ---------- 弹出的菜单：从按钮那边轻轻展开 */
+.popmenu:not([hidden]){animation:menuIn var(--t-fast) var(--ease-out) both;transform-origin:top left}
+#meMenu:not([hidden]){transform-origin:bottom left}
+#plusMenu:not([hidden]){transform-origin:top right}
+@keyframes menuIn{from{opacity:0;transform:translateY(-4px) scale(.97)}to{opacity:1;transform:none}}
+#meMenu:not([hidden]){animation-name:menuUp}
+@keyframes menuUp{from{opacity:0;transform:translateY(4px) scale(.97)}to{opacity:1;transform:none}}
+/* 顶栏"这个对话的文件" */
+.fpanel{animation:menuIn var(--t) var(--ease-out) both;transform-origin:top right}
+/* 弹窗、设置页：统一 0.2–0.25 秒 */
+dialog[open]{animation-duration:var(--t-slow)}
+body[data-ready].view-set .setpage{animation-duration:var(--t-slow)}
+.drawer{transition-duration:var(--t-slow)}
+
+/* ---------- 动态、邮箱：和别的面板一样四个圆角、离窗口边一道缝，从右边滑进来 */
+.rtwrap{animation:fadeIn var(--t) var(--ease) both}
+.rtpanel{margin:10px;height:calc(100% - 20px);border-radius:20px;overflow:hidden;box-shadow:0 0 0 .5px var(--ring),var(--floatSh,-8px 0 30px rgba(15,23,42,.12));animation:slideIn var(--t-slow) var(--ease-out) both}
+@keyframes fadeIn{from{opacity:0}to{opacity:1}}
+@keyframes slideIn{from{opacity:0;transform:translateX(24px)}to{opacity:1;transform:none}}
+.mlwrap .mlbox{animation:popIn var(--t-slow) var(--ease-out) both}
+@keyframes popIn{from{opacity:0;transform:translateY(8px) scale(.98)}to{opacity:1;transform:none}}
+#aiDlg>*{animation:popIn var(--t-slow) var(--ease-out) both}
+#aiDlg{animation:fadeIn var(--t) var(--ease) both}
+
+/* ---------- 首次使用指引：换一步时内容淡入 */
+#guide{animation:fadeIn var(--t-slow) var(--ease) both}
+
+/* ---------- 侧栏：选中、悬停的底色过渡短一点，点下去有回弹 */
+.conv,.hubcard{transition:background var(--t-fast) var(--ease),color var(--t-fast) var(--ease),box-shadow var(--t) var(--ease),transform .3s cubic-bezier(.34,1.56,.64,1)}
+.conv:active,.hubcard:active{transform:scale(.985)}
+/* 未读红点出现时弹一下 */
+.udot{animation:dotIn .3s cubic-bezier(.34,1.56,.64,1) both}
+@keyframes dotIn{from{transform:scale(0)}to{transform:none}}
+
+/* ---------- 设置 → 聊天区宽度：当前选中的那个要标出来（以前设置页晚于按钮状态装上，三个都不亮） */
+body[data-width=normal] .seg2 [data-chatw=normal],body[data-width=wide] .seg2 [data-chatw=wide],body[data-width=full] .seg2 [data-chatw=full]{background:var(--sel);color:var(--ink);font-weight:600;box-shadow:var(--selSh)}
+.seg2 button{transition:background var(--t-fast) var(--ease),color var(--t-fast) var(--ease),box-shadow var(--t-fast) var(--ease)}
+
+/* ---------- 键盘操作：能按的都有清楚的焦点框（鼠标点不出现） */
+.conv:focus-visible,.hubcard:focus-visible,.popmenu button:focus-visible,.seg2 button:focus-visible,.btn:focus-visible,.ibtn:focus-visible,.hbtn:focus-visible{outline:2px solid var(--accent,#2563EB);outline-offset:2px}
+
+/* ---------- 滚动条：细、跟主题走，平时淡、移上去才明显 */
+#scroll,.convs,.setbody,.rtbody,.fplist{scrollbar-width:thin;scrollbar-color:color-mix(in srgb,var(--ink3) 45%,transparent) transparent}
+#scroll:hover,.convs:hover,.setbody:hover,.rtbody:hover{scrollbar-color:color-mix(in srgb,var(--ink3) 75%,transparent) transparent}
+/* 聊天记录：新消息出现时内容不跟着跳（浏览器自己的滚动锚定照旧，往上补老消息时我们自己保持位置） */
+#scroll{overscroll-behavior:contain}
+
+/* ---------- 窄窗口（侧栏收起）：头像不贴边、顶栏头像不被切 */
+@media (max-width:760px){
+  #feed{padding-left:10px;padding-right:4px}
+  #main>header{padding-top:12px;padding-bottom:10px}
+}

@@ -25,7 +25,7 @@
     '切换深浅色': 'Toggle dark mode', '对话列表': 'Chats', '队友状态': 'Teammate status',
     '检查中': 'Checking', '检查中…': 'Checking…', '对话记忆': 'Memory', '文件夹': 'Folder',
     '添加图片或文件': 'Add images or files', '说说要做什么，@ 谁就让谁来': 'Describe the task. @ someone to assign it',
-    '叫停': 'Stop', '发送': 'Send', '关闭': 'Close', '还没有对话': 'No chats yet', '今天': 'Today', '更早': 'Earlier',
+    '叫停': 'Stop', '发送': 'Send', '关闭': 'Close', '还没有对话': 'No chats yet', '今天': 'Today', '更早': 'Earlier', '更早的消息': 'Earlier messages',
     '删除对话': 'Delete chat', '刚刚': 'just now',
     // 项目
     '项目': 'Projects', '新建项目': 'New project', '编辑项目': 'Edit project', '在这个项目里新建任务': 'New task in this project',

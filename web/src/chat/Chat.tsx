@@ -269,15 +269,17 @@ export function ChatMain() {
   }, []);
   useEffect(() => { renderFeed(); }, []);
   useEffect(() => { setFiles(false); }, [cur]);
-  const k = conv && conv.kind;
-  useEffect(() => { document.body.dataset.kind = k || ''; return () => { document.body.dataset.kind = ''; }; }, [k]);
   const cs = convs.find((x) => x.id === cur);
+  // 换对话时新对话还在加载（conv 还是空的）：顶栏先用列表里的名字、种类，不闪成"HolaBot"
+  const cv: Json | null = conv || (cs ? cs : null);
+  const k = cv && cv.kind;
+  useEffect(() => { document.body.dataset.kind = k || ''; return () => { document.body.dataset.kind = ''; }; }, [k]);
   const running = !!(cs && cs.running);
   // 顶部和输入框：跟着对话种类变（5.1.12 去掉了标题下面那行说明，输入框只留「跟谁说…」）
-  let title = conv ? conv.title : 'HolaBot', ph = '说点什么…', head: ReactNode = null;
+  let title = cv ? cv.title : 'HolaBot', ph = '说点什么…', head: ReactNode = null;
   if (k === 'hub') { title = mainName(); head = <Av id={mainId()} size={36} busy={busyOf(mainId())} />; ph = '跟 ' + mainName() + ' 说…'; }
-  else if (k === 'dm') { const m = member(conv!.peer); title = m.name; head = <Av id={conv!.peer} size={36} busy={busyOf(conv!.peer)} />; ph = '跟 ' + m.name + ' 说…'; }
-  else if (k === 'group') { head = <HeadLights conv={conv!} />; ph = '在群里说…'; }
+  else if (k === 'dm') { const m = member(cv!.peer); title = m.name; head = <Av id={cv!.peer} size={36} busy={busyOf(cv!.peer)} />; ph = '跟 ' + m.name + ' 说…'; }
+  else if (k === 'group') { head = <HeadLights conv={cv!} />; ph = '在群里说…'; }
   else if (conv && !lib) head = <HeadLights conv={conv} />;
   const canSend = !!(text.trim() || pending.some((p) => p.done)) && !pending.some((p) => !p.done);
   const grow = () => { const el = input.current; if (!el) return; el.style.height = 'auto'; el.style.height = Math.min(el.scrollHeight, 220) + 'px'; };

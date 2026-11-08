@@ -100,11 +100,18 @@ export const MIME = {
   '.webm': 'video/webm', '.mov': 'video/quicktime', '.m4v': 'video/mp4', '.m4a': 'audio/mp4', '.ogg': 'audio/ogg', '.aac': 'audio/aac', '.flac': 'audio/flac',
 };
 
-export function sendFile(res, file, download, trusted, req?) {
+// cache：平时 no-store（文件名不变、更新后要马上换新）；/web/assets 里的文件名带内容指纹，可以长期缓存（immutable）；
+// 字体、应用图标用 no-cache + ETag：每次问一下有没有变，没变就 304，不用再传一遍（字体 2 MB）
+export function sendFile(res, file, download, trusted, req?, cache?: string) {
   fs.stat(file, (err, st) => {
     if (err || !st.isFile()) { res.writeHead(404); return res.end('not found'); }
     const ext = path.extname(file).toLowerCase();
-    const headers = { 'Content-Type': MIME[ext] || 'application/octet-stream', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Accept-Ranges': 'bytes' };
+    const headers = { 'Content-Type': MIME[ext] || 'application/octet-stream', 'Cache-Control': cache || 'no-store', 'X-Content-Type-Options': 'nosniff', 'Accept-Ranges': 'bytes' };
+    if (cache) {
+      const tag = '"' + st.size.toString(36) + '-' + Math.floor(st.mtimeMs).toString(36) + '"';
+      headers['ETag'] = tag;
+      if (req && req.headers['if-none-match'] === tag) { res.writeHead(304, headers); return res.end(); }
+    }
     if (!trusted && (ext === '.html' || ext === '.svg')) headers['Content-Security-Policy'] = "sandbox; default-src 'none'; img-src * data:; style-src 'unsafe-inline'";
     if (download || !MIME[ext]) headers['Content-Disposition'] = `attachment; filename*=UTF-8''${encodeURIComponent(path.basename(file))}`;
     // 支持分段读取，视频才能拖动进度条

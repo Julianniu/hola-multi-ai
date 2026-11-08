@@ -290,7 +290,7 @@ export function convMsgs(conv: string): Json[] | null {
   if (conv === st.cur) return st.conv && st.conv.messages;
   const k = st.kids.get(conv); return k ? (k.messages || (k.messages = [])) : null;
 }
-function meetBlockHTML(k: Json) { return '<div class="meet" data-meet="' + k.id + '" data-conv="' + k.id + '"><div class="mtopic"><span>议题</span><b data-raw>' + esc(k.title || '') + '</b><small>' + timeOf(k.created) + '</small></div><div class="mfeed"></div></div>'; }
+function meetBlockHTML(k: Json, inner = '') { return '<div class="meet" data-meet="' + k.id + '" data-conv="' + k.id + '"><div class="mtopic"><span>议题</span><b data-raw>' + esc(k.title || '') + '</b><small>' + timeOf(k.created) + '</small></div><div class="mfeed">' + inner + '</div></div>'; }
 function feedFor(conv: string): HTMLElement {
   const st = C();
   if (conv === st.cur || !st.kids.has(conv) || !st.conv || st.conv.kind !== 'group') return feedEl();
@@ -298,27 +298,106 @@ function feedFor(conv: string): HTMLElement {
   if (!box) { feedEl().appendChild(htmlEl(meetBlockHTML(st.kids.get(conv)!))); box = feedEl().querySelector('.meet[data-meet="' + conv + '"] .mfeed') as HTMLElement; }
   return box;
 }
-export function ensureMeetBlock(conv: string) { const g = feedEl().querySelector('.ghint'); if (g) g.remove(); feedFor(conv); }
+export function ensureMeetBlock(conv: string) { const g = feedEl().querySelector('.ghint'); if (g) g.remove(); hiddenMeets.delete(conv); feedFor(conv); }
+
+// ---------------------------------------------------------------- 长对话只画最近的一段（5.2.3 流畅度）
+// 老板的主脑私聊有上千条消息：一次全画出来要 1~2 秒、整页几万个节点（打开设置、切回来都卡）。
+// 先画最后 WIN 条，往上翻到顶时再一段段补上（位置不跳）。没画出来的消息有更新时只改数据，不往页面上放
+const WIN = 60, MORE = 50;
+type Entry = { ts: number; m?: Json; conv?: string; k?: Json };
+let older: Entry[] = [];
+const hidden = new Set<string>(), hiddenMeets = new Set<string>();
+const weight = (e: Entry) => (e.k ? Math.max(1, (e.k.messages || []).length) : 1);
+// 一次拼好一段网页、一次放上去（以前一条一条放，每放一条就量一次高度，几百条就排几百次版）
+function drawEntries(list: Entry[], atStart: boolean): HTMLElement[] {
+  const f = feedEl();
+  if (!f || !list.length) return [];
+  const w = document.createElement('div');
+  w.innerHTML = list.map((e) => (e.k ? meetBlockHTML(e.k, (e.k.messages || []).map((m: Json) => msgHTML(m, e.k!.id)).join('')) : msgHTML(e.m!, e.conv))).join('');
+  translateIn(w);
+  const els = [...w.children] as HTMLElement[];
+  els.forEach((el, i) => {
+    const e = list[i];
+    if (e.k) {
+      hiddenMeets.delete(e.k.id);
+      const kids = el.querySelector('.mfeed')!.children;
+      (e.k.messages || []).forEach((m: Json, j: number) => { const key = e.k!.id + ':' + m.id; hidden.delete(key); nodes.set(key, kids[j] as HTMLElement); });
+    } else { const key = (e.conv || C().cur) + ':' + e.m!.id; hidden.delete(key); nodes.set(key, el); }
+  });
+  const frag = document.createDocumentFragment();
+  frag.append(...els);
+  const more = f.querySelector(':scope > .fmore');
+  if (atStart) f.insertBefore(frag, more ? more.nextSibling : f.firstChild); else f.appendChild(frag);
+  for (const el of els) scan(el);
+  return els;
+}
+let moreIO: IntersectionObserver | null = null;
+function syncMore() {
+  const f = feedEl();
+  let box = f.querySelector(':scope > .fmore') as HTMLElement | null;
+  if (!older.length) { if (box) box.remove(); return; }
+  if (!box) {
+    box = document.createElement('div'); box.className = 'fmore';
+    box.innerHTML = `<button type="button" class="btn ghost small">${tz('更早的消息')}</button>`;
+    box.querySelector('button')!.addEventListener('click', () => loadOlder());
+    f.insertBefore(box, f.firstChild);
+  }
+  if (!moreIO) moreIO = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) requestAnimationFrame(() => loadOlder()); }, { root: scroller(), rootMargin: '800px 0px 0px 0px' });
+  moreIO.disconnect(); moreIO.observe(box);
+}
+export function loadOlder(n = MORE) {
+  if (!older.length) return;
+  const s = scroller();
+  let k = older.length, w = 0;
+  while (k > 0 && w < n) { k--; w += weight(older[k]); }
+  const chunk = older.splice(k);
+  const before = s.scrollHeight, top = s.scrollTop;
+  drawEntries(chunk, true);
+  placeFolds();
+  s.scrollTop = top + (s.scrollHeight - before);
+  syncMore();
+}
+// 搜索结果、引用跳转要找的那条可能还没画：往上补到它出现为止
+export function revealMsg(ts: number) {
+  const sel = '.row[data-ts="' + Number(ts) + '"]';
+  while (!feedEl().querySelector(sel) && older.length) loadOlder(MORE * 4);
+  return feedEl().querySelector(sel) as HTMLElement | null;
+}
 
 export function putMsg(m: Json, stick?: boolean, conv?: string) {
   const st = C();
   if (!st.conv || !feedEl()) return;
   conv = conv || st.cur || '';
-  const keep = stick || nearBottom();
-  if (feedEl().querySelector('.empty')) feedEl().innerHTML = '';
   const list = convMsgs(conv); if (!list) return;
   const i = list.findIndex((x) => x.id === m.id); if (i >= 0) list[i] = m; else list.push(m);
+  const key = conv + ':' + m.id;
+  // 还没画出来的老消息 / 老会议：只改数据，等翻上去再画
+  if (hidden.has(key) || hiddenMeets.has(conv)) return;
+  const keep = stick || nearBottom();
+  if (feedEl().querySelector('.empty')) feedEl().innerHTML = '';
   const el = htmlEl(msgHTML(m, conv));
-  const key = conv + ':' + m.id, old = nodes.get(key);
+  const old = nodes.get(key);
   if (old && old.isConnected) {
     const od = old.querySelector('details.proc') as HTMLDetailsElement | null, nd = el.querySelector('details.proc') as HTMLDetailsElement | null;
     if (od && nd) { nd.open = od.open; (nd.querySelector('.steps') as HTMLElement).scrollTop = (od.querySelector('.steps') as HTMLElement).scrollTop; }
+    markEnter(old, el);
     old.replaceWith(el);
-  } else feedFor(conv).appendChild(el);
+  } else { if (!el.hidden) el.classList.add('enter'); feedFor(conv).appendChild(el); }
   nodes.set(key, el);
   scan(el);
   if (keep) scrollDown();
   typingSoon();
+}
+// 5.2.3 出现的动效只给"新出现"的东西：整条消息换掉重画时（边写边显示每 0.25 秒一次）不能每次都重播。
+// 还没开口的空行变成第一句话、多出来的气泡 / 卡片 / 文件，才淡入
+const ENTER_PARTS = '.bubble,.hcard,.nmcard,.plan,.decide,.remcard,.ibox,.files,.filebar,.rv';
+function markEnter(old: HTMLElement, el: HTMLElement) {
+  if (el.hidden) return;
+  if (old.hidden || old.classList.contains('waiting')) { if (!el.classList.contains('waiting')) el.classList.add('enter'); return; }
+  const before = new Map<string, number>();
+  old.querySelectorAll(ENTER_PARTS).forEach((x) => { const k = x.className.split(' ')[0]; before.set(k, (before.get(k) || 0) + 1); });
+  const seen = new Map<string, number>();
+  el.querySelectorAll<HTMLElement>(ENTER_PARTS).forEach((x) => { const k = x.className.split(' ')[0]; const n = (seen.get(k) || 0) + 1; seen.set(k, n); if (n > (before.get(k) || 0)) x.classList.add('enter'); });
 }
 // 消息列表最后一行：现在谁在"输入"（还没开口的队友），像聊天软件那样
 let typingT: any = null;
@@ -329,7 +408,7 @@ export function updateTyping() {
   const ids = [...new Set([...f.querySelectorAll<HTMLElement>('.row.waiting')].map((x) => x.dataset.wait || ''))].filter(Boolean);
   let box = f.querySelector(':scope > #typing') as HTMLElement | null;
   if (!ids.length) { if (box) box.remove(); return; }
-  if (!box) { box = document.createElement('div'); box.id = 'typing'; box.className = 'typing'; box.setAttribute('aria-live', 'polite'); }
+  if (!box) { box = document.createElement('div'); box.id = 'typing'; box.className = 'typing enter'; box.setAttribute('aria-live', 'polite'); }
   const keep = nearBottom();
   f.appendChild(box);
   if (keep) scrollDown();
@@ -380,31 +459,42 @@ function renderEmpty() {
 export function renderFeed() {
   const st = C(), f = feedEl();
   if (!f) return;
-  f.innerHTML = ''; nodes.clear();
+  f.innerHTML = ''; nodes.clear(); hidden.clear(); hiddenMeets.clear(); older = [];
   const c = st.conv;
+  let all: Entry[] = [];
   if (c && c.kind === 'group') {
     const meets = [...st.kids.values()].filter((x) => x.kind === 'meeting');
-    // 句子中间夹着名字，整句按界面语言写（翻译表认不出被名字拆开的半句）
-    const who = groupWho(c);
-    const work = (S().settings || {}).workMode !== 'confirm';
     // 5.1.12 空群不再写一段用法说明
     if (!meets.length && !(c.messages || []).length) f.innerHTML = '<div class="ghint"></div>';
     // 5.1 群里既有直接干的活（群自己的消息），也有开过的会：按时间排在一起
-    const items = [...meets.map((k) => ({ t: k.created || 0, k })), ...(c.messages || []).map((m: Json) => ({ t: m.ts || 0, m }))].sort((a, b) => a.t - b.t);
-    for (const it of items as Json[]) {
-      if (it.k) { f.appendChild(htmlEl(meetBlockHTML(it.k))); (it.k.messages || []).forEach((m: Json) => putMsg(m, false, it.k.id)); }
-      else putMsg(it.m);
+    all = [...meets.map((k) => ({ ts: k.created || 0, k })), ...(c.messages || []).map((m: Json) => ({ ts: m.ts || 0, m, conv: st.cur || '' }))].sort((a, b) => a.ts - b.ts);
+  } else if (!c || !c.messages.length) renderEmpty();
+  else all = c.messages.map((m: Json) => ({ ts: m.ts || 0, m, conv: st.cur || '' }));
+  if (all.length) {
+    let k = all.length, w = 0;
+    while (k > 0 && w < WIN) { k--; w += weight(all[k]); }
+    older = all.slice(0, k);
+    for (const e of older) {
+      if (e.k) { hiddenMeets.add(e.k.id); for (const m of e.k.messages || []) hidden.add(e.k.id + ':' + m.id); }
+      else hidden.add(e.conv + ':' + e.m!.id);
     }
-    scrollDown();
-    typingSoon();
-    return;
+    drawEntries(all.slice(k), false);
+    syncMore();
   }
-  if (!c || !c.messages.length) renderEmpty(); else { c.messages.forEach((m: Json) => putMsg(m)); scrollDown(); }
+  f.classList.remove('swap'); void f.offsetWidth; f.classList.add('swap');
+  scrollDown();
   if (c && c.kind === 'dm') loadFolds();
   typingSoon();
 }
 
 // 队友私聊：主脑和这位队友的工作往来折叠成一行，点开才看
+// 按开始时间插到聊天记录里；比已经画出来的最早一条还早时先放在最上面（翻上去补消息后再挪到对的位置）
+function placeFold(el: HTMLElement) {
+  const feed = feedEl(), t = +(el.dataset.created || 0);
+  const after = [...feed.children].find((r) => r !== el && (r as HTMLElement).dataset && (r as HTMLElement).dataset.ts && +(r as HTMLElement).dataset.ts! > t);
+  if (after) feed.insertBefore(el, after); else feed.appendChild(el);
+}
+function placeFolds() { feedEl().querySelectorAll<HTMLElement>(':scope > .fold').forEach(placeFold); }
 const foldOpen = new Set<string>(); let foldT: any = 0;
 export function foldsSoon() { const c = C().conv; if (c && c.kind === 'dm') { clearTimeout(foldT); foldT = setTimeout(loadFolds, 300); } }
 const F_ST: Record<string, string> = { working: '打螺丝中', waiting: '等前面的人', review: '等验收', done: '已完成' };
@@ -419,10 +509,9 @@ async function loadFolds() {
   for (const t of j.tasks || []) {
     C().kids.set(t.id, t);
     const open = foldOpen.has(t.id);
-    const html = '<div class="fold" data-task="' + t.id + '" data-conv="' + t.id + '"><button class="foldbtn" aria-expanded="' + open + '"><span>' + esc(t.messages.length + ' 条消息往来：') + '</span>' + stillImg(mainId(), 20) + '<b data-raw>' + esc(mainName()) + '</b><span class="fst">· ' + (F_ST[t.state] || '') + '</span><svg class="i chev' + (open ? ' up' : '') + '"><use href="#i-chev"/></svg></button><div class="foldbody"' + (open ? '' : ' hidden') + '>' + t.messages.map((m: Json) => msgHTML(m, t.id)).join('') + '</div></div>';
+    const html = '<div class="fold" data-task="' + t.id + '" data-conv="' + t.id + '" data-created="' + (t.created || 0) + '"><button class="foldbtn" aria-expanded="' + open + '"><span>' + esc(t.messages.length + ' 条消息往来：') + '</span>' + stillImg(mainId(), 20) + '<b data-raw>' + esc(mainName()) + '</b><span class="fst">· ' + (F_ST[t.state] || '') + '</span><svg class="i chev' + (open ? ' up' : '') + '"><use href="#i-chev"/></svg></button><div class="foldbody"' + (open ? '' : ' hidden') + '>' + t.messages.map((m: Json) => msgHTML(m, t.id)).join('') + '</div></div>';
     const el = htmlEl(html);
-    const after = [...feed.children].find((r) => (r as HTMLElement).dataset && (r as HTMLElement).dataset.ts && +(r as HTMLElement).dataset.ts! > t.created);
-    if (after) feed.insertBefore(el, after); else feed.appendChild(el);
+    placeFold(el);
     el.querySelector('.foldbtn')!.addEventListener('click', () => {
       const body = el.querySelector('.foldbody') as HTMLElement, op = !!body.hidden; body.hidden = !op;
       el.querySelector('.foldbtn')!.setAttribute('aria-expanded', String(op)); el.querySelector('.chev')!.classList.toggle('up', op);

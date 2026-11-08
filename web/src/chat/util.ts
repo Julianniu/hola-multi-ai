@@ -33,7 +33,41 @@ export const vendorSVG = (id: string) => `<svg viewBox="0 0 24 24" aria-hidden="
 export const orbHTML = (id: string, cls?: string) => `<span class="orb${cls ? ' ' + cls : ''}">${vendorSVG(id)}</span>`;
 export const LOGO = '<svg class="logo" viewBox="0 0 256 256" aria-hidden="true"><use href="#hola-logo"/></svg>';
 export function modelOf(id: string) { const m = member(id); return m.model || ({ claude: 'Claude', openai: 'Codex', gemini: 'Gemini', deepseek: 'DeepSeek' } as any)[vendorOf(m)] || m.name || ''; }
-export function stillImg(id: string, px: number) { const M = (window as any).Merc; const u = M && M.avatarStill ? M.avatarStill(isMain(id), px) : ''; return u ? '<img class="avst" src="' + u + '" alt="" style="--s:' + px + 'px">' : '<span class="avst fb" style="--s:' + px + 'px"></span>'; }
+// 聊天记录里的静止头像：画好的直接用；水银的着色器还在后台编译时先放一个空位（data-still），编好了再填上、淡入
+// （以前每次开页面都要停下来等编译，几百毫秒）。换深浅色时按新主题重画
+const pendStill = new Set<string>(); let stillRaf = 0;
+export function stillImg(id: string, px: number) {
+  const M = (window as any).Merc, trio = isMain(id), k = (trio ? 't' : 'o') + px;
+  const u = M && M.avatarStill ? M.avatarStill(trio, px, 0, 'peek') : '';
+  if (u) return '<img class="avst" data-still="' + k + '" src="' + u + '" alt="" style="--s:' + px + 'px">';
+  if (u === null) { pendStill.add(k); stillSoon(); return '<img class="avst pend" data-still="' + k + '" alt="" style="--s:' + px + 'px">'; }
+  return '<span class="avst fb" style="--s:' + px + 'px"></span>';
+}
+// 页面空下来时再画（画一张要从显卡读回来，第一次可能要等几百毫秒，不能挡在打开对话的路上）
+const idle = (f: () => void) => ((window as any).requestIdleCallback ? (window as any).requestIdleCallback(f, { timeout: 400 }) : setTimeout(f, 60));
+function stillSoon() { if (!stillRaf) stillRaf = idle(() => fillStills()); }
+export function fillStills(all?: boolean) {
+  stillRaf = 0;
+  const M = (window as any).Merc;
+  if (!M || !M.avatarStill) return;
+  const keys = all ? new Set([...document.querySelectorAll<HTMLElement>('img[data-still]')].map((x) => x.dataset.still || '')) : new Set(pendStill);
+  for (const k of keys) {
+    if (!k) continue;
+    const u = M.avatarStill(k[0] === 't', +k.slice(1), 0, 'try');
+    if (u === null) { pendStill.add(k); continue; }
+    pendStill.delete(k);
+    document.querySelectorAll<HTMLImageElement>('img[data-still="' + k + '"]').forEach((img) => {
+      if (!u) { const fb = document.createElement('span'); fb.className = 'avst fb'; fb.style.cssText = img.style.cssText; img.replaceWith(fb); return; }
+      if (img.getAttribute('src') !== u) img.src = u;
+      img.classList.remove('pend');
+    });
+  }
+  if (pendStill.size) stillSoon();
+}
+try {
+  new MutationObserver(() => fillStills(true)).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => fillStills(true));
+} catch (_) {}
 export function avStillHTML(id: string) { return stillImg(id, 36) + '<span class="avb" style="background:' + badgeBg(id) + '">' + vendorSVG(id) + '</span>'; }
 
 export function fmtTime(ts: number) { return new Date(ts).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' }); }
@@ -133,7 +167,9 @@ export const seenAt = (id: string) => +(store.get('hola.seen.' + id) || 0) || 0;
 export const markSeen = (id: string | null) => { if (id) store.set('hola.seen.' + id, String(Date.now())); };
 export const unread = (c: Json | undefined) => !!(c && c.id !== C().cur && c.last && c.last.from !== 'boss' && c.last.ts > seenAt(c.id));
 const PHASE_WORD: Record<string, string> = { initial: '开会中 · 各自思考', discuss: '开会中 · 讨论', conclusion: '开会中 · 写结论', decided: '按你的拍板分工', review: '验收中', memory: '整理记忆' };
-export function previewOf(c: Json) { if (c.running) return PHASE_WORD[c.phase] || '干活中…'; if (!c.last) return ''; return (c.last.from === 'boss' ? tz('你') + '：' : '') + c.last.text; }
+// 侧栏预览只要一行纯文字：去掉 Markdown 记号（**粗体**、# 标题、列表点、`代码`、[链接](…)）和换行
+const plain = (s: string) => String(s || '').replace(/```[\s\S]*?```/g, ' ').replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/^\s{0,3}(#{1,6}\s+|[-*+]\s+|>\s?|\d+[.)]\s+)/gm, '').replace(/(\*\*|__|`)/g, '').replace(/\s+/g, ' ').trim();
+export function previewOf(c: Json) { if (c.running) return PHASE_WORD[c.phase] || '干活中…'; if (!c.last) return ''; return (c.last.from === 'boss' ? tz('你') + '：' : '') + plain(c.last.text); }
 export function activeFor(c: Json | undefined) { const all = enabledMembers().map((m) => m.id); return c && Array.isArray(c.active) ? all.filter((id) => c.active.includes(id)) : all; }
 
 export function toast(text: string) {

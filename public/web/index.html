@@ -5,8 +5,17 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>HolaBot</title>
 <link rel="icon" href="data:,">
-  <script type="module" crossorigin src="/web/assets/index-CG0i4-6p.js"></script>
-  <link rel="stylesheet" crossorigin href="/web/assets/index-DGif6xS1.css">
+<!-- 5.2.3 样式还没下载完时先给底色（和液态银背景同色），切换聊天 / 编程 / 创作重开页面时不闪白 -->
+<style>html{--lightningcss-light:initial;--lightningcss-dark: ;color-scheme:light;background:#d7dadf}@media (prefers-color-scheme:dark){html:not([data-theme=light]){--lightningcss-light: ;--lightningcss-dark:initial;color-scheme:dark;background:#0b0c0e}}html[data-theme=dark]{--lightningcss-light: ;--lightningcss-dark:initial;color-scheme:dark;background:#0b0c0e}</style>
+<script>try{var th=localStorage.getItem('hola.theme');if(th)document.documentElement.dataset.theme=th}catch(e){}</script>
+<!-- 5.2.3 老页面那几份文件和打包的脚本同时下载（以前要等脚本跑起来才去要，白等几百毫秒） -->
+<link rel="preload" href="/app.css" as="style">
+<link rel="preload" href="/mercury.js" as="script">
+<link rel="preload" href="/i18n.js" as="script">
+<link rel="preload" href="/fonts/HolaSansSC.woff2" as="font" type="font/woff2" crossorigin>
+  <script type="module" crossorigin src="/web/assets/index-dGstRJdx.js"></script>
+  <link rel="modulepreload" crossorigin href="/web/assets/api-DuHDjmaI.js">
+  <link rel="stylesheet" crossorigin href="/web/assets/index-L9bZcrNh.css">
 </head>
 <body>
 <canvas id="wall" aria-hidden="true"></canvas>

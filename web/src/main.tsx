@@ -7,6 +7,7 @@ import { useStore, S } from './store.ts';
 import { startChat } from './chat/events.ts';
 import iconsHtml from './ui/hola-icons.html?raw';
 import './styles.css';
+import './polish.css';
 import { startSelects } from './ui/select.ts';
 
 function loadCss(href: string) {
@@ -31,7 +32,9 @@ async function boot() {
   if (D) document.body.classList.add('desktop', 'os-' + D.platform);
   if (D && D.win) document.body.classList.add('own-ctl');
   const M = window.Merc;
-  if (M) { try { M.wall(document.getElementById('wall')); M.bead(); } catch (_) {} }
+  if (M) { try { M.wall(document.getElementById('wall')); } catch (_) {} }
+  // 开关里的水银珠只在设置、弹窗里出现：等页面空下来再画（开页面那一下少等一次编译）
+  if (M) (window.requestIdleCallback || ((f: () => void) => setTimeout(f, 300)))(() => { try { M.bead(); } catch (_) {} }, { timeout: 3000 });
   const redraw = () => { if (window.Merc) window.Merc.redraw(); syncTitleBar(); };
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', redraw);
   new MutationObserver(redraw).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });

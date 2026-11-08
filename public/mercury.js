@@ -77,17 +77,27 @@ void main(){
 
   // ---------- 共用的 WebGL
   let glc = null, gl = null, progs = {}, wallProg = null, broken = false;
-  function compile(fs) {
-    const sh = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error('shader'); return s; };
+  // 5.2.3：显卡支持"后台编译"（KHR_parallel_shader_compile）时，会动的头像不等编译完：编译好之前这一帧先不画，下一帧再看。
+  // 以前第一次画每种水滴数都要停下来等编译（开页面那一下卡几百毫秒）。要马上出图的（静止头像、按钮）照旧等
+  let par = null;
+  function compile(fs, lazy) {
+    const sh = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if (!lazy && !gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error('shader'); return s; };
     const p = gl.createProgram();
     gl.attachShader(p, sh(gl.VERTEX_SHADER, 'attribute vec2 a;void main(){gl_Position=vec4(a,0.0,1.0);}'));
     gl.attachShader(p, sh(gl.FRAGMENT_SHADER, fs));
     gl.linkProgram(p);
-    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error('link');
     const cache = {};
-    return { p, a: gl.getAttribLocation(p, 'a'), U: (n) => (n in cache ? cache[n] : (cache[n] = gl.getUniformLocation(p, n))) };
+    const pr = { p, a: -1, done: false, U: (n) => (n in cache ? cache[n] : (cache[n] = gl.getUniformLocation(p, n))) };
+    pr.ok = (wait) => {
+      if (pr.done) return true;
+      if (!wait && lazy && par && !gl.getProgramParameter(p, par.COMPLETION_STATUS_KHR)) return false;
+      if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error('link');
+      pr.a = gl.getAttribLocation(p, 'a'); pr.done = true; return true;
+    };
+    if (!lazy || !par) pr.ok(true);
+    return pr;
   }
-  function program(N) { return progs[N] || (progs[N] = Object.assign(compile(FRAG(N)), { B: new Float32Array(N * 3) })); }
+  function program(N, lazy) { return progs[N] || (progs[N] = Object.assign(compile(FRAG(N), lazy), { B: new Float32Array(N * 3) })); }
   function ready() {
     if (broken) return false;
     if (gl) return true;
@@ -95,25 +105,48 @@ void main(){
       glc = document.createElement('canvas');
       gl = glc.getContext('webgl', { premultipliedAlpha: true, antialias: true, alpha: true, preserveDrawingBuffer: true });
       if (!gl) throw new Error('no webgl');
+      par = gl.getExtension('KHR_parallel_shader_compile');
       gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
       gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
       glc.addEventListener('webglcontextlost', (e) => { e.preventDefault(); gl = null; progs = {}; wallProg = null; });
+      // 常用的几种水滴数先在后台编译上（头像、顶栏、开关珠子），真用到时多半已经编好，不用停下来等
+      // 编好后在 1×1 的角上先画一下（不读回来、主线程不用等）：显卡驱动趁空把它准备好，第一次真画时就不会停顿
+      if (par) {
+        wallProg = compile(WALL, true); for (const n of [4, 8, 12]) program(n, true);
+        const warm = () => {
+          if (!gl) return;
+          let left = 0;
+          for (const pr of [wallProg, ...Object.values(progs)]) {
+            if (!pr || pr.warm) continue;
+            if (!pr.ok()) { left++; continue; }
+            try { use(pr, 1, 1); gl.drawArrays(gl.TRIANGLES, 0, 3); } catch (_) {}
+            pr.warm = true;
+          }
+          if (left) requestAnimationFrame(warm);
+        };
+        requestAnimationFrame(warm);
+      }
       return true;
     } catch (_) { broken = true; gl = null; return false; }
   }
   const isDark = () => getComputedStyle(document.documentElement).getPropertyValue('--blend').trim() === 'screen';
+  // 5.2.3：共用画布只会变大、不来回改尺寸（以前每画一个不同大小的头像就重设一次画布 = 重新分配显存，侧栏头像一动就卡）。
+  // 每次只用左下角 w×h 那一块（gl_FragCoord 从左下角算起），拷出去时取同一块
   function use(pr, w, h) {
-    if (glc.width !== w || glc.height !== h) { glc.width = w; glc.height = h; }
+    if (glc.width < w || glc.height < h) { glc.width = Math.max(glc.width, w); glc.height = Math.max(glc.height, h); }
+    gl.enable(gl.SCISSOR_TEST); gl.scissor(0, 0, w, h);
     gl.viewport(0, 0, w, h); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
     gl.useProgram(pr.p); gl.enableVertexAttribArray(pr.a); gl.vertexAttribPointer(pr.a, 2, gl.FLOAT, false, 0, 0);
   }
+  const blit = (ctx, w, h) => ctx.drawImage(glc, 0, glc.height - h, w, h, 0, 0, w, h);
   // 把一组液团画进 el（普通 2D 画布）。list 里每项是 [x, y, 半径]，单位是画布高度
   function paint(el, list, o) {
     const w = el.width, h = el.height, ctx = el.getContext('2d');
     if (!ctx || !w || !h) return false;
     if (!ready()) return false;
     try {
-      const pr = program(list.length);
+      const pr = program(list.length, o.lazy);
+      if (!pr.ok(!o.lazy)) return false;
       use(pr, w, h);
       list.forEach((b, i) => pr.B.set(b, i * 3));
       gl.uniform2f(pr.U('uRes'), w, h); gl.uniform1f(pr.U('uTime'), o.time == null ? 1.2 : o.time); gl.uniform1f(pr.U('uDark'), isDark() ? 1 : 0);
@@ -121,7 +154,7 @@ void main(){
       gl.uniform3fv(pr.U('uB'), pr.B);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       ctx.clearRect(0, 0, w, h);
-      ctx.drawImage(glc, 0, 0);
+      blit(ctx, w, h);
       return true;
     } catch (_) { broken = true; return false; }
   }
@@ -367,12 +400,14 @@ void main(){
       if (!wallEl || !ready()) { document.documentElement.classList.add('no-wall'); return; }
       try {
         const w = Math.max(64, Math.round(innerWidth / 3)), h = Math.max(64, Math.round(innerHeight / 3));
-        if (!wallProg) wallProg = compile(WALL);
+        if (!wallProg) wallProg = compile(WALL, true);
+        // 还在后台编译：下一帧再画（这几帧露的是底色，和以前开页面时一样）
+        if (!wallProg.ok()) { requestAnimationFrame(draw); return; }
         use(wallProg, w, h);
         gl.uniform2f(wallProg.U('uRes'), w, h); gl.uniform1f(wallProg.U('uDark'), isDark() ? 1 : 0);
         gl.drawArrays(gl.TRIANGLES, 0, 3);
         wallEl.width = w; wallEl.height = h;
-        wallEl.getContext('2d').drawImage(glc, 0, 0);
+        blit(wallEl.getContext('2d'), w, h);
         document.documentElement.classList.remove('no-wall');
       } catch (_) { document.documentElement.classList.add('no-wall'); }
     };
@@ -449,18 +484,22 @@ void main(){
   function avDraw(a) {
     if (!fit(a.el)) return;
     const { s, list } = avList(a.trio, a.clk, a.bv, a.n);
-    const ok = !s ? paint(a.el, list, { time: 1.2, persp: 0.35 }) : paint(a.el, list, { time: 1.2, s });
+    const ok = !s ? paint(a.el, list, { time: 1.2, persp: 0.35, lazy: true }) : paint(a.el, list, { time: 1.2, s, lazy: true });
     if (ok) a.el.dataset.ok = '1';
   }
   // 静止的一张（聊天记录里每条消息的头像）：每种只画一次，记下来反复用
   const stills = new Map();
-  function avatarStill(trio, px, n) {
+  // mode（5.2.3）：'peek' = 只拿画好的，没有就返回 null（调用的一方先放空位，空下来再画）；
+  // 'try' = 着色器编好了才画，还在后台编译就返回 null；不传 = 马上画（要等就等）
+  function avatarStill(trio, px, n, mode) {
     const d = dprOf(), key = (trio ? 't' : 'o') + (n || '') + px + '@' + d + (isDark() ? 'd' : 'l');
     if (stills.has(key)) return stills.get(key);
     if (!ready()) return '';
+    if (mode === 'peek') return null;
     const c = document.createElement('canvas'); c.width = c.height = Math.round(px * 1.6 * d);
     const { s, list } = avList(trio, trio ? 2.2 : 1.1, 0, n);
-    const ok = !s ? paint(c, list, { time: 1.2, persp: 0.35 }) : paint(c, list, { time: 1.2, s });
+    const ok = !s ? paint(c, list, { time: 1.2, persp: 0.35, lazy: !!mode }) : paint(c, list, { time: 1.2, s, lazy: !!mode });
+    if (!ok && mode && !broken) return null;
     const url = ok ? c.toDataURL('image/png') : '';
     if (url) stills.set(key, url);
     return url;

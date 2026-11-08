@@ -7,6 +7,7 @@ import { C } from './cstore.ts';
 import { tz } from './i18n.ts';
 import { esc, timeOf, mainName, member, nameOf } from './util.ts';
 import * as A from './actions.ts';
+import { revealMsg } from './feed.ts';
 
 const KIND: Record<string, string> = { dm: '私聊', group: '群聊里', meeting: '群里的讨论', task: '派出去的活' };
 function where(r: Json) {
@@ -27,7 +28,7 @@ async function go(r: Json) {
   if (!target) return;
   if (C().cur !== target || !C().conv) await A.openConv(target);
   for (let i = 0; i < 20; i++) {
-    const row = document.querySelector<HTMLElement>(`#feed .row[data-ts="${Number(r.ts)}"]`);
+    const row = revealMsg(Number(r.ts));
     if (row) { row.scrollIntoView({ block: 'center' }); row.classList.add('hit'); setTimeout(() => row.classList.remove('hit'), 2400); return; }
     await new Promise((res) => setTimeout(res, 100));
   }

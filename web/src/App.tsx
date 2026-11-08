@@ -3,15 +3,23 @@ import { useStore, useT } from './store.ts';
 import { Icon } from './ui/merc.tsx';
 import { Sprite } from './ui/Sprite.tsx';
 import { WinCtl } from './ui/WinCtl.tsx';
-import { CodeSide, CodeMain, AiPanel } from './code/Code.tsx';
-import { CreateSide, CreateMain, Inspector } from './create/Create.tsx';
 import { ChatSide, ChatMain } from './chat/Chat.tsx';
 import { SetPageHost, SplitHost } from './chat/islands.tsx';
 import { startChatPanels } from './chat/events.ts';
-import { useEffect } from 'react';
+import { lazy, Suspense, useEffect, type ComponentType } from 'react';
 import { WORD_BOX } from './ui/wordmark.ts';
 import { Grip } from './ui/Grip.tsx';
-import { newCanvas } from './create/state.ts';
+
+// 5.2.3 编程（Monaco 编辑器、终端）和创作（画布）用到时才下载：聊天页要下的脚本从 5 MB 降到一小块，打开更快
+const codeMod = () => import('./code/Code.tsx');
+const createMod = () => import('./create/Create.tsx');
+const named = <M,>(load: () => Promise<M>, name: keyof M) => lazy(() => load().then((m) => ({ default: m[name] as unknown as ComponentType })));
+const CodeSide = named(codeMod, 'CodeSide'), CodeMain = named(codeMod, 'CodeMain'), AiPanel = named(codeMod, 'AiPanel');
+const CreateSide = named(createMod, 'CreateSide'), CreateMain = named(createMod, 'CreateMain'), Inspector = named(createMod, 'Inspector');
+const newCanvas = () => { import('./create/state.ts').then((m) => m.newCanvas()); };
+// 等下载时的占位：几条灰条（不是一片空白）
+const SideSkel = () => <div className="side-body skel" aria-hidden="true"><i /><i /><i /><i /></div>;
+const MainSkel = () => <main className="skel-main" aria-busy="true"><div className="skel"><i /><i /><i /></div></main>;
 
 
 export function ModeSwitch() {
@@ -20,7 +28,8 @@ export function ModeSwitch() {
   const t = useT();
   // 聊天和编程 / 创作之间切换：整页重开（聊天里搬来的老代码只在打开页面时装一次）；编程、创作之间直接切
   const go = (m: 'chat' | 'code' | 'create') => {
-    if (m === 'chat' || mode === 'chat') { location.hash = m; location.reload(); return; }
+    // 重开页面：浏览器在新页面画出来之前一直留着旧画面，index.html 里又先给了底色，所以不闪白；新页面的面板再淡入
+    if (m === 'chat' || mode === 'chat') { if (m === mode) return; location.hash = m; location.reload(); return; }
     set({ mode: m }); history.replaceState(null, '', '#' + m);
   };
   // 5.1.12 搬到左下角头像旁边，只留图标（三个页面一样）
@@ -75,21 +84,21 @@ export function App() {
         <div className="brand"><svg className="word" viewBox={WORD_BOX} role="img" aria-label="HolaBot"><use href="#hola-word" /></svg><span className="sp" />
           {mode === 'create' ? <button className="ibtn" id="newCanvas" title={t('新画布', 'New canvas')} aria-label={t('新画布', 'New canvas')} onClick={() => newCanvas()}><Icon id="i-plus" /></button> : null}
         </div>
-        {mode === 'code' ? <CodeSide /> : <CreateSide />}
+        <Suspense fallback={<SideSkel />}>{mode === 'code' ? <CodeSide /> : <CreateSide />}</Suspense>
         <SideBottom />
       </aside>
       <Grip name={mode + '.side'} cssVar="--side-w" min={200} max={() => Math.min(480, innerWidth * 0.4)} target={() => document.getElementById('side')} />
       {!ready ? <main><div className="empty-big">{t('正在连接 HolaBot…', 'Connecting to HolaBot…')}</div></main> : mode === 'code' ? (
-        <>
+        <Suspense fallback={<MainSkel />}>
           <CodeMain />
           {showAi ? <><Grip name="code.right" cssVar="--right-w" dir={-1} min={300} max={() => innerWidth * 0.6} target={() => document.querySelector('.split.side2')} /><AiPanel /></> : null}
-        </>
+        </Suspense>
       ) : (
-        <>
+        <Suspense fallback={<MainSkel />}>
           <CreateMain />
           <Grip name="create.right" cssVar="--right-w" dir={-1} min={300} max={() => innerWidth * 0.6} target={() => document.querySelector('.split.cvside')} />
           <Inspector />
-        </>
+        </Suspense>
       )}
       <WinCtl />
     </>

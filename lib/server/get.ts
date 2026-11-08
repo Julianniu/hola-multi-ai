@@ -55,8 +55,8 @@ export async function handleGet(req: any, res: any, url: URL, json: (o: any, cod
     if (url.pathname === '/avatar') { const f = avatarFile(); if (!f) { res.writeHead(404); return res.end(); } return sendFile(res, f, false, true); }
     if (/^\/(logo\.svg|favicon\.png|icon-192\.png|i18n\.js|app\.js|app\.css|mercury\.js)$/.test(url.pathname)) return sendFile(res, path.join(ROOT, 'public', url.pathname.slice(1)), false, true);
     // 界面字体：思源黑体（Noto Sans SC，OFL）裁成常用字，可以缓存
-    if (/^\/apps\/[a-z0-9]+\.png$/.test(url.pathname)) return sendFile(res, path.join(ROOT, 'public', url.pathname.slice(1)), false, false);
-    if (/^\/fonts\/(HolaSansSC\.woff2|OFL\.txt)$/.test(url.pathname)) return sendFile(res, path.join(ROOT, 'public', url.pathname.slice(1)), false, false);
+    if (/^\/apps\/[a-z0-9]+\.png$/.test(url.pathname)) return sendFile(res, path.join(ROOT, 'public', url.pathname.slice(1)), false, false, req, 'no-cache');
+    if (/^\/fonts\/(HolaSansSC\.woff2|OFL\.txt)$/.test(url.pathname)) return sendFile(res, path.join(ROOT, 'public', url.pathname.slice(1)), false, false, req, 'no-cache');
     if (url.pathname === '/api/events') {
       res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' });
       res.write('data: ' + JSON.stringify({ type: 'init', convs: convList(), members: publicMembers(), settings, profile: publicProfile(), skills: listSkills(), projects, workspace: WORKSPACE, build: BUILD, browser: browserState(), account: account.publicAccount() }) + '\n\n');

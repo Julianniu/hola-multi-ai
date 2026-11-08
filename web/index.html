@@ -5,6 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>HolaBot</title>
 <link rel="icon" href="data:,">
+<!-- 5.2.3 样式还没下载完时先给底色（和液态银背景同色），切换聊天 / 编程 / 创作重开页面时不闪白 -->
+<style>html{background:#D7DADF;color-scheme:light}@media (prefers-color-scheme:dark){html:not([data-theme=light]){background:#0B0C0E;color-scheme:dark}}html[data-theme=dark]{background:#0B0C0E;color-scheme:dark}</style>
+<script>try{var th=localStorage.getItem('hola.theme');if(th)document.documentElement.dataset.theme=th}catch(e){}</script>
+<!-- 5.2.3 老页面那几份文件和打包的脚本同时下载（以前要等脚本跑起来才去要，白等几百毫秒） -->
+<link rel="preload" href="/app.css" as="style">
+<link rel="preload" href="/mercury.js" as="script">
+<link rel="preload" href="/i18n.js" as="script">
+<link rel="preload" href="/fonts/HolaSansSC.woff2" as="font" type="font/woff2" crossorigin>
 </head>
 <body>
 <canvas id="wall" aria-hidden="true"></canvas>

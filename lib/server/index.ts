@@ -65,7 +65,7 @@ export const server = http.createServer(async (req: any, res: any) => {
   const json = (obj, code = 200) => { res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8' }); res.end(JSON.stringify(obj)); };
   // 5.0 新页面（聊天、编程、创作都在里面）：首页就是它；index.html 每次现读，把这次启动的口令放进去
   if (req.method === 'GET' && (url.pathname === '/' || url.pathname === '/index.html' || url.pathname === '/web' || url.pathname === '/web/' || url.pathname === '/web/index.html')) return sendWebIndex(res);
-  if (req.method === 'GET' && /^\/web\/assets\/[\w.@-]+$/.test(url.pathname)) return sendFile(res, path.join(ROOT, 'public', 'web', 'assets', path.basename(url.pathname)), false, true);
+  if (req.method === 'GET' && /^\/web\/assets\/[\w.@-]+$/.test(url.pathname)) return sendFile(res, path.join(ROOT, 'public', 'web', 'assets', path.basename(url.pathname)), false, true, req, 'public, max-age=31536000, immutable');
   // 编程 / 创作的接口：比别的接口多核对一个口令（读写代码、开终端最敏感）
   if (/^\/api\/(code|create)\//.test(url.pathname)) {
     if (req.headers['x-hola-token'] !== PAGE_TOKEN && url.searchParams.get('t') !== PAGE_TOKEN) return json({ error: 'token' }, 403);
