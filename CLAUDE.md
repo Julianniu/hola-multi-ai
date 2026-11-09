@@ -48,6 +48,22 @@ Hola puts several AIs (Claude, Codex, Gemini, plus any OpenAI-compatible API or 
   - **The boss's own DMs counted.** `all-direct` also delivers what the boss sends. `onDingEvent` drops events whose sender matches `dws.me()` (from `auth status`: `user_id` / `user_name`, cached 10 min; no openDingTalkId is available there, so the match is by name or a sender user id).
   - Test: `inbox.test.js` (image downloaded, shown and served; own message ignored).
   - **Feishu pushed while the boss was in HolaBot** ("我在 hola 窗口啊……不在主脑你都要让飞书给我发消息"). `away()` in `bridge.ts` needs a `presence` ping within 5 min. The page used to ping only while it had keyboard focus, and only on the chat page, so clicking into the built-in browser, reading HolaBot while typing in DingTalk, or being in Code / Create all counted as away. Presence now lives in `web/src/presence.ts`, started by `main.tsx` on every mode: the window counts as present when it is visible (not minimised / hidden to the tray) and either has focus or saw a pointer / key / wheel event in the last 30 min. DingTalk digests with drafts are still forwarded when the boss is really away (by design).
+- **Install skills from a link (5.3.0, owner 2026-11-09: "我去 github 上找个 skill 或者 huggingface 找一个 skill 直接把链接给 hola，然后安装好，我在技能库能看见"):**
+  - **Backend (`lib/skills.js`).**
+    - `parseSkillUrl` accepts these links:
+      - GitHub: a repository, `/tree/<ref>/<path>` (a folder), `/blob/<ref>/…/SKILL.md` (installs the whole folder it sits in) or `/blob/<ref>/x.md` (a single file);
+      - `raw.githubusercontent.com` .md files;
+      - Hugging Face (`huggingface.co` / `hf-mirror.com`): model, `datasets/` and `spaces/` repositories, and `/tree|blob|resolve/<ref>/<path>`;
+      - any https `.zip` / `.md` link.
+      It refuses http, localhost and private addresses.
+    - `fetchSkillUrl` downloads into the system temp folder `hola-skill-dl/s-*/<leaf>`. That is never inside `DATA_DIR`, because `importSkillDirs` refuses that. GitHub comes from the codeload zip (`/zip/<ref or HEAD>`) and is unpacked by `unpack`, which skips dot folders and `node_modules` and uses `safeJoin`. Hugging Face uses the tree API with `?recursive=true` and then `resolve` per file, falling back to hf-mirror.com.
+    - Caps: 60 MB per download, 400 files, 50 MB total. Stage folders older than 1 h are removed on the next fetch.
+    - It returns `{from: 'GitHub · owner/repo', items}` in the same shape as `localSkills`. `netError` explains a 404 versus an unreachable site in plain words (China networks).
+  - **Import window.** `POST /api/skills/fetch-url {url}` feeds the paste-a-link row `#skiUrl` / `#skiUrlGo` in `skillImport.ts`. Linked items are listed first and ticked; local ones are then unticked. Importing still goes through `import-dir`.
+  - **Chat.** `lib/im/skilllink.ts` (after `im/routines`) adds a tail hook on hub `main` turns that teaches the line `【装技能】链接`, and a `hubHooks` entry that strips the line. It then runs `installSkillUrl` (installs every skill found, at most 30) and sets `msg.skillLinks [{url, status: loading | done | failed, names, from, error}]`. `feed.ts skillLinksHTML` draws the cards with 打开技能库 (`[data-openskills]` → `goSet('skills')`).
+  - **Demo.** The fake main brain answers a message with a link plus 装 / 技能 / skill with that line.
+  - **Tests.** `tests/skill-url.test.js` runs against a fake GitHub / Hugging Face (`HOLA_SKILL_URL_BASE`; the links themselves still say github.com / huggingface.co).
+  - **Real check.** `anthropics/skills` downloaded in about 2.5 s (20 skills; canvas-design with 82 files), and one folder in about 2 s. Hugging Face was only checked against the fake.
 - **Import skills and MCP already on the PC (5.2.9, 2026-11-09, a seed user: "电脑上已装的 skill 和 MCP 能直接导进 Hola 吗", "有些 skill 带脚本文件和工具"):**
   - **Skills.** 技能库 → 导入 opens `#skImportDlg` (`web/src/chat/skillImport.ts`). It lists skills found by `skills.localSkills()` in `~/.claude/skills`, `~/.codex/skills` (`CODEX_HOME`), `~/.agents/skills`, `~/.codebuddy/skills`, `~/.gemini/skills`, `~/.gemini/antigravity/skills` and `~/.cursor/skills`.
     - **Scan rules:** a folder with SKILL.md is a skill; a folder without one is searched one level deeper (collections). Dot folders such as Codex's `.system` and `node_modules` are skipped.

@@ -271,6 +271,9 @@ Gemini 和 Claude 认为不先看真实反馈，成本也估不准；Codex 认�
       const what = (q.match(/提醒我(.+)$/) || [])[1] || '看一下进度';
       return `好的，到点我叫你。\n【提醒】${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}｜${what.replace(/[。.!！]+$/, '').trim()}｜${/每天/.test(q) ? '每天' : ''}`;
     }
+    // 5.3.0：老板发来技能链接要装 → 【装技能】链接
+    if (p.includes('【装技能】老板发来') && /https?:\/\/\S+/.test(lastBoss(p)) && /装|技能|skill/i.test(q)) return `我来装。
+【装技能】${lastBoss(p).match(/https?:\/\/[^\s，。]+/)[0]}`;
     // 5.1：老板要出图 → 去画布那边做
     if (p.includes('【去画布】老板要出图') && /海报|封面|主图|出图|做张图|画一张/.test(q)) return `好，我去画布那边弄。\n【去画布】${q.replace(/^(帮我|给我)/, '').slice(0, 12)}｜${q}`;
     if (/^(hi|hello|你好|大家好|在吗)/i.test(q)) return `老板好，${name} 在线，随时可以开工。`;

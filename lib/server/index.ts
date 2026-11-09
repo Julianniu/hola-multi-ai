@@ -50,6 +50,7 @@ import * as feishu from '../im/bridge.ts';
 import * as canvasChat from '../create/chat.ts';
 import * as cardsMod from '../im/cards.ts';
 import * as routinesMod from '../im/routines.ts';
+import * as skillLinks from '../im/skilllink.ts';
 import { MIME, sendFile, readBody, readRaw, openPath, previewFile, delConv, providersOf, cloudVersions, sendWebIndex, localHost, PAGE_TOKEN, state } from './shared.ts';
 import { handleGet } from './get.ts';
 import { handleUpload } from './uploads.ts';
@@ -162,6 +163,7 @@ function onListening() {
   cardsMod.startCards();
   // 定时任务和监控（5.1.4）：由 Hola 来跑，"动态"面板里看得见、停得掉
   routinesMod.startRoutines();
+  skillLinks.startSkillLinks();
 }
 
 server.on('error', (e: any) => {

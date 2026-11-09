@@ -172,6 +172,15 @@ function canvasHTML(m: Json) {
   const title = ref ? ref.title : '';
   return imgs + `<div class="nmcard"><span class="nmt"><b><span>${cr ? '画布里看' : '已开画布'}</span>${title ? ` <span data-raw>${esc(title)}</span>` : ''}</b><small>${ref && !cr ? '<span>Hola 在那边写提示词、出图，你可以过去接着改</span>' : '<span>在画布上继续改、换模型、出视频</span>'}</small></span><button type="button" class="btn pri small" data-opencanvas="${esc(id)}">去画布</button></div>`;
 }
+// 5.3.0 主脑回复里的【装技能】链接：Hola 下载、装进技能库，这里一条链接一张小卡片
+function skillLinksHTML(m: Json) {
+  return (m.skillLinks || []).map((x: Json) => {
+    const done = x.status === 'done', bad = x.status === 'failed';
+    const title = done ? '已装进技能库' : bad ? '技能没装上' : '正在装技能…';
+    const sub = done ? (x.names || []).join('、') + (x.from ? ' · ' + x.from : '') + (x.more ? (EN() ? ` (+${x.more} more not installed; pick them in Skills → Import)` : `（还有 ${x.more} 个没装，到 技能库 → 导入 里粘贴链接选着装）`) : '') : bad ? (x.error || '') : x.url;
+    return `<div class="hcard hc-actcard skl${done ? ' ok' : bad ? ' bad' : ''}"><span class="hc-ico" aria-hidden="true">${done ? '✓' : bad ? '!' : '…'}</span><div class="hc-main"><b>${title}</b><small data-raw>${esc(sub)}</small></div>${done ? '<button type="button" class="btn small" data-openskills>打开技能库</button>' : ''}</div>`;
+  }).join('');
+}
 function planHTML(m: Json) {
   const p = m.plan; if (!p) return '';
   const open = p.status === 'proposed';
@@ -262,7 +271,7 @@ export function msgHTML(m: Json, conv?: string): string {
     + (m.replanned ? `<div class="mnote">已转到「<span data-raw>${esc(m.replanned.title)}</span>」那件事，按新要求调整</div>` : '')
     + (m.newMates || []).map((x: Json) => `<div class="nmcard">${stillImg(x.id, 34)}<span class="nmt"><b><span>已新建</span> <span data-raw>${esc(x.name)}</span></b><small><span>底座</span> <span data-raw>${esc(x.base)}${x.model ? ' · ' + esc(x.model) : ''}</span></small></span><button type="button" class="btn pri small" data-gomate="${esc(x.id)}">去私聊</button></div>`).join('')
     + (m.meetingRef && m.from !== 'system' ? `<button class="linkbtn" data-openmeet="${m.meetingRef.group}">看讨论过程</button>` : '')
-    + remindHTML(m) + inboxHTML(m) + canvasHTML(m);
+    + remindHTML(m) + inboxHTML(m) + canvasHTML(m) + skillLinksHTML(m);
   const proc0 = m.process || [];
   const last = proc0.length ? proc0[proc0.length - 1] : null;
   const latest = !running ? '' : sp ? (last ? `<div class="latest" data-raw>${esc(tz(KIND[last.k] || ''))}　${esc(String(last.t).split('\n')[0])}</div>` : '') : (m.text ? `<div class="latest" data-raw data-fun="${m.id}">${esc(funLabel(m))}</div>` : '');
@@ -607,7 +616,7 @@ export function onFeedClick(e: MouseEvent, h: FeedHooks) {
   if (ban) { const card = ban.closest('.bask') as HTMLElement; card.classList.add('done'); post('browser/answer', { id: card.dataset.id, answer: ban.dataset.bans }); return; }
   const mm = t.closest('[data-mmore]') as HTMLElement | null;
   if (mm) { msgMenu(mm); return; }
-  const b = t.closest('[data-try],[data-escalate],[data-decide],[data-plan],[data-openmem],[data-img],a.flink,[data-reveal],[data-preview],[data-openmeet],[data-gomate],[data-openskill],[data-saveskill],[data-remcancel],[data-ibsend],[data-ibskip],[data-ibedit],[data-opencanvas],[data-hcmsg],[data-rtid]') as HTMLElement | null;
+  const b = t.closest('[data-try],[data-escalate],[data-decide],[data-plan],[data-openmem],[data-img],a.flink,[data-reveal],[data-preview],[data-openmeet],[data-gomate],[data-openskill],[data-saveskill],[data-remcancel],[data-ibsend],[data-ibskip],[data-ibedit],[data-opencanvas],[data-hcmsg],[data-rtid],[data-openskills]') as HTMLElement | null;
   if (!b) return;
   const d = b.dataset;
   if (d.try !== undefined) { h.setInput(b.textContent || ''); return; }
@@ -639,6 +648,7 @@ export function onFeedClick(e: MouseEvent, h: FeedHooks) {
     post('inbox/act', { id: d.ibsend || d.ibskip, act: d.ibsend ? 'send' : 'skip' }).then((j) => { if (j.error) { toast(j.error); row.querySelectorAll<HTMLButtonElement>('button').forEach((x) => { x.disabled = false; }); } });
     return;
   }
+  if (d.openskills !== undefined) { const g = (window as any).goSet; if (typeof g === 'function') g('skills'); return; }
   if (d.opencanvas) { try { localStorage.setItem('hola5.canvas', d.opencanvas); } catch (_) {} location.hash = 'create'; location.reload(); return; }
   if (d.ibedit) { h.setInput(`第 ${d.ibedit} 条改成：`); return; }
   if (d.rtid) {

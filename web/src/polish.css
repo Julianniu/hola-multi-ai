@@ -145,3 +145,11 @@ body.os-darwin.side-off #main>header{padding-left:92px}
   body.desktop.os-darwin{padding-top:0}
   body.os-darwin #main>header{min-height:62px;padding-left:92px}
 }
+
+/* ---------- 5.3.0 技能库 → 导入：最上面粘贴链接；聊天里【装技能】的小卡片 */
+#skImportDlg .skiurl{display:flex;gap:8px;margin:2px 0 12px}
+#skImportDlg .skiurl input{flex:1;min-width:0;height:38px;border:0;border-radius:11px;padding:0 12px;background:var(--field);color:var(--ink);box-shadow:inset 0 0 0 .5px var(--ring);font-size:13.5px;outline:none}
+#skImportDlg .skiurl input:focus{box-shadow:inset 0 0 0 1px var(--accent,#2563EB)}
+#skImportDlg .skiurl .btn{flex:none}
+.hcard.skl.ok .hc-ico{color:var(--ok)}
+.hcard.skl.bad .hc-ico{color:var(--bad)}

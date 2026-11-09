@@ -206,6 +206,9 @@ export async function handle(req: any, res: any, url: URL, json: (o: any, code?:
       // 从文件夹导入技能（电脑上已装的，或老板选的文件夹）：整个文件夹连脚本一起复制进技能库
       case '/api/skills/import-dir':
         return done({ ok: true, ...m85.importSkillDirs(body.dirs, String(body.from || '').slice(0, 40)) });
+      // 5.3.0 从链接装技能：先下载到临时文件夹、列出里面的技能（老板勾选后照样走 import-dir）
+      case '/api/skills/fetch-url':
+        return m85.fetchSkillUrl(String(body.url || '')).then((r: any) => done({ ok: true, ...r }), (e: any) => done({ error: e.message }, e.status || 502));
       case '/api/skills/open': {
         const dir = body.id ? safeJoin(SKILLS_DIR, String(body.id)) : SKILLS_DIR;
         fs.mkdirSync(dir || SKILLS_DIR, { recursive: true });

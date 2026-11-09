@@ -52,6 +52,8 @@
     '用了技能库里的这个技能': 'Used this skill from the library', '技能已更新': 'Skill updated', '已存为技能': 'Saved as skill',
     '这个技能已经不在技能库里了': 'This skill is no longer in the library', '队友正在把这次的做法整理成技能': 'A teammate is turning this into a skill',
     '在团队结论旁点"存为技能"，或者点下面的"从当前对话整理"，让队友把这次的做法沉淀下来；也可以自己新建，或点"导入"：电脑上已装的技能（连脚本一起）、技能文件夹、SKILL.md 或 zip 都行。': 'Click "Save as skill" next to a team conclusion, or "From this chat" below, and a teammate will write up how the team did it. You can also write one yourself, or click "Import": skills already installed on this PC (scripts included), a skill folder, a SKILL.md or a zip all work.',
+    '粘贴 GitHub / Hugging Face 上技能的链接': 'Paste a skill link from GitHub / Hugging Face', '获取': 'Fetch', '正在下载…': 'Downloading…', '找到技能': 'Skills found', '下载失败：': 'Download failed: ',
+    '已装进技能库': 'Installed in the skill library', '技能没装上': 'Skill not installed', '正在装技能…': 'Installing skill…', '打开技能库': 'Open skill library',
     '导入技能': 'Import skills', '导入选中的': 'Import selected', '选择文件夹…': 'Choose folder…', '选择文件（.md / .zip）': 'Choose file (.md / .zip)',
     '正在找电脑上已装的技能…': 'Looking for skills installed on this PC…', '电脑上没找到已装的技能': 'No installed skills found on this PC',
     '找过 Claude Code、Codex、CodeBuddy、Gemini、Cursor 放技能的文件夹。也可以选一个技能文件夹，或者 .md / .zip 文件。': 'Looked in the skill folders of Claude Code, Codex, CodeBuddy, Gemini and Cursor. You can also choose a skill folder, or a .md / .zip file.',
