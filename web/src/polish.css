@@ -129,8 +129,9 @@ body.os-darwin #side .brand{display:grid;grid-template-columns:minmax(0,1fr) aut
 body.os-darwin #side .brand>.sp{grid-row:1;grid-column:1}
 body.os-darwin #side .brand>.ibtn{grid-row:1;width:30px;height:30px;border-radius:9px}
 body.os-darwin #side .brand>.ibtn svg.i{width:17px;height:17px}
-body.os-darwin #side .brand>.word{grid-row:2;grid-column:1/-1;margin:4px 0 2px}
-body.os-darwin #side .brand>#buildTag{display:none}
+body.os-darwin #side .brand>.word{grid-row:2;grid-column:1;margin:0 0 6px}
+/* 开发版 / 非官方版的小标签（平时 hidden）：放在字标那一行的右边 */
+body.os-darwin #side .brand>#buildTag{grid-row:2;grid-column:2/-1;justify-self:end;margin:0 4px 6px 0}
 /* 搜索打开时：输入框就在红黄绿右边那一行 */
 body.os-darwin #side .csearch.top{margin:4px 8px 8px 84px;height:34px}
 /* 主区顶栏：和红黄绿同一行 */
