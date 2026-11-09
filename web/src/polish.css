@@ -118,16 +118,29 @@ body[data-width=normal] .seg2 [data-chatw=normal],body[data-width=wide] .seg2 [d
 #feed .askcards .tag{margin-left:auto;font-size:12px;font-weight:600;color:var(--warn,#B45309);background:color-mix(in srgb,var(--warn,#B45309) 12%,transparent);border-radius:999px;padding:2px 9px}
 @media (max-width:760px){#feed .askcards{margin-left:0}}
 
-/* ---------- 5.2.9 Mac：顶上那条 44px 的标题栏去掉（深色模式下是一道黑边，老板 2026-11-09）
-   和 Windows 一样四周只留 10px 的缝；红黄绿三个按钮落在侧栏左上角（外壳 trafficLightPosition 24,24），侧栏顶上那一行往下让开 */
+/* ---------- 5.2.9 Mac 窗口顶部（老板 2026-11-09："mac的界面上面一个大黑边"，再改："太丑了……学习 claude 的思路"）
+   像 Claude 桌面版：没有单独的标题栏，整个窗口最上面是一条 42px 的工具栏线——
+   侧栏这一行 = 红黄绿三个按钮（外壳 trafficLightPosition 24,24，按钮中心 y≈31）+ 右边的搜索、新建；HolaBot 字标在下一行；
+   主区顶栏压成同一行高，菜单、头像、标题、右边的按钮都和红黄绿在一条水平线上；收起侧栏时红黄绿排在顶栏最前面 */
 body.desktop.os-darwin:not(.own-ctl){padding-top:10px}
 body.desktop.os-darwin #dragbar{height:10px;background:transparent}
 body.desktop.os-darwin #dragbar::after{display:none}
-body.os-darwin aside .brand{padding-top:36px;min-height:76px}
-body.os-darwin aside .csearch.top{margin-top:36px}
-/* 侧栏收起时，三个按钮落在主区顶栏左边：顶栏内容往右让 */
-body.os-darwin.side-off #main>header{padding-left:86px}
+body.os-darwin #side .brand{display:grid;grid-template-columns:minmax(0,1fr) auto auto;grid-template-rows:42px auto;align-items:center;column-gap:2px;padding:0 8px 6px 16px;min-height:0}
+body.os-darwin #side .brand>.sp{grid-row:1;grid-column:1}
+body.os-darwin #side .brand>.ibtn{grid-row:1;width:30px;height:30px;border-radius:9px}
+body.os-darwin #side .brand>.ibtn svg.i{width:17px;height:17px}
+body.os-darwin #side .brand>.word{grid-row:2;grid-column:1/-1;margin:4px 0 2px}
+body.os-darwin #side .brand>#buildTag{display:none}
+/* 搜索打开时：输入框就在红黄绿右边那一行 */
+body.os-darwin #side .csearch.top{margin:4px 8px 8px 84px;height:34px}
+/* 主区顶栏：和红黄绿同一行 */
+body.os-darwin #main>header{min-height:42px;padding-top:0;padding-bottom:0}
+body.os-darwin #headAv{width:28px;height:28px}
+body.os-darwin #headAv .av2{--s:28px!important}
+body.os-darwin #main>header .hbtn,body.os-darwin #main>header .ibtn{width:32px;height:32px;border-radius:10px}
+/* 收起侧栏 / 窗口很窄：红黄绿落在顶栏最前面，后面接菜单和标题 */
+body.os-darwin.side-off #main>header{padding-left:92px}
 @media (max-width:760px){
   body.desktop.os-darwin{padding-top:0}
-  body.os-darwin #main>header{padding-left:86px}
+  body.os-darwin #main>header{min-height:62px;padding-left:92px}
 }
