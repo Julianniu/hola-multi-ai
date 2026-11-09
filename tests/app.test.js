@@ -160,7 +160,11 @@ describe('桌面版', { skip }, () => {
       assert.ok(Math.abs(r.ctl.mid - r.headerMid) <= 2, `窗口按钮和顶栏对齐 ${JSON.stringify(r)}`);
       assert.deepEqual([r.mainTop, r.sideTop, r.bottomGap, r.rightGap, r.barH], [10, 10, 10, 10, 10], '上下左右的缝一样宽');
     } else {
-      assert.ok(r.mainTop >= 44, 'Mac：红黄绿按钮那一条留在最上面');
+      // 5.2.9 Mac（老板 2026-11-09，仿 Claude 桌面版）：不再留 44px 的标题条，四周 10px 的缝；
+      // 红黄绿（外壳 trafficLightPosition 24,24，中心 y≈31）、侧栏第一行的搜索 / 新建、主区顶栏都在同一条线上
+      assert.deepEqual([r.mainTop, r.sideTop, r.barH], [10, 10, 10], `Mac：顶上不留标题条 ${JSON.stringify(r)}`);
+      const plusMid = await page.evaluate(() => { const b = document.querySelector('#newConv').getBoundingClientRect(); return Math.round(b.top + b.height / 2); });
+      assert.ok(Math.abs(r.headerMid - 31) <= 2 && Math.abs(plusMid - 31) <= 2, `Mac：顶栏、侧栏按钮和红黄绿对齐 ${JSON.stringify({ ...r, plusMid })}`);
     }
     await click('#openSettings');
     await page.waitForSelector('dialog[open]');
