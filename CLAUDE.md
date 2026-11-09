@@ -81,7 +81,7 @@ Hola puts several AIs (Claude, Codex, Gemini, plus any OpenAI-compatible API or 
   - **What it replaces.** The 44 px `#dragbar` strip at the top, which was black in dark mode, is gone.
   - **Layout.** Like the Claude desktop app, the top of the window is one 42 px toolbar line. It has 10 px gaps and a transparent 10 px drag strip.
     - **Traffic lights.** `desktop/main.js` sets `trafficLightPosition {x: 24, y: 24}`, so the buttons centre at y≈31. This needs a new DMG.
-    - **Sidebar.** The first sidebar row has the traffic lights with search and + to their right (`#side .brand` becomes a 2-row grid). The HolaBot wordmark is on row 2.
+    - **Sidebar.** The first sidebar row has the traffic lights with search and + to their right (`#side .brand` becomes a 2-row grid). Since 5.3.1 the Mac sidebar has **no HolaBot wordmark** (owner: "干脆mac版本就不要这个logo就完了"; `.word` hidden, Windows keeps it). Row 2 only holds the dev / unofficial `#buildTag` when it shows.
     - **Main header.** `#main>header` is 42 px high, with a 28 px avatar (`--s` overridden with `!important`) and 32 px buttons, all centred on the same line.
     - **Collapsed or narrow.** When the sidebar is collapsed (`side-off`) or the window is narrow, the header pads 92 px left, so the lights lead the header row.
     - **Search.** The open search box sits in the lights row.
