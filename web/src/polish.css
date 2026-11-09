@@ -117,3 +117,17 @@ body[data-width=normal] .seg2 [data-chatw=normal],body[data-width=wide] .seg2 [d
 #feed .askcards .bq{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 #feed .askcards .tag{margin-left:auto;font-size:12px;font-weight:600;color:var(--warn,#B45309);background:color-mix(in srgb,var(--warn,#B45309) 12%,transparent);border-radius:999px;padding:2px 9px}
 @media (max-width:760px){#feed .askcards{margin-left:0}}
+
+/* ---------- 5.2.9 Mac：顶上那条 44px 的标题栏去掉（深色模式下是一道黑边，老板 2026-11-09）
+   和 Windows 一样四周只留 10px 的缝；红黄绿三个按钮落在侧栏左上角（外壳 trafficLightPosition 24,24），侧栏顶上那一行往下让开 */
+body.desktop.os-darwin:not(.own-ctl){padding-top:10px}
+body.desktop.os-darwin #dragbar{height:10px;background:transparent}
+body.desktop.os-darwin #dragbar::after{display:none}
+body.os-darwin aside .brand{padding-top:36px;min-height:76px}
+body.os-darwin aside .csearch.top{margin-top:36px}
+/* 侧栏收起时，三个按钮落在主区顶栏左边：顶栏内容往右让 */
+body.os-darwin.side-off #main>header{padding-left:86px}
+@media (max-width:760px){
+  body.desktop.os-darwin{padding-top:0}
+  body.os-darwin #main>header{padding-left:86px}
+}

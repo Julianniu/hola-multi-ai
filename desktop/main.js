@@ -82,7 +82,8 @@ if (!app.requestSingleInstanceLock()) {
       // 不用系统自带的标题栏：Windows 只保留右上角的最小化 / 最大化 / 关闭（颜色跟着 Hola 的主题），Mac 保留左上角的红黄绿三个按钮
       titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'hidden',
       // 外壳 3.0 起 Windows 不再用系统画的窗口按钮：页面在右上角自己画一个玻璃胶囊（最小化 / 最大化 / 关闭），四周的缝一样宽
-      ...(process.platform === 'darwin' ? { trafficLightPosition: { x: 16, y: 18 } } : {}),
+      // 5.2.9 Mac 顶上不再留一条标题栏（深色时是一道黑边）：红黄绿三个按钮放进侧栏左上角，离面板边和圆角各留一点
+      ...(process.platform === 'darwin' ? { trafficLightPosition: { x: 24, y: 24 } } : {}),
       webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, spellcheck: false, backgroundThrottling: !process.env.HOLA_TEST_HIDDEN },
     });
     // HOLA_TEST_HIDDEN：自动测试时窗口不弹出来，免得打扰正在用电脑的人
