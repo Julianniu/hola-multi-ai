@@ -98,6 +98,24 @@ describe('外部消息（5.1）', () => {
     await until(async () => (await t.items()).filter((x) => x.id === it2.id).pop().status === 'skipped', 10000, '不用回');
   });
 
+  it('钉钉图片消息：下载进主脑对话的附件里直接显示，不再露出 mediaId；老板自己在私聊里发的不算有人找（2026-11-09）', async () => {
+    const t = await dingLinked();
+    ding(t, 'all-direct', { conversation_id: 'cid_nie', sender: '聂姜媛', sender_open_dingtalk_id: 'od_nie', content: '[图片消息](mediaId=$iwEdAqTest) 注意：如需下载使用dws chat message download-media命令下载' });
+    ding(t, 'all-direct', { conversation_id: 'cid_nie', sender: '老板', sender_open_dingtalk_id: 'od_boss', content: '我都准备好了' });
+    const pic = await until(async () => (await t.items()).find((x) => x.fromName === '聂姜媛'), 20000, '图片消息');
+    assert.equal(pic.text, '[图片]', '正文不再是 mediaId 那串字');
+    assert.ok(pic.file && pic.file.image, '带着图片');
+    assert.match(pic.file.path, /^附件\/钉钉-聂姜媛-\d+\.png$/);
+    const dl = lines(path.join(t.dd, 'downloads.ndjson'))[0];
+    assert.equal(dl.media, '$iwEdAqTest');
+    assert.equal(dl.chat, 'cid_nie', '用会话 ID 和消息 ID 下载');
+    assert.match(dl.msg, /^dm/);
+    const img = await fetch(`${t.h.base}/files/${t.hub}/${pic.file.path.split('/').map(encodeURIComponent).join('/')}`);
+    assert.equal(img.status, 200, '页面能打开这张图');
+    await sleep(800);
+    assert.ok(!(await t.items()).some((x) => /我都准备好了/.test(x.text)), '自己发的不算');
+  });
+
   it('关掉"简单的直接回"：连"收到吗"也先等老板批', async () => {
     const t = await dingLinked();
     await t.h.post('inbox/set', { autoReply: false });

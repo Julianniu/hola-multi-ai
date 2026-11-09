@@ -18,7 +18,8 @@ const { DATA_DIR, T, broadcast, DEMO } = core;
 const { convs, ensureHub, update, clip } = convsMod;
 
 export type Item = { id: string; n: number; src: 'feishu' | 'dingtalk'; kind: 'at' | 'dm' | 'ding'; chat: string; chatId: string; chatType: string; fromName: string; fromId: string; text: string; ts: number; msgId: string;
-  status: 'new' | 'sorting' | 'fyi' | 'draft' | 'replied' | 'assigned' | 'skipped' | 'failed'; draft?: string; work?: string; done?: boolean; sent?: string; auto?: boolean; urgent?: boolean; note?: string; shown?: string[] };
+  status: 'new' | 'sorting' | 'fyi' | 'draft' | 'replied' | 'assigned' | 'skipped' | 'failed'; draft?: string; work?: string; done?: boolean; sent?: string; auto?: boolean; urgent?: boolean; note?: string; shown?: string[];
+  media?: { kind: string; id: string; err?: string }; file?: string };
 const FILE = path.join(DATA_DIR, 'inbox.json');
 type Store = { seq: number; items: Item[]; seen: string[]; cfg: { feishu: boolean; dingtalk: boolean; ding: boolean; autoReply: boolean; feishuSince: number; feishuFrom?: number }; autoLog: number[] };
 let db: Store = { seq: 0, items: [], seen: [], cfg: { feishu: false, dingtalk: false, ding: true, autoReply: true, feishuSince: 0 }, autoLog: [] };
@@ -27,7 +28,9 @@ let saveT: any = null;
 function save() { clearTimeout(saveT); saveT = setTimeout(() => { try { db.items = db.items.slice(-500); db.seen = db.seen.slice(-3000); fs.writeFileSync(FILE + '.tmp', JSON.stringify(db)); fs.renameSync(FILE + '.tmp', FILE); } catch (_) {} }, 200); }
 export const cfg = () => db.cfg;
 export const pending = () => db.items.filter((x) => x.status === 'draft');
-const pub = (x: Item) => ({ id: x.id, n: x.n, src: x.src, kind: x.kind, chat: x.chat, fromName: x.fromName, text: clip(x.text, 400), ts: x.ts, status: x.status, draft: x.draft || '', sent: x.sent || '', auto: !!x.auto, urgent: !!x.urgent, note: x.note || '' });
+const pub = (x: Item) => ({ id: x.id, n: x.n, src: x.src, kind: x.kind, chat: x.chat, fromName: x.fromName, text: clip(x.text, 400), ts: x.ts, status: x.status, draft: x.draft || '', sent: x.sent || '', auto: !!x.auto, urgent: !!x.urgent, note: x.note || '',
+  ...(x.file ? { file: fileOf(x) } : x.media ? { media: x.media.err ? 'failed' : 'loading' } : {}) });
+const fileOf = (x: Item) => { const hub = ensureHub(); return convsMod.fileInfo(hub, x.file); };
 const SRC = (x: Item) => (x.src === 'feishu' ? T('飞书', 'Feishu') : T('钉钉', 'DingTalk'));
 const WHERE = (x: Item) => (x.kind === 'ding' ? 'DING' : x.chatType === 'p2p' || x.kind === 'dm' ? T('私聊', 'Direct') : T(`群「${x.chat || '?'}」`, `group "${x.chat || '?'}"`));
 
@@ -40,9 +43,40 @@ function ingest(o: Omit<Item, 'id' | 'n' | 'status'>) {
   if (!text) return;
   const it: Item = { ...o, text, id: 'ib' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), n: ++db.seq, status: 'new' };
   db.items.push(it);
+  takeMedia(it);
   save();
-  if (it.urgent) broadcast({ type: 'notify', conv: ensureHub().id, title: `${SRC(it)} DING · ${it.fromName}`, body: clip(text, 120) });
-  soon(it.urgent ? 0 : BATCH_MS());
+  if (it.urgent) broadcast({ type: 'notify', conv: ensureHub().id, title: `${SRC(it)} DING · ${it.fromName}`, body: clip(it.text, 120) });
+  // 带图片的先下载好再整理，主脑整理时就能打开看
+  if (it.media) fetchMedia(it).finally(() => soon(it.urgent ? 0 : BATCH_MS()));
+  else soon(it.urgent ? 0 : BATCH_MS());
+}
+
+// 钉钉的图片 / 视频 / 语音 / 文件消息，正文是"[图片消息](mediaId=$iwE…) 注意：如需下载使用dws chat message download-media命令下载"。
+// 2026-11-09 老板看到的就是这串字，主脑也打不开图。现在：正文换成"[图片]"，图下载进主脑对话的"附件"文件夹，消息里直接显示，主脑整理时拿到路径。
+const MEDIA = /\[([^\]\s]{1,6}?)(?:消息)?\]\(mediaId=([^)\s]+)\)[ \t]*(?:[（(]?注意[:：][^\n]*?download-media[^\n]*)?/;
+function takeMedia(it: Item) {
+  if (it.src !== 'dingtalk' || it.media || it.file) return false;
+  const m = it.text.match(MEDIA);
+  if (!m) return false;
+  it.media = { kind: m[1], id: m[2] };
+  it.text = (it.text.slice(0, m.index) + `[${m[1]}]` + it.text.slice((m.index || 0) + m[0].length)).trim();
+  return true;
+}
+async function fetchMedia(it: Item) {
+  if (!it.media || it.file || !it.msgId || !it.chatId) { if (it.media && !it.file) it.media.err = 'no id'; return; }
+  try {
+    const tmp = path.join(DATA_DIR, 'dingtalk', 'media', it.id);
+    const r = await dws.downloadMedia({ mediaId: it.media.id, msgId: it.msgId, chatId: it.chatId, dir: tmp });
+    if (!r.file) { it.media.err = clip(String(r.error || 'error'), 200); return; }
+    const hub = ensureHub();
+    const dir = path.join(convsMod.convDir(hub), '附件');
+    fs.mkdirSync(dir, { recursive: true });
+    const name = convsMod.uniqueName(dir, `钉钉-${it.fromName || it.media.kind}-${it.n}${path.extname(r.file) || ''}`);
+    fs.copyFileSync(r.file, path.join(dir, name));
+    try { fs.rmSync(tmp, { recursive: true, force: true }); } catch (_) {}
+    it.file = '附件/' + name;
+  } catch (e: any) { it.media.err = clip(String(e.message || e), 200); }
+  finally { refresh(it); }
 }
 const BATCH_MS = () => Number(process.env.HOLA_INBOX_BATCH_MS ?? 120000);
 let batchT: any = null, batchAt = 0;
@@ -58,7 +92,12 @@ function soon(ms: number) {
 // ---------------------------------------------------------------- 整理：交给主脑一个 inbox 回合
 function lineOf(x: Item) {
   const d = new Date(x.ts), p = (n: number) => String(n).padStart(2, '0');
-  return `#${x.n} [${SRC(x)} · ${WHERE(x)}] ${x.fromName || T('有人', 'Someone')}${x.kind === 'at' ? ' @老板' : ''}（${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}）：${clip(x.text.replace(/\s+/g, ' '), 300)}${x.urgent ? '（DING，算急事）' : ''}`;
+  return `#${x.n} [${SRC(x)} · ${WHERE(x)}] ${x.fromName || T('有人', 'Someone')}${x.kind === 'at' ? ' @老板' : ''}（${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}）：${clip(x.text.replace(/\s+/g, ' '), 300)}${mediaNote(x)}${x.urgent ? '（DING，算急事）' : ''}`;
+}
+function mediaNote(x: Item) {
+  if (x.file) return `（${x.media ? x.media.kind : '附件'}已存到 ${path.join(convsMod.convDir(ensureHub()), x.file)}，要知道内容就打开看）`;
+  if (x.media) return `（${x.media.kind}没下载下来，看不到内容）`;
+  return '';
 }
 function guide(items: Item[]) {
   return `钉钉 / 飞书里有人找老板，下面是这批新消息（#编号 是 Hola 给的）：
@@ -211,9 +250,13 @@ export async function pollFeishu() {
     save();
   } catch (e: any) { lastErr.feishu = clip(String(e.message || e), 200); }
 }
-function onDingEvent(e: any) {
+async function onDingEvent(e: any) {
   if (!db.cfg.dingtalk) return;
   const dm = e._kind === 'all-direct';
+  // "全部单聊"也会推老板自己在私聊里发出去的（2026-11-09 #26"我都准备好了"）：自己发的不算有人找
+  const me = await dws.me().catch(() => null);
+  const sid = e.sender_user_id || e.sender_staff_id || e.sender_id || e.senderStaffId || '';
+  if (me && ((me.id && sid && String(sid) === me.id) || (me.name && (e.sender || e.sender_name) === me.name))) return;
   ingest({ src: 'dingtalk', kind: dm ? 'dm' : 'at', chat: e.conversation_title || e.conversation_name || e.chat_name || '', chatId: e.conversation_id || '', chatType: dm ? 'p2p' : 'group', fromName: e.sender || e.sender_name || '', fromId: e.sender_open_dingtalk_id || '', text: String(e.content || ''), ts: ms(e.create_time || e.timestamp), msgId: e.message_id || e.event_id || '' });
 }
 export async function pollDings() {
@@ -278,4 +321,6 @@ export function startInbox(stateCb: () => void) {
   // 上次关机前已经在整理的，重新整理一遍
   for (const x of db.items) if (x.status === 'sorting') x.status = 'new';
   soon(5000);
+  // 以前收到、正文还是 mediaId 那串字的图片：最近 3 天的补下载一次
+  setTimeout(() => { for (const x of db.items) if (Date.now() - x.ts < 3 * 86400e3 && takeMedia(x)) fetchMedia(x); }, 8000).unref();
 }

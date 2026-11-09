@@ -269,7 +269,7 @@
     '内置浏览器': 'Built-in browser', '关闭预览（Esc）': 'Close preview (Esc)', '关闭浏览器（Esc）': 'Close browser (Esc)',
     '这里打不开 PDF 预览。点上面的"在新窗口打开"用浏览器看，或者下载原文件。': "PDF preview isn't available here. Use \"Open in a new window\" above to view it in your browser, or download the original.",
     '在上面输入网址打开网页。队友（目前是 Claude）也能用这个浏览器帮你查资料、操作网页，点按钮和填表前会先问你。': 'Type an address above to open a page. Teammates (currently Claude) can also use this browser to look things up and work on web pages; they ask you before clicking buttons or filling in forms.',
-    '想在内置浏览器里操作': 'wants to act in the built-in browser', '来自对话': 'From chat', '等你点头': 'Needs your OK', '允许': 'Allow', '这个对话都允许': 'Allow for this chat', '不允许': "Don't allow",
+    '想在内置浏览器里操作': 'wants to act in the built-in browser', '来自对话': 'From chat', '等你点头': 'Needs your OK', '正在下载…': 'Downloading…', '没下载下来': 'Could not download', '允许': 'Allow', '这个对话都允许': 'Allow for this chat', '不允许': "Don't allow",
     '队友在内置浏览器里点按钮、填表前，先问我': 'Ask me before teammates click buttons or fill in forms in the built-in browser',
     '关掉后，队友用内置浏览器时不再逐个征求你同意。浏览器里登录过的网站，队友也能用你的身份操作。': "When off, teammates no longer ask before each action in the built-in browser. On sites you're signed in to there, they act as you.",
     '内置浏览器不打开本机地址和本地文件': "The built-in browser doesn't open local addresses or files", '打不开这个网页': "Couldn't open this page",

@@ -159,8 +159,33 @@ export async function unreadDings(): Promise<any[]> {
 export async function replyAsUser(target: { group?: string; openId?: string }, text: string) {
   const to = target.group ? ['--group', target.group] : target.openId ? ['--open-dingtalk-id', target.openId] : null;
   if (!to) return { error: T('不知道回到哪里', 'No reply target') };
-  const r = await run(['chat', '+messages-send', '--as', 'user', ...to, '--text', text, '--format', 'json'], 30000);
+  // --yes：dws 把"以本人身份发消息"标成 confirmation=user_required，不带就报"需要用户确认，当前环境无法交互"（2026-11-09 老板实测发不出去）。
+  // 走到这里的都已经确认过了：老板点了"发送"、在主脑私聊里说了"就这么回"，或者老板自己打开了"简单的直接回"。
+  const r = await run(['chat', '+messages-send', '--as', 'user', ...to, '--text', text, '--yes', '--format', 'json'], 30000);
   return r.code === 0 ? { ok: true } : { error: r.error };
+}
+
+// 当前登录的是谁（auth status 给 user_id / user_name，没有 openDingTalkId）：用来认出"私聊里老板自己发的"
+let meCache: { at: number; me: { id: string; name: string } | null } | null = null;
+export async function me(): Promise<{ id: string; name: string } | null> {
+  if (meCache && Date.now() - meCache.at < 10 * 60000) return meCache.me;
+  const r = await run(['auth', 'status', '-f', 'json'], 20000);
+  const j = r.json || {};
+  const v = r.code === 0 && (j.user_id || j.user_name) ? { id: String(j.user_id || ''), name: String(j.user_name || '') } : null;
+  meCache = { at: Date.now(), me: v };
+  return v;
+}
+
+// 聊天消息里的图片 / 视频 / 语音 / 文件：消息正文只给 mediaId，要用 download-media 下载（需要消息 ID 和会话 ID）
+export async function downloadMedia(o: { mediaId: string; msgId: string; chatId: string; dir: string }): Promise<{ file?: string; error?: string }> {
+  try { fs.mkdirSync(o.dir, { recursive: true }); } catch (_) {}
+  const before = new Set(fs.readdirSync(o.dir));
+  const r = await run(['chat', 'message', 'download-media', '--type', 'mediaId', '--resource-id', o.mediaId, '--message-id', o.msgId, '--open-conversation-id', o.chatId, '--output', o.dir + path.sep, '-f', 'json'], 120000);
+  const got = fs.readdirSync(o.dir).filter((f) => !before.has(f));
+  const named = r.json && r.json.output ? path.basename(String(r.json.output)) : '';
+  const file = got.includes(named) ? named : got[0];
+  if (r.code === 0 && file) return { file: path.join(o.dir, file) };
+  return { error: r.error || T('没下载下来', 'Download failed') };
 }
 
 // 安装：有 npm 就用 npm 装官方包（Mac 装到 ~/.hola-tools，不用管理员密码）

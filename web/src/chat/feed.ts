@@ -99,7 +99,10 @@ function inboxHTML(m: Json) {
     const reply = open ? `<div class="ibdraft"><span data-raw>${esc(x.draft)}</span></div>${x.status === 'failed' && x.note ? `<div class="ibnote" data-raw>${esc(x.note)}</div>` : ''}<div class="ibbtns"><button type="button" class="btn pri small" data-ibsend="${esc(x.id)}">发送</button><button type="button" class="btn small" data-ibedit="${x.n}">改一下</button><button type="button" class="btn small" data-ibskip="${esc(x.id)}">不用回</button></div>`
       : x.status === 'replied' ? `<div class="ibsent"><span>${x.auto ? '已自动回' : '已回'}</span>：<span data-raw>${esc(x.sent)}</span></div>`
       : x.note ? `<div class="ibnote" data-raw>${esc(x.note)}</div>` : '';
-    return `<div class="ibrow s-${x.status}${x.urgent ? ' urgent' : ''}"><div class="ibhead"><b>#${x.n}</b><span class="ibsrc"><img class="via-inl" src="/apps/${x.src === 'feishu' ? 'feishu' : 'dingtalk'}.png" alt="" aria-hidden="true"><span>${src}</span>${where ? ' · <span>' + where + '</span>' : ''}</span><span class="ibwho" data-raw>${esc(x.fromName || '')}${x.kind === 'at' && x.chat ? ' · ' + esc(x.chat) : ''}</span><span class="ibst"><span>${IB_ST[x.status] || ''}</span></span></div><div class="ibtext" data-raw>${esc(x.text)}</div>${reply}</div>`;
+    // 钉钉图片 / 文件：下载进主脑对话的"附件"后直接显示（lib/im/inbox.ts fetchMedia）；只有"[图片]"两个字时不再重复写
+    const media = x.file ? filesHTML([x.file], false) : x.media ? `<div class="ibnote">${x.media === 'loading' ? '正在下载…' : '没下载下来'}</div>` : '';
+    const textOnly = (x.file || x.media) && /^\[[^\]]{1,6}\]$/.test(String(x.text || '').trim());
+    return `<div class="ibrow s-${x.status}${x.urgent ? ' urgent' : ''}"><div class="ibhead"><b>#${x.n}</b><span class="ibsrc"><img class="via-inl" src="/apps/${x.src === 'feishu' ? 'feishu' : 'dingtalk'}.png" alt="" aria-hidden="true"><span>${src}</span>${where ? ' · <span>' + where + '</span>' : ''}</span><span class="ibwho" data-raw>${esc(x.fromName || '')}${x.kind === 'at' && x.chat ? ' · ' + esc(x.chat) : ''}</span><span class="ibst"><span>${IB_ST[x.status] || ''}</span></span></div>${textOnly ? '' : `<div class="ibtext" data-raw>${esc(x.text)}</div>`}${media}${reply}</div>`;
   }).join('');
   return `<div class="ibox">${rows}</div>`;
 }

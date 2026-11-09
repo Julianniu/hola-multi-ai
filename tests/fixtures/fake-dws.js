@@ -16,7 +16,7 @@ const logged = () => fs.existsSync(file('login'));
 
 (async () => {
   const [a, b] = args;
-  if (a === 'auth' && b === 'status') { if (!logged()) fail(3, 'not logged in'); out({ success: true, loggedIn: true, user: { name: '老板' } }); }
+  if (a === 'auth' && b === 'status') { if (!logged()) fail(3, 'not logged in'); out({ success: true, authenticated: true, user_id: 'u_boss', user_name: '老板' }); }
   if (a === 'auth' && b === 'login') {
     process.stderr.write('请用钉钉扫码或打开链接完成登录：\n  https://login.dingtalk.com/oauth2/device?user_code=DING-1234\n');
     for (let i = 0; i < 300; i++) { if (logged()) out({ success: true }); await sleep(100); }
@@ -47,8 +47,18 @@ const logged = () => fs.existsSync(file('login'));
     out({ success: true, data: { list, hasMore: false } });
   }
   if (a === 'chat' && b === '+messages-send') {
+    // 真 dws 1.0.67：以本人身份发消息是 confirmation=user_required，不带 --yes 就拒绝（2026-11-09 老板实测）
+    if (!args.includes('--yes') && !args.includes('-y')) fail(1, 'dws chat +messages-send 需要用户确认，当前环境无法交互；加 --dry-run 预览，或确认后加 --yes 执行');
     fs.appendFileSync(file('sent.ndjson'), JSON.stringify({ as: flag('--as'), group: flag('--group'), openId: flag('--open-dingtalk-id'), text: flag('--text') }) + '\n');
     out({ success: true, messageId: 'm' + Date.now() });
+  }
+  // 下载聊天里的图片：写一张 1x1 的 PNG 到 --output 目录
+  if (a === 'chat' && b === 'message' && args[2] === 'download-media') {
+    if (!flag('--message-id') || !flag('--open-conversation-id')) fail(1, 'message-id and open-conversation-id are required');
+    const dir = flag('--output'), name = flag('--resource-id').replace(/^\$/, '') + '.png';
+    fs.writeFileSync(path.join(dir, name), Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64'));
+    fs.appendFileSync(file('downloads.ndjson'), JSON.stringify({ media: flag('--resource-id'), msg: flag('--message-id'), chat: flag('--open-conversation-id') }) + '\n');
+    out({ success: true, output: path.join(dir, name) });
   }
   fail(2, 'unknown command: ' + args.join(' '));
 })();
