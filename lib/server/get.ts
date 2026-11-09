@@ -113,6 +113,8 @@ export async function handleGet(req: any, res: any, url: URL, json: (o: any, cod
     if (url.pathname === '/api/mcp') return done(mcp.publicMcp());
     if (url.pathname === '/api/office-cli') return done(officeCli.publicState());
     if (url.pathname === '/api/mcp/import') return done({ servers: mcp.importCandidates() });
+    // 电脑上别的 AI 工具（Claude Code、Codex……）已经装好的技能
+    if (url.pathname === '/api/skills/local') return done(m21.localSkills());
     // 长期记忆的索引（本机小模型）：开没开、模型下没下、索引建到哪了
     if (url.pathname === '/api/recall') return done(recall.pub());
     // 搜索所有对话（本机数据库里的索引）；available:false = 这份 HolaBot 用不了数据库，页面就不显示搜索

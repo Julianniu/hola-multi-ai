@@ -6,6 +6,7 @@ import { $, S, store, api, ask, toast, t, EN_UI, openConv, renderConv, renderEmp
   esc, member, vendorOf, orbHTML, vendorSVG, nameOf, mainId, mainName, fmtTime, fmtTok, usageTip, dur, size, fileUrl, isMain, modelOf, stillImg, enabledMembers, colorOf, gmem } from './env.ts';
 import { ensureConv, afterOpen } from '../actions.ts';
 import { setAsks, asksElsewhere } from '../feed.ts';
+import { openSkillImport } from '../skillImport.ts';
 
 export const L: Record<string, any> = {};
 let started = false;
@@ -738,12 +739,12 @@ function openSkills(){ renderSkills(); renderPacks(); fetch('/api/office-cli').t
 function renderSkills(){
   const list=S.skills||[];
   $('#skillList').innerHTML = list.length ? list.map(k=>{
-    const src = k.source==='conversation' ? `<span>从对话整理</span>${k.fromConv?`<span data-raw>${window.HOLA_LANG==='en'?': ':'：'}${esc(k.fromConv)}</span>`:''}` : `<span>${k.source==='import'?'导入':'手写'}</span>`;
+    const src = k.source==='conversation' ? `<span>从对话整理</span>${k.fromConv?`<span data-raw>${window.HOLA_LANG==='en'?': ':'：'}${esc(k.fromConv)}</span>`:''}` : `<span>${k.source==='import'?'导入':'手写'}</span>${k.source==='import'&&k.from?`<span data-raw> · ${esc(k.from)}</span>`:''}`;
     const meta = [src, `<span>${k.uses?`用过 ${k.uses} 次`:'还没用过'}</span>`, k.files.length?`<span>附带 ${k.files.length} 个文件</span>`:''].filter(Boolean);
     return `<div class="skill-row${k.enabled?'':' off'}"><span class="ic"><svg class="i"><use href="#i-book"/></svg></span>
       <div class="info"><b data-raw>${esc(k.name)}</b><p data-raw>${esc(k.description||'')}</p><small>${meta.join(' · ')}</small></div>
       <div class="acts"><button class="btn" data-kedit="${esc(k.id)}">编辑</button><button class="btn" data-ktoggle="${esc(k.id)}">${k.enabled?'停用':'启用'}</button></div></div>`;
-  }).join('') : `<div class="skills-empty">技能库还是空的。<br>在团队结论旁点"存为技能"，或者点下面的"从当前对话整理"，让队友把这次的做法沉淀下来；也可以自己新建，或导入现成的 SKILL.md。</div>`;
+  }).join('') : `<div class="skills-empty">技能库还是空的。<br>在团队结论旁点"存为技能"，或者点下面的"从当前对话整理"，让队友把这次的做法沉淀下来；也可以自己新建，或点"导入"：电脑上已装的技能（连脚本一起）、技能文件夹、SKILL.md 或 zip 都行。</div>`;
   $('#skillList').querySelectorAll('[data-kedit]').forEach(b=>b.onclick=()=>openSkill(list.find(k=>k.id===b.dataset.kedit)));
   $('#skillList').querySelectorAll('[data-ktoggle]').forEach(b=>b.onclick=async()=>{ const k=list.find(x=>x.id===b.dataset.ktoggle); await api('skills/toggle',{id:k.id,enabled:!k.enabled}) });
   $('#skillFromConv').disabled = !S.cur;
@@ -767,7 +768,7 @@ $('#skillsClose').onclick=()=>$('#skillsDlg').close();
 $('#skillNew').onclick=()=>openSkill(null);
 $('#skillFromConv').onclick=()=>{ $('#skillsDlg').close(); distillSkill(null) };
 $('#skillOpenDir').onclick=()=>api('skills/open',{});
-$('#skillImport').onclick=()=>$('#skillFile').click();
+$('#skillImport').onclick=()=>openSkillImport({toast, pickFile:()=>$('#skillFile').click()});
 $('#skillFile').onchange=async()=>{
   const f=$('#skillFile').files[0]; $('#skillFile').value=''; if(!f) return;
   try{

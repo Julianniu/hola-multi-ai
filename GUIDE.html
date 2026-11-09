@@ -154,7 +154,7 @@ html[lang="zh-CN"] [data-l="zh"],html[lang="en"] [data-l="en"]{display:block}
 <h2>连接外部工具（MCP）</h2>
 <p><b>飞书 CLI 和钉钉 dws</b>：在 设置 → 连接 → 应用市场 里点这两张卡片，一键安装、登录。飞书登录分两步（建应用、授权）；钉钉要公司管理员打开"CLI 访问管理"，或者登录时点"立即申请"。登录后，打开"完全权限"的队友就能用你本人的身份操作；默认只读；打开「允许改动」后，改文档之前 Hola 会先问你，发给别人的消息和删除这类高风险操作每次都问。钉钉还可以打开「实时提醒」。</p>
 <ul>
-<li>打开 <b>设置 → 连接</b>，在"添加"里选一个：<b>钉钉</b>（现成模板）、<b>远程 MCP（网址）</b> 或 <b>本机命令</b>。也可以点"从别的应用导入"，把这台电脑上 Claude、Cursor 里已经配好的服务搬过来，或者粘贴服务说明里的 <code>{"mcpServers": …}</code> 配置。</li>
+<li>打开 <b>设置 → 连接</b>，在"添加"里选一个：<b>钉钉</b>（现成模板）、<b>远程 MCP（网址）</b> 或 <b>本机命令</b>。也可以点"从别的应用导入"，把这台电脑上 Claude、Claude Code、Codex、Cursor、Gemini 里已经配好的服务搬过来，或者粘贴服务说明里的 <code>{"mcpServers": …}</code> 配置。</li>
 <li>钉钉：先在钉钉开放平台建一个企业内部应用，"凭证与基础信息"里有 Client ID 和 Client Secret；ACTIVE_PROFILES 选要开的功能（通讯录、机器人发消息、待办、日程……），每项都要在应用里加对应权限。一般要公司钉钉管理员帮忙开。需要电脑装有 Node.js。</li>
 <li>点 <b>保存并测试</b>：连上后会列出这个服务的所有工具。有黑框的是"会改动外部数据"的（发消息、建待办……），队友用之前会先问你；点一下某个工具可以停用它。还可以选"谁能用"和"动手前"要不要问你。</li>
 <li>队友只在干活的时候能用这些工具（开会讨论时不用）。密钥只存在这台电脑上，不会显示在页面上。</li>
@@ -172,7 +172,7 @@ html[lang="zh-CN"] [data-l="zh"],html[lang="en"] [data-l="en"]{display:block}
 <li>技能是可以反复用的做事方法：步骤、分工、标准、模板和踩过的坑。<b>所有对话、所有队友共用</b>，存在 Hola 文件夹的 <code>data\skills</code> 里。</li>
 <li><b>存为技能</b>：团队结论右上角点"存为技能"，队友会把这次的做法提炼成一个技能；同类技能已经有的话，会合并成新版本。没有团队结论时，在右上角"技能库"里点"从当前对话整理"。</li>
 <li><b>自动用上</b>：队友动手前会先看技能库，任务对得上就照着做，消息上会出现技能名，点一下能看内容。</li>
-<li>也可以自己<b>新建</b>，或<b>导入</b>现成的 SKILL.md 或技能压缩包（和 Claude Skills 格式一样）。不想让队友用某个技能时点"停用"。</li>
+<li>也可以自己<b>新建</b>，或点<b>导入</b>：这台电脑上 Claude Code、Codex 等已经装好的技能会列出来，勾选后整个文件夹（连脚本、模板）搬进技能库；也能选一个技能文件夹，或者 SKILL.md、技能压缩包（和 Claude Skills 格式一样）。不想让队友用某个技能时点"停用"。</li>
 <li>只导入你信得过的技能，导入后先点"编辑"看一遍。</li>
 </ul>
 
@@ -325,7 +325,7 @@ html[lang="zh-CN"] [data-l="zh"],html[lang="en"] [data-l="en"]{display:block}
 <h2>Outside tools (MCP)</h2>
 <p><b>Feishu CLI and DingTalk dws</b>: click these two cards in Settings → Connections → market to install and sign in. Feishu takes two steps (create an app, authorize); DingTalk needs your admin to turn on CLI access management, or click Apply while signing in. Teammates with full access then act as you; It is read-only by default; with Allow changes on, Hola asks you before they change docs, and always asks before messages to other people and deletions. DingTalk can also send live alerts.</p>
 <ul>
-<li>Open <b>Settings → Connections</b> and pick one under "Add": <b>DingTalk</b> (ready template), <b>Remote MCP (URL)</b> or <b>Local command</b>. You can also click "Import from other apps" to bring over servers already set up in Claude or Cursor on this PC, or paste the <code>{"mcpServers": …}</code> config from the server's docs.</li>
+<li>Open <b>Settings → Connections</b> and pick one under "Add": <b>DingTalk</b> (ready template), <b>Remote MCP (URL)</b> or <b>Local command</b>. You can also click "Import from other apps" to bring over servers already set up in Claude, Claude Code, Codex, Cursor or Gemini on this PC, or paste the <code>{"mcpServers": …}</code> config from the server's docs.</li>
 <li>DingTalk: create an internal app on the DingTalk open platform; its Client ID and Client Secret are under "Credentials". ACTIVE_PROFILES picks the features (contacts, robot messages, tasks, calendar…), and each needs the matching permission in the app — usually your company's DingTalk admin has to grant it. Needs Node.js on this PC.</li>
 <li>Click <b>Save and test</b>: once connected, all of the server's tools are listed. Outlined ones change outside data (sending messages, creating tasks…), so teammates ask you before using them; click a tool to turn it off. You can also choose who may use it and whether to ask you before acting.</li>
 <li>Teammates use these tools only while working (not in meetings). Keys stay on this PC and are never shown on the page.</li>
@@ -343,7 +343,7 @@ html[lang="zh-CN"] [data-l="zh"],html[lang="en"] [data-l="en"]{display:block}
 <li>A skill is a reusable way of getting something done: steps, who does what, standards, templates and lessons learned. <b>Every chat and every teammate shares the library</b>, stored in <code>data\skills</code> in the Hola folder.</li>
 <li><b>Save as skill</b>: click "Save as skill" at the top right of a team conclusion and a teammate writes up how the team did it. If a similar skill already exists, it's merged into a new version. Without a team conclusion, open "Skills" at the top right and click "From this chat".</li>
 <li><b>Used automatically</b>: before starting, teammates check the library and follow any skill that fits. The message shows the skill's name; click it to read it.</li>
-<li>You can also write one with <b>New skill</b>, or <b>Import</b> an existing SKILL.md or skill zip (same format as Claude Skills). Click "Disable" to keep teammates from using a skill.</li>
+<li>You can also write one with <b>New skill</b>, or click <b>Import</b>: skills already installed for Claude Code, Codex and others on this PC are listed, and the ones you tick are copied over with their whole folder (scripts and templates included); you can also pick a skill folder, a SKILL.md or a skill zip (same format as Claude Skills). Click "Disable" to keep teammates from using a skill.</li>
 <li>Only import skills you trust, and click "Edit" to read one after importing.</li>
 </ul>
 

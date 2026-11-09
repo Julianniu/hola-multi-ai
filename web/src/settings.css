@@ -82,3 +82,19 @@ body.own-ctl .setbody{padding-top:60px}
   #settings .field>input[type=number],#settings .field>#guideAgain,#settings .field>.seg2,#settings .field>.btn{justify-self:start!important}
   .setbody{padding:24px 20px 28px}
 }
+
+/* 技能库 → 导入（skillImport.ts）：电脑上已装的技能，按来源分组，每行一个开关 */
+#skImportDlg{width:min(620px,94vw)}
+#skImportDlg .skigrp{font-size:12px;font-weight:600;color:var(--ink3);margin:14px 0 2px}
+#skImportDlg .skigrp:first-child{margin-top:4px}
+#skImportDlg .skirow{display:flex;align-items:flex-start;gap:12px;padding:10px 2px;border-top:.5px solid var(--line);cursor:pointer}
+#skImportDlg .skigrp+.skirow{border-top:0}
+#skImportDlg .skirow input{margin-top:2px!important}
+#skImportDlg .skirow .info{flex:1;min-width:0}
+#skImportDlg .skirow .info b{font-weight:600}
+#skImportDlg .skirow .info p{margin:2px 0 0;color:var(--ink2);font-size:13px;line-height:1.5;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+#skImportDlg .skirow .info small{display:block;color:var(--ink3);font-size:12px;margin-top:3px}
+#skImportDlg .skinone{padding:22px 4px;color:var(--ink2);font-size:13px;line-height:1.7}
+#skImportDlg .skinone b{color:var(--ink);font-weight:600}
+#skImportDlg #skiRes{white-space:pre-wrap;margin-top:8px}
+#skImportDlg #skiRes:empty{display:none}

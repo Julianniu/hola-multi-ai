@@ -203,6 +203,9 @@ export async function handle(req: any, res: any, url: URL, json: (o: any, code?:
         if (dir && dir !== SKILLS_DIR && !String(body.id).startsWith('.')) { fs.rmSync(dir, { recursive: true, force: true }); delete skillMeta[body.id]; saveSkillMeta(); broadcastSkills(); }
         return done({ ok: true });
       }
+      // 从文件夹导入技能（电脑上已装的，或老板选的文件夹）：整个文件夹连脚本一起复制进技能库
+      case '/api/skills/import-dir':
+        return done({ ok: true, ...m85.importSkillDirs(body.dirs, String(body.from || '').slice(0, 40)) });
       case '/api/skills/open': {
         const dir = body.id ? safeJoin(SKILLS_DIR, String(body.id)) : SKILLS_DIR;
         fs.mkdirSync(dir || SKILLS_DIR, { recursive: true });
