@@ -10,6 +10,7 @@ import './styles.css';
 import './polish.css';
 import './settings.css';
 import { startSelects } from './ui/select.ts';
+import { startPresence } from './presence.ts';
 
 function loadCss(href: string) {
   return new Promise<void>((res) => { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = href; l.onload = l.onerror = () => res(); document.head.prepend(l); });
@@ -71,6 +72,7 @@ async function boot() {
   });
   startChat();
   connect();
+  startPresence();
   const hash = location.hash.replace('#', '');
   // 首页就是聊天；#code / #create 打开编程、创作
   useStore.getState().set({ mode: hash === 'create' || hash === 'code' ? hash : 'chat' });

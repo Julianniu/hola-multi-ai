@@ -131,15 +131,6 @@ function onChange(e: Event) {
   if (t.dataset.fs === 'push') act('set', { push: t.value });
 }
 
-// 老板在看：页面在前台而且有焦点。每分钟报一次，切回来时马上报
-let lastPing = 0;
-function ping(force?: boolean) {
-  const active = document.visibilityState === 'visible' && document.hasFocus();
-  if (!active || (!force && Date.now() - lastPing < 20000)) return;
-  lastPing = Date.now();
-  post('presence', { active: true }).catch(() => {});
-}
-
 // 到点的提醒：页面不在前台时弹系统通知（桌面版 Mac / Windows 都行），点一下回到主脑私聊
 function notify(ev: Json) {
   if (document.visibilityState === 'visible' && document.hasFocus()) return;
@@ -165,8 +156,4 @@ export function startFeishu() {
     if (ev.type === 'init') refresh();
   });
   refresh();
-  setInterval(() => ping(), 60000);
-  window.addEventListener('focus', () => ping(true));
-  document.addEventListener('visibilitychange', () => ping(true));
-  ping(true);
 }
