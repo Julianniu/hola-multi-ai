@@ -5,6 +5,7 @@
 import { $, S, store, api, ask, toast, t, EN_UI, openConv, renderConv, renderEmpty, renderConvs, renderLights, renderUnder, renderRun, renderMe, renderBoard, renderFolderTag, threadChrome, renderTray, updateSend, input, setView as envSetView,
   esc, member, vendorOf, orbHTML, vendorSVG, nameOf, mainId, mainName, fmtTime, fmtTok, usageTip, dur, size, fileUrl, isMain, modelOf, stillImg, enabledMembers, colorOf, gmem } from './env.ts';
 import { ensureConv, afterOpen } from '../actions.ts';
+import { setAsks, asksElsewhere } from '../feed.ts';
 
 export const L: Record<string, any> = {};
 let started = false;
@@ -220,7 +221,8 @@ function renderBrowser(){
   const asks=b.asks||[];
   if(asks.length>webAsks&&!document.hasFocus()&&window.holaDesktop&&window.holaDesktop.attention) window.holaDesktop.attention();
   webAsks=asks.length;
-  $('#bAsks').innerHTML=asks.map(a=>`<div class="bask" data-id="${esc(a.id)}"><div class="bq"><b data-raw>${esc(a.name)}</b> <span>${a.kind==='mcp'?t('想用外部工具'):a.kind==='cli'?t('想用飞书 / 钉钉命令改东西'):t('想在内置浏览器里操作')}</span></div><div class="bd" data-raw>${esc(a.detail)}</div>${a.convTitle?`<div class="bc"><span>来自对话</span> <span data-raw>${esc(a.convTitle)}</span></div>`:''}<div class="bb"><button class="btn pri" data-bans="once">允许</button><button class="btn" data-bans="conv">这个对话都允许</button><button class="btn" data-bans="no">不允许</button></div></div>`).join('');
+  setAsks(asks);
+  $('#bAsks').innerHTML=asksElsewhere().map(a=>`<div class="bask" data-id="${esc(a.id)}"><div class="bq"><b data-raw>${esc(a.name)}</b> <span>${a.kind==='mcp'?t('想用外部工具'):a.kind==='cli'?t('想用飞书 / 钉钉命令改东西'):t('想在内置浏览器里操作')}</span></div><div class="bd" data-raw>${esc(a.detail)}</div>${a.convTitle?`<div class="bc"><span>来自对话</span> <span data-raw>${esc(a.convTitle)}</span></div>`:''}<div class="bb"><button class="btn pri" data-bans="once">允许</button><button class="btn" data-bans="conv">这个对话都允许</button><button class="btn" data-bans="no">不允许</button></div></div>`).join('');
   $('#bAsks').querySelectorAll('[data-bans]').forEach(btn=>btn.onclick=()=>{ btn.closest('.bask').classList.add('done'); api('browser/answer',{id:btn.closest('.bask').dataset.id,answer:btn.dataset.bans}) });
   // 队友要点网页了：把浏览器打开，让你看到它要点的是哪个网页
   if(asks.some(a=>a.kind!=='mcp'&&a.kind!=='cli')&&!webOn) openBrowser();

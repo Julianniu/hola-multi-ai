@@ -384,7 +384,7 @@ export function putMsg(m: Json, stick?: boolean, conv?: string) {
     if (od && nd) { nd.open = od.open; (nd.querySelector('.steps') as HTMLElement).scrollTop = (od.querySelector('.steps') as HTMLElement).scrollTop; }
     markEnter(old, el);
     old.replaceWith(el);
-  } else { if (!el.hidden) el.classList.add('enter'); feedFor(conv).appendChild(el); }
+  } else { if (!el.hidden) el.classList.add('enter'); const box = feedFor(conv); box.insertBefore(el, tailOf(box)); }
   nodes.set(key, el);
   scan(el);
   if (keep) scrollDown();
@@ -410,13 +410,50 @@ export function updateTyping() {
   const ids = [...new Set([...f.querySelectorAll<HTMLElement>('.row.waiting')].map((x) => x.dataset.wait || ''))].filter(Boolean);
   let box = f.querySelector(':scope > #typing') as HTMLElement | null;
   if (!ids.length) { if (box) box.remove(); return; }
-  if (!box) { box = document.createElement('div'); box.id = 'typing'; box.className = 'typing enter'; box.setAttribute('aria-live', 'polite'); }
+  if (!box) {
+    box = document.createElement('div'); box.id = 'typing'; box.className = 'typing enter'; box.setAttribute('aria-live', 'polite');
+    // 5.2.7 淡入只播一次：以后被挪动（DOM 里拿出来再放回去）也不会重播，否则一边干活一边抖
+    box.addEventListener('animationend', () => box!.classList.remove('enter'), { once: true });
+  }
   const keep = nearBottom();
-  f.appendChild(box);
-  if (keep) scrollDown();
+  if (f.lastElementChild !== box) f.appendChild(box);
   const names = ids.map((id) => (isMain(id) ? '<b class="mname">' + esc(mainName()) + '</b>' : esc(nameOf(id))));
-  box.innerHTML = `<span class="dots"><i></i><i></i><i></i></span><span data-raw>${names.slice(0, 3).join('、')}${names.length > 3 ? ' …' : ''}</span> <span>${EN() ? (names.length > 1 ? 'are typing…' : 'is typing…') : '正在输入…'}</span>`;
+  const html = `<span class="dots"><i></i><i></i><i></i></span><span data-raw>${names.slice(0, 3).join('、')}${names.length > 3 ? ' …' : ''}</span> <span>${EN() ? (names.length > 1 ? 'are typing…' : 'is typing…') : '正在输入…'}</span>`;
+  if (box.dataset.k !== html) { box.innerHTML = html; box.dataset.k = html; }
   box.hidden = false;
+  if (keep) scrollDown();
+}
+
+// 消息流的尾巴：等你点头的卡片、正在输入。新消息插在它们前面
+function tailOf(box: HTMLElement): Node | null {
+  if (box !== feedEl()) return null;
+  return box.querySelector(':scope > #askCards') || box.querySelector(':scope > #typing');
+}
+
+// ---------------------------------------------------------------- 等你点头（5.2.7，老板："获取权限的那个按钮全屏的时候太靠下了，做进对话瀑布流或者做成卡片"）
+// 队友要在内置浏览器里点、用外部工具改东西、用飞书 / 钉钉命令发消息时，这个对话的请求画成卡片，接在最新一条消息下面；
+// 别的对话来的请求还在输入框上面（#bAsks，写着来自哪个对话）
+let asksNow: Json[] = [];
+const askMine = (a: Json) => { const st = C(); return !!st.cur && (a.conv === st.cur || st.kids.has(a.conv)); };
+export function setAsks(list: Json[]) { asksNow = list || []; drawAsks(); }
+export const asksElsewhere = () => asksNow.filter((a) => !askMine(a));
+const ASK_WHAT: Record<string, string> = { mcp: '想用外部工具', cli: '想用飞书 / 钉钉命令改东西' };
+function askHTML(a: Json) {
+  return `<div class="bask hcard" data-id="${esc(a.id)}"><div class="bq"><b data-raw>${esc(a.name)}</b> <span>${esc(tz(ASK_WHAT[a.kind] || '想在内置浏览器里操作'))}</span><span class="tag">${esc(tz('等你点头'))}</span></div><div class="bd" data-raw>${esc(a.detail)}</div><div class="bb"><button class="btn pri" data-bans="once">${esc(tz('允许'))}</button><button class="btn" data-bans="conv">${esc(tz('这个对话都允许'))}</button><button class="btn" data-bans="no">${esc(tz('不允许'))}</button></div></div>`;
+}
+function drawAsks() {
+  const f = feedEl();
+  if (!f) return;
+  const mine = asksNow.filter(askMine);
+  let box = f.querySelector(':scope > #askCards') as HTMLElement | null;
+  if (!mine.length) { if (box) box.remove(); return; }
+  const keep = nearBottom();
+  if (!box) { box = document.createElement('div'); box.id = 'askCards'; box.className = 'askcards enter'; box.addEventListener('animationend', () => box!.classList.remove('enter'), { once: true }); }
+  const k = mine.map((a) => a.id).join(',');
+  if (box.dataset.k !== k) { box.innerHTML = mine.map(askHTML).join(''); box.dataset.k = k; }
+  const ty = f.querySelector(':scope > #typing');
+  if (ty) { if (box.nextElementSibling !== ty) f.insertBefore(box, ty); } else if (f.lastElementChild !== box) f.appendChild(box);
+  if (keep) scrollDown();
 }
 export function addStep(id: string, item: Json, conv?: string) {
   const st = C();
@@ -486,6 +523,7 @@ export function renderFeed() {
   f.classList.remove('swap'); void f.offsetWidth; f.classList.add('swap');
   scrollDown();
   if (c && c.kind === 'dm') loadFolds();
+  drawAsks();
   typingSoon();
 }
 
@@ -562,6 +600,8 @@ function msgMenu(btn: HTMLElement) {
 
 export function onFeedClick(e: MouseEvent, h: FeedHooks) {
   const t = e.target as Element;
+  const ban = t.closest('#askCards [data-bans]') as HTMLElement | null;
+  if (ban) { const card = ban.closest('.bask') as HTMLElement; card.classList.add('done'); post('browser/answer', { id: card.dataset.id, answer: ban.dataset.bans }); return; }
   const mm = t.closest('[data-mmore]') as HTMLElement | null;
   if (mm) { msgMenu(mm); return; }
   const b = t.closest('[data-try],[data-escalate],[data-decide],[data-plan],[data-openmem],[data-img],a.flink,[data-reveal],[data-preview],[data-openmeet],[data-gomate],[data-openskill],[data-saveskill],[data-remcancel],[data-ibsend],[data-ibskip],[data-ibedit],[data-opencanvas],[data-hcmsg],[data-rtid]') as HTMLElement | null;

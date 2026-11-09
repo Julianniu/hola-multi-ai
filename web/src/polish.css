@@ -111,3 +111,9 @@ body[data-width=normal] .seg2 [data-chatw=normal],body[data-width=wide] .seg2 [d
 #guide[data-step="0"] .gd-foot>span:first-child{display:none}
 #guide #gdLetterGo{min-width:160px}
 #guide .gd-steps[hidden]{display:none}
+/* 5.2.7 等你点头的卡片：在消息流里，接在最新一条消息下面（和回复下面的卡片对齐） */
+#feed .askcards{display:flex;flex-direction:column;gap:8px;margin:2px 0 14px 46px;max-width:620px}
+#feed .askcards .bask{padding:14px 16px}
+#feed .askcards .bq{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+#feed .askcards .tag{margin-left:auto;font-size:12px;font-weight:600;color:var(--warn,#B45309);background:color-mix(in srgb,var(--warn,#B45309) 12%,transparent);border-radius:999px;padding:2px 9px}
+@media (max-width:760px){#feed .askcards{margin-left:0}}
