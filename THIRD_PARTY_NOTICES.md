@@ -88,3 +88,10 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+## Feishu CLI (lark-cli) and DingTalk Workspace CLI (dws), shipped with the desktop installer
+
+The desktop installer includes the official command-line programs of Feishu and DingTalk, unmodified, so they work without a separate download. They are fetched before packaging by `tools/fetch-office-cli.js` (versions pinned in `build/office-cli.json`, checksums verified against the publishers' own lists) and placed under `Resources/office-cli/` in the installed app, each next to its own licence file. Their source code is not part of this repository.
+
+- lark-cli (`@larksuite/cli`) — Copyright (c) 2026 Lark Technologies Pte. Ltd. MIT License. https://github.com/larksuite/cli — licence text: `Resources/office-cli/lark/LICENSE`
+- dws (`dingtalk-workspace-cli`) — Copyright 2026 Alibaba Group. Apache License 2.0. https://github.com/DingTalk-Real-AI/dingtalk-workspace-cli — licence and notice: `Resources/office-cli/dws/LICENSE`, `Resources/office-cli/dws/NOTICE`

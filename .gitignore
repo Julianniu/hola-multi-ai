@@ -23,3 +23,6 @@ evals/results/
 evals/local.json
 # Wick 评测用的基线程序副本（每次和 Wick 改动同一天对比跑分）
 .wick-baseline/
+
+# 打包前下载的飞书 / 钉钉命令行程序（tools/fetch-office-cli.js，版本钉在 build/office-cli.json）
+build/office-cli/

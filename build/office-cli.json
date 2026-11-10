@@ -1,0 +1,14 @@
+{
+  "lark": {
+    "pkg": "@larksuite/cli",
+    "version": "1.0.99",
+    "integrity": "sha512-eUiGhjSEmeDu9w3741e1bF72LyYVtT5o+Dnb4SouTb52r6aRu2Us7QyZpcVdb5rfDvnPV4rPYWbGvvP1xFbp8w==",
+    "license": "MIT"
+  },
+  "dws": {
+    "pkg": "dingtalk-workspace-cli",
+    "version": "1.0.67",
+    "integrity": "sha512-+nX57xvPnMa5/iS4MRm5N7tyjwe7GXrIChftgf5VhWpbMNhc4bl8ZWEXO1W4C7rRPE8w2buFGK+OhGyGNmOd9Q==",
+    "license": "Apache-2.0"
+  }
+}

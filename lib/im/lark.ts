@@ -7,6 +7,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import core from '../core.js';
 import members from '../members.js';
+import officeCli from '../office-cli.js';
 
 const { IS_WIN, DATA_DIR, T } = core;
 const { resolveCmd, winQuote, cleanEnv } = members;
@@ -32,6 +33,8 @@ export async function findCli(fresh?: boolean): Promise<Cli | null> {
     const exe = r && r.shell ? path.join(path.dirname(r.file), 'node_modules', '@larksuite', 'cli', 'bin', 'lark-cli.exe') : '';
     if (exe && fs.existsSync(exe)) cli = { file: exe, pre: [], shell: false };
     else if (r) cli = { file: r.file, pre: [], shell: !!r.shell };
+    // 电脑上没装：用安装包里自带的那一份（见 office-cli.js 的 bundled）
+    else { const b = officeCli.bundledCli('lark'); if (b) cli = { file: b, pre: [], shell: false }; }
   }
   cached = { at: Date.now(), cli };
   return cli;
