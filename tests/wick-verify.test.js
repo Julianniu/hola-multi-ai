@@ -46,12 +46,19 @@ describe('交付前检查', () => {
     assert.match(errors(put('squeezed.pptx', squeezed)), /第 3 页的表格有格子太窄/);
   });
 
-  it('Excel：错误值是问题，只有公式没有结果是提醒', () => {
+  it('Excel：错误值是问题；只有公式没有结果也是问题（预览里是一屏公式原文，2026-11-09 老板："这是乱码啊"）', () => {
     const x = writeOffice('xlsx', '| 商品 | 价格 |\n|---|---|\n| 枕头 | 229 |');
     const bad = tamper(x, 'xl/worksheets/sheet1.xml', (s) => s.replace('</row></sheetData>', '<c r="C2" t="e"><f>B2/0</f><v>#DIV/0!</v></c><c r="D2"><f>B2*2</f></c></row></sheetData>'));
     const r = checkFile(put('bad.xlsx', bad));
     assert.match(r.problems.find((p) => p.level === 'error').msg, /错误值（C2）/);
-    assert.match(r.problems.find((p) => p.level === 'warn').msg, /1 个公式没有算好的结果（D2）/);
+    assert.equal(r.ok, false);
+    const formulas = tamper(x, 'xl/worksheets/sheet1.xml', (s) => s.replace('</row></sheetData>', '<c r="D2"><f>B2*2</f></c></row></sheetData>'));
+    const r2 = checkFile(put('formulas.xlsx', formulas));
+    assert.equal(r2.ok, false, '会请队友返工');
+    assert.match(r2.problems.find((p) => p.level === 'error').msg, /1 个公式没有算好的结果（D2）.*公式原文/);
+    // 公式带着算好的值：没问题
+    const cached = tamper(x, 'xl/worksheets/sheet1.xml', (s) => s.replace('</row></sheetData>', '<c r="D2"><f>B2*2</f><v>458</v></c></row></sheetData>'));
+    assert.equal(checkFile(put('cached.xlsx', cached)).ok, true);
   });
 
   it('打不开、空文件、没写完的占位', () => {

@@ -67,6 +67,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   }
   if (a === 'auth' && b === 'status') {
     if (!fs.existsSync(file('userok'))) ok({ identity: 'bot', identities: { bot: { status: 'valid' } } });
+    // userstale：短票到点了、长票还在（真的 lark-cli 1.0.99 就是这么报的），下一次用本人身份调用会自己续上
+    if (fs.existsSync(file('userstale'))) ok({ identity: 'user', identities: { user: { openId: 'ou_boss', userName: '老板', status: 'needs_refresh', available: true, tokenStatus: 'needs_refresh' } } });
+    if (fs.existsSync(file('usergone'))) ok({ identity: 'bot', identities: { user: { openId: 'ou_boss', userName: '老板', status: 'expired', available: false } } });
     ok({ identity: 'user', identities: { user: { openId: 'ou_boss', userName: '老板', status: 'valid' } } });
   }
   if (a === 'im' && b === '+messages-search') {

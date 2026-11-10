@@ -8,6 +8,7 @@ import path from 'node:path';
 import core from '../core.js';
 import convsMod from '../convs.js';
 import engine from '../engine.js';
+import prompts from '../prompts.js';
 
 const { DATA_DIR, T, EN, broadcast } = core;
 const { convs, ensureHub, newMsg, update } = convsMod;
@@ -52,6 +53,29 @@ export function fmt(at: number) {
 }
 export const repeatName = (r: string) => (({ daily: T('每天', 'daily'), weekdays: T('每个工作日', 'weekdays'), weekly: T('每周', 'weekly'), monthly: T('每月', 'monthly') } as any)[r] || '');
 
+// 两句话说的是不是同一件事：连着的两个字有一半以上对得上
+function alike(a: string, b: string) {
+  const grams = (s: string) => { const t = String(s).replace(/[^\p{L}\p{N}]/gu, ''); const g = new Set<string>(); for (let i = 0; i < t.length - 1; i++) g.add(t.slice(i, i + 2)); return g; };
+  const x = grams(a), y = grams(b);
+  if (!x.size || !y.size) return a.trim() === b.trim();
+  let hit = 0;
+  for (const g of x) if (y.has(g)) hit++;
+  return hit / Math.min(x.size, y.size) >= 0.5;
+}
+// 主脑看得到已经设了哪些提醒：同一件事不再设第二条
+prompts.addTailHook((c: any, _m: any, turn: any) => {
+  if (c.kind !== 'hub' || turn.reason !== 'main') return '';
+  const open = list.filter((r) => !r.done && !r.cancelled && r.at > Date.now()).sort((a, b) => a.at - b.at).slice(0, 10);
+  if (!open.length) return '';
+  const p = (n: number) => String(n).padStart(2, '0');
+  const when = (t: number) => { const d = new Date(t); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`; };
+  return `
+
+【已经设好的提醒】
+${open.map((r) => `- ${when(r.at)}${r.repeat ? '（' + repeatName(r.repeat) + '）' : ''}：${r.text}`).join('\n')}
+上面已经有的事，不要再写一行【提醒】（到点会提醒两次）。老板要改时间或者不要了：新的照常设，并告诉他在原来那张"已设提醒"卡片上点取消。`;
+});
+
 // 主脑回复写完后（team/hub.ts 的 hubHooks）：收起【提醒】行，建提醒，挂在这条回复上
 export function takeReminders(hub: any, msg: any) {
   if (!msg || msg.status !== 'done' || !TAG_REMIND.test(msg.text || '')) { TAG_REMIND.lastIndex = 0; return; }
@@ -64,6 +88,9 @@ export function takeReminders(hub: any, msg: any) {
     if (!at || !text) { bad.push(when || '?'); return ''; }
     const first = at > Date.now() - 60000 ? at : nextAt(at, repeat, Date.now());
     if (!first) { bad.push(when); return ''; }
+    // 同一分钟、说的是同一件事：就是那一条，换成新的说法，不再多设一条（2026-11-09 16:00 老板被同一件事连着提醒了两次）
+    const dup = list.find((r) => !r.done && !r.cancelled && r.repeat === repeat && Math.abs(r.at - first) < 60000 && alike(r.text, text));
+    if (dup) { dup.text = text.slice(0, 200); save(); pushList(); made.push(pub(dup)); return ''; }
     const r = add({ at: first, text: text.slice(0, 200), repeat, conv: hub.id, msg: msg.id });
     made.push(pub(r));
     return '';

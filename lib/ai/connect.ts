@@ -239,7 +239,7 @@ export async function install(id: string) {
       const base = ['install', '-g', '--no-fund', '--no-audit', c.npm];
       let ok = false;
       for (const args of [[...base, `--registry=${MIRROR}`], base]) {
-        const code = npm.shell ? await runCmd('"' + npm.file + '"', args, { shell: true }, line, 15 * 60000) : await runCmd(npm.file, args, {}, line, 15 * 60000);
+        const code = npm.shell ? await runCmd(['"' + npm.file + '"', ...args].join(' '), [], { shell: true }, line, 15 * 60000) : await runCmd(npm.file, args, {}, line, 15 * 60000);
         if (code === 0) { ok = true; break; }
       }
       if (!ok) throw new Error(T('安装没成功：', 'Install failed: ') + j.log);

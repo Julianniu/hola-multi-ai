@@ -346,7 +346,7 @@ span{font-size:12px;letter-spacing:.2em;color:${c.ink3}}
     try {
       const f = path.join(app.getPath('userData'), 'update.log');
       try { if (fs.statSync(f).size > 200e3) fs.writeFileSync(f, ''); } catch (_) {}
-      fs.appendFileSync(f, `${new Date().toISOString()} ${manual ? 'manual' : 'auto'} ${r.status}${r.version ? ' ' + r.version : ''}${r.via ? ' via ' + r.via : ''}${r.error ? ' — ' + r.error : ''}\n`);
+      fs.appendFileSync(f, `${new Date().toISOString()} ${manual ? 'manual' : 'auto'} ${r.status}${r.version ? ' ' + r.version : ''}${r.via ? ' via ' + r.via : ''}${r.error ? ' — ' + r.error : ''}${r.note ? ' (' + r.note + ')' : ''}\n`);
     } catch (_) {}
   }
   function checkUpdates(currentVersion, manual) {

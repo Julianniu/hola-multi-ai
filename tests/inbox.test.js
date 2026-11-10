@@ -101,7 +101,8 @@ describe('外部消息（5.1）', () => {
   it('钉钉图片消息：下载进主脑对话的附件里直接显示，不再露出 mediaId；老板自己在私聊里发的不算有人找（2026-11-09）', async () => {
     const t = await dingLinked();
     ding(t, 'all-direct', { conversation_id: 'cid_nie', sender: '聂姜媛', sender_open_dingtalk_id: 'od_nie', content: '[图片消息](mediaId=$iwEdAqTest) 注意：如需下载使用dws chat message download-media命令下载' });
-    ding(t, 'all-direct', { conversation_id: 'cid_nie', sender: '老板', sender_open_dingtalk_id: 'od_boss', content: '我都准备好了' });
+    // 老板自己早先发的一句（比图片早：要是在图片之后回的，就算他自己处理了，见下一个测试）
+    ding(t, 'all-direct', { conversation_id: 'cid_nie', sender: '老板', sender_open_dingtalk_id: 'od_boss', content: '我都准备好了', create_time: Date.now() - 60000 });
     const pic = await until(async () => (await t.items()).find((x) => x.fromName === '聂姜媛'), 20000, '图片消息');
     assert.equal(pic.text, '[图片]', '正文不再是 mediaId 那串字');
     assert.ok(pic.file && pic.file.image, '带着图片');
@@ -114,6 +115,37 @@ describe('外部消息（5.1）', () => {
     assert.equal(img.status, 200, '页面能打开这张图');
     await sleep(800);
     assert.ok(!(await t.items()).some((x) => /我都准备好了/.test(x.text)), '自己发的不算');
+  });
+
+  it('钉钉：系统号的广告和通话记录不算有人找；老板自己在私聊里回了，之前的不再整理、草稿作废（2026-11-10）', async () => {
+    const t = await dingLinked();
+    await t.h.post('inbox/set', { autoReply: false });
+    const store = () => JSON.parse(fs.readFileSync(path.join(t.h.dataDir, 'inbox.json'), 'utf8')).items;
+    ding(t, 'all-direct', { conversation_id: 'cid_bus', sender: '通勤助手', sender_open_dingtalk_id: 'od_bus', content: '出门防拥堵，这条最佳出行路线，点我拥有。' });
+    ding(t, 'all-direct', { conversation_id: 'cid_tel', sender: '钉钉电话', sender_open_dingtalk_id: 'od_tel', content: '最近通话：毛霞' });
+    ding(t, 'all-direct', { conversation_id: 'cid_mao', sender: '毛毛', sender_open_dingtalk_id: 'od_mao', content: '[语音通话] 通话时长 43秒' });
+    ding(t, 'all-direct', { conversation_id: 'cid_li', sender: '李四', sender_open_dingtalk_id: 'od_li', content: '合同收到吗？' });
+    await until(async () => (await t.items()).find((x) => x.fromName === '李四' && x.status === 'draft'), 20000, '李四的草稿');
+    assert.deepEqual((await t.items()).map((x) => x.fromName), ['李四'], '通勤助手、钉钉电话、打完的电话都没进来');
+    assert.equal((await t.state()).pending, 1);
+
+    // 老板自己在钉钉里回了李四：那条草稿就不用了
+    ding(t, 'all-direct', { conversation_id: 'cid_li', sender: '老板', sender_open_dingtalk_id: 'od_boss', content: '收到了，下午回你', create_time: Date.now() + 1000 });
+    const li = await until(async () => (await t.items()).find((x) => x.fromName === '李四' && x.status === 'skipped'), 10000, '草稿作废');
+    assert.match(li.note, /你自己回过了/);
+    assert.equal((await t.state()).pending, 0, '不再挂在"等老板批"里');
+
+    // 对方刚发来、还没整理，老板自己已经回了：不再交给主脑整理一回
+    const before = (await t.inboxMsgs()).length;
+    const at = Date.now() + 3000;
+    ding(t, 'all-direct', { conversation_id: 'cid_wang', sender: '王五', sender_open_dingtalk_id: 'od_wang', content: '周报什么时候交？', create_time: at });
+    ding(t, 'all-direct', { conversation_id: 'cid_wang', sender: '老板', sender_open_dingtalk_id: 'od_boss', content: '周五', create_time: at + 500 });
+    await until(() => store().find((x) => x.fromName === '王五' && x.status === 'skipped'), 10000, '王五那条算老板自己处理了');
+    await sleep(1200);
+    assert.equal((await t.inboxMsgs()).length, before, '没有再出一段汇总');
+    // 之后对方又发来新的：照常整理
+    ding(t, 'all-direct', { conversation_id: 'cid_wang', sender: '王五', sender_open_dingtalk_id: 'od_wang', content: '那周五几点前？', create_time: at + 5000 });
+    await until(async () => (await t.items()).find((x) => /周五几点前/.test(x.text)), 20000, '新消息照常整理');
   });
 
   it('关掉"简单的直接回"：连"收到吗"也先等老板批', async () => {
@@ -143,5 +175,19 @@ describe('外部消息（5.1）', () => {
     const zhou = got.find((x) => x.fromName === '周八');
     assert.equal(zhou.status, 'draft');
     assert.equal(zhou.src, 'feishu');
+  });
+
+  it('飞书：短票到点（needs_refresh）不算授权过期，照样查消息；长票也没了才算过期（2026-11-10）', async () => {
+    const t = await start();
+    await t.h.post('inbox/feishu-auth');
+    fs.writeFileSync(path.join(t.ld, 'userstale'), '1'); // 关机一晚后的样子：状态是 needs_refresh，但还能用
+    fs.writeFileSync(path.join(t.ld, 'userok'), '1');
+    await until(async () => { const s = await t.state(); return s.cfg.feishu && s.feishu.me && s.feishu.me.openId === 'ou_boss'; }, 10000, '认出是本人');
+    fs.appendFileSync(path.join(t.ld, 'search.ndjson'), JSON.stringify({ kind: 'dm', create_time: String(Date.now() + 1000), message_id: 'om_s1', chat_id: 'oc_s', chat_name: '孙九', chat_type: 'p2p', sender: { id: 'ou_sun', name: '孙九' }, content: '明天的会改到几点？' }) + '\n');
+    await until(async () => (await t.items()).find((x) => x.fromName === '孙九'), 20000, '照样查到消息');
+    assert.equal((await t.state()).errors.feishu, '', '不报"授权过期"');
+    fs.writeFileSync(path.join(t.ld, 'usergone'), '1');
+    fs.rmSync(path.join(t.ld, 'userstale'));
+    assert.equal((await t.state()).feishu.me, null, '长票也没了：才是真的过期');
   });
 });

@@ -78,7 +78,7 @@ ask().then((r) => {
   const here = path.dirname(process.argv[1]);
   if (key) env[key] = env[key].split(path.delimiter).filter((d) => path.basename(path.dirname(d)) !== 'office-cli' && d !== here).join(path.delimiter);
   const list = [...(r.pre || []), ...(r.args || [])];
-  const child = r.shell ? spawn('"' + r.file + '"', list.map(quote), { stdio: 'inherit', env, shell: true, windowsHide: true }) : spawn(r.file, list, { stdio: 'inherit', env, windowsHide: true });
+  const child = r.shell ? spawn(['"' + r.file + '"', ...list.map(quote)].join(' '), [], { stdio: 'inherit', env, shell: true, windowsHide: true }) : spawn(r.file, list, { stdio: 'inherit', env, windowsHide: true });
   child.on('error', (e) => fail('运行失败：' + e.message));
   child.on('close', (code) => process.exit(code == null ? 1 : code));
 }).catch((e) => fail('连不上 Hola：' + e.message));

@@ -202,6 +202,19 @@ describe('自动更新', () => {
       r = await viaCloud(cloudFetch({ cloud: cloudRel('1.0.0'), rel: release('1.0.0') }));
       assert.deepEqual([r.status, r.via], ['latest', 'api'], '云端没有更新的：GitHub 也看一眼');
     });
+    it('云端说没有更新的，GitHub 连不上：算"已是最新"，不报错（2026-11-10）', async () => {
+      fresh();
+      const ghDown = (cloud) => async (url) => {
+        if (url === CLOUD) { if (!cloud) throw new Error('getaddrinfo ENOTFOUND cloud.test'); return { ok: true, json: async () => cloud }; }
+        if (url.includes('api.github.com')) return { ok: false, status: 404 };
+        throw new Error('connect ETIMEDOUT github.com');
+      };
+      let r = await viaCloud(ghDown(cloudRel('1.0.0')));
+      assert.deepEqual([r.status, r.via], ['latest', 'cloud']);
+      assert.match(r.note, /HTTP 404/, '原因留着，记进日志');
+      r = await viaCloud(ghDown(null));
+      assert.equal(r.status, 'error', '两边都连不上才算查失败');
+    });
     it('云端只有新安装包：提示去官网下载', async () => {
       fresh();
       const r = await viaCloud(cloudFetch({ cloud: cloudRel('1.6.0', false) }));

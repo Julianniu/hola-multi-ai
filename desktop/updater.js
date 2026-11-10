@@ -165,11 +165,12 @@ async function latestFromCloud(fetch, cloudUrl) {
 async function checkForUpdate({ fetch, apiUrl = API, pageUrl = PAGE, cloudUrl = CLOUD, currentVersion, shellVersion, appsDir, pubKey = RELEASE_PUBKEY, onProgress = () => {} }) {
   try {
     onProgress({ status: 'checking' });
-    let rel, apiErr = '', via = '';
+    let rel, apiErr = '', via = '', cloudSaid = false;
     if (cloudUrl) {
       try {
         const c = await latestFromCloud(fetch, cloudUrl);
         const v = c.tag_name.slice(1);
+        cloudSaid = true;
         if (cmpVersion(v, currentVersion) > 0 && !readPointer(appsDir).bad.includes(v)) { rel = c; via = 'cloud'; }
       } catch (_) { /* 云端连不上或还没发布：照旧去 GitHub */ }
     }
@@ -179,7 +180,12 @@ async function checkForUpdate({ fetch, apiUrl = API, pageUrl = PAGE, cloudUrl = 
         if (r.ok) rel = await r.json(); else apiErr = 'HTTP ' + r.status;
       } catch (e) { apiErr = e.message; }
       if (!rel) {
-        try { rel = await latestFromPage(fetch, pageUrl); } catch (e) { return { status: 'error', error: `${apiErr}; ${e.message}`, via: 'page' }; }
+        try { rel = await latestFromPage(fetch, pageUrl); } catch (e) {
+          // 云端答了"没有更新的"，只是 GitHub 这一眼没看成（国内常连不上；2026-11 账号被封那几天所有人都是 404）：
+          // 这不算查失败。以前这里报错，已经是最新版的人点"检查更新"看到的是一条报错。
+          if (cloudSaid) return { status: 'latest', via: 'cloud', note: `${apiErr}; ${e.message}` };
+          return { status: 'error', error: `${apiErr}; ${e.message}`, via: 'page' };
+        }
       }
       via = apiErr ? 'page' : 'api';
     }

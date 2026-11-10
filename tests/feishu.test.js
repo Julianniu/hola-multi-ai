@@ -193,6 +193,11 @@ describe('飞书桥（5.1）', () => {
     assert.equal(new Date(r1.at).getHours(), 9);
     let list = (await (await fetch(t.h.base + '/api/reminders')).json()).reminders;
     assert.equal(list.length, 1);
+    // 同一件事又说了一遍（同一分钟、同样的内容）：还是那一条，到点不会提醒两次
+    await t.h.ask(hub, '明天提醒我交周报');
+    list = (await (await fetch(t.h.base + '/api/reminders')).json()).reminders;
+    assert.equal(list.length, 1, '没有多设一条');
+    assert.equal(list[0].id, r1.id);
     assert.equal((await t.h.post('remind/cancel', { id: r1.id })).status, 200);
     list = (await (await fetch(t.h.base + '/api/reminders')).json()).reminders;
     assert.equal(list.length, 0, '取消了');

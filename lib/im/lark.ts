@@ -296,11 +296,16 @@ export async function startUserAuth(onDone: (ok: boolean) => void) {
   return { url };
 }
 // 你本人：{ openId, name } 或 null（没授权 / 过期）
+// needs_refresh 不是过期：短的那张票（2 小时）到点了，长的那张（7 天）还在，下一次用你的身份调用时 lark-cli 自己会续上。
+// 2026-11-10 老板电脑：关机一晚后状态是 needs_refresh，这里当成过期，"@我、私聊我"就再也不查了（一直显示"授权过期"），
+// 而不查就永远续不上。认 available（lark-cli 自己说能不能用），没有这个字段的老版本再看 status。
 export async function me(): Promise<{ openId: string; name: string } | null> {
   const r = await run(['auth', 'status', '--json'], { timeout: 20000 });
   const d = (r.json && (r.json.data || r.json)) || {};
   const u = (d.identities && d.identities.user) || d.user || null;
-  if (r.error || !u || !u.openId || (u.status && !/valid|ok|active/i.test(String(u.status)))) return null;
+  if (r.error || !u || !u.openId) return null;
+  const usable = typeof u.available === 'boolean' ? u.available : !u.status || /valid|ok|active|ready|needs_refresh/i.test(String(u.status));
+  if (!usable) return null;
   return { openId: String(u.openId), name: String(u.userName || u.name || '') };
 }
 const iso = (ms: number) => { const d = new Date(ms), p = (n: number) => String(n).padStart(2, '0'); const off = -d.getTimezoneOffset(); const s = off >= 0 ? '+' : '-'; return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}${s}${p(Math.floor(Math.abs(off) / 60))}:${p(Math.abs(off) % 60)}`; };

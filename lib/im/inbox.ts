@@ -162,11 +162,13 @@ export function takeTags(hub: any, msg: any, job: any) {
   for (const m of String(msg.text).matchAll(/@\S+[^\n]*?[（(]\s*#?\s*(\d+)\s*[)）]/g)) { const it = byN(Number(m[1])); if (it) { touched.add(it); it.work = msg.id; if (it.status !== 'draft') it.status = 'assigned'; } }
   if (isSort) for (const id of job.inbox || []) { const it = db.items.find((x) => x.id === id); if (it) { touched.add(it); if (it.status === 'sorting') it.status = 'fyi'; } }
   if (!touched.size) return;
+  // 整理的这会儿老板自己已经在钉钉里回了：草稿和"直接发"都不要了
+  if (isSort) for (const it of touched) if (answered(it) && (it.status === 'draft' || sends.some(([x]) => x === it))) { it.status = 'skipped'; it.note = SELF(); }
   for (const it of touched) it.shown = [...new Set([...(it.shown || []), msg.id])];
   msg.inbox = [...touched].sort((a, b) => a.n - b.n).map(pub);
   update(hub, msg);
   save();
-  for (const [it, body] of sends) send(it, body, isSort);
+  for (const [it, body] of sends) if (it.status !== 'skipped') send(it, body, isSort);
 }
 
 // ---------------------------------------------------------------- 发（以老板本人的身份）
@@ -250,13 +252,39 @@ export async function pollFeishu() {
     save();
   } catch (e: any) { lastErr.feishu = clip(String(e.message || e), 200); }
 }
+// 钉钉自己的系统号（广告、通话记录）和打完的电话，不是有人找老板。2026-11-10 老板的收件箱里：
+// "通勤助手：出门防拥堵…"、"钉钉电话：最近通话：毛霞"、"毛毛：[语音通话] 通话时长 43秒"，每条都让主脑白整理一回。
+// 事件里没有"是不是机器人"的字段（发的人类型都写 user），只能认名字和内容；没接通的电话照常算（有人找过你）。
+const DING_SYSTEM = new Set(['钉钉电话', '通勤助手', '钉钉小秘书', '钉钉团队', '钉钉运动', '钉钉直播', '钉钉安全中心', '钉钉客服', '钉钉支付', '钉钉会员']);
+const DING_LOG = /^(?:\[(?:语音|视频)通话\]\s*通话时长|最近通话[:：])/;
+const dingNoise = (name: string, text: string) => DING_SYSTEM.has(name.trim()) || DING_LOG.test(text.trim());
+
+// 老板自己在这个私聊里回了话（钉钉"全部单聊"把老板发的也推过来）：这之前对方发的就算他自己处理了。
+// 还没整理的不再交给主脑，等他批的草稿作废。2026-11-09 老板和鲍宇生聊了半小时，Hola 在旁边出了 8 段汇总、6 条草稿，
+// 大半是"你已经回过了，不用拿主意"；这些草稿后来一直挂着，每次和主脑说话都带进提示词里。
+const ownAt: Record<string, number> = {};
+const SELF = () => T('你自己回过了', 'You replied yourself');
+const answered = (it: Item) => it.src === 'dingtalk' && it.chatType === 'p2p' && !!it.chatId && (ownAt[it.chatId] || 0) >= it.ts;
+function bossSpoke(chatId: string, ts: number) {
+  if (!chatId) return;
+  ownAt[chatId] = Math.max(ownAt[chatId] || 0, ts);
+  for (const it of db.items) {
+    if (!answered(it) || (it.status !== 'new' && it.status !== 'draft')) continue;
+    it.status = 'skipped'; it.note = SELF();
+    refresh(it);
+  }
+}
 async function onDingEvent(e: any) {
   if (!db.cfg.dingtalk) return;
   const dm = e._kind === 'all-direct';
   // "全部单聊"也会推老板自己在私聊里发出去的（2026-11-09 #26"我都准备好了"）：自己发的不算有人找
   const me = await dws.me().catch(() => null);
   const sid = e.sender_user_id || e.sender_staff_id || e.sender_id || e.senderStaffId || '';
-  if (me && ((me.id && sid && String(sid) === me.id) || (me.name && (e.sender || e.sender_name) === me.name))) return;
+  if (me && ((me.id && sid && String(sid) === me.id) || (me.name && (e.sender || e.sender_name) === me.name))) {
+    if (dm) bossSpoke(String(e.conversation_id || ''), ms(e.create_time || e.timestamp));
+    return;
+  }
+  if (dm && dingNoise(String(e.sender || e.sender_name || ''), String(e.content || ''))) return;
   ingest({ src: 'dingtalk', kind: dm ? 'dm' : 'at', chat: e.conversation_title || e.conversation_name || e.chat_name || '', chatId: e.conversation_id || '', chatType: dm ? 'p2p' : 'group', fromName: e.sender || e.sender_name || '', fromId: e.sender_open_dingtalk_id || '', text: String(e.content || ''), ts: ms(e.create_time || e.timestamp), msgId: e.message_id || e.event_id || '' });
 }
 export async function pollDings() {

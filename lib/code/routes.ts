@@ -81,7 +81,12 @@ export async function handle(x: Ctx): Promise<boolean> {
       const pr = proj(b.project); if (!pr) { json({ error: 'no project' }, 404); return true; }
       const r = await resolveCmd('code');
       if (!r) { json({ error: T('这台电脑上没找到 VS Code（命令 code）。装了的话，在 VS Code 里按 Ctrl+Shift+P 运行“Shell Command: Install code command”。', "VS Code (the 'code' command) isn't installed") }, 404); return true; }
-      try { spawn(r.file, [pr.path, ...(b.path ? ['-g', path.join(pr.path, String(b.path))] : [])], { detached: true, stdio: 'ignore', shell: r.shell || /\.(cmd|bat)$/i.test(r.file), windowsHide: true }).unref(); } catch (e: any) { json({ error: e.message }, 500); return true; }
+      try {
+        const args = [pr.path, ...(b.path ? ['-g', path.join(pr.path, String(b.path))] : [])];
+        // code 在 Windows 上是 code.cmd，要经过系统的命令解释器：整条命令自己拼好，路径加引号（文件夹名里有空格时以前会被拆成两段）
+        if (r.shell || /\.(cmd|bat)$/i.test(r.file)) spawn(['"' + r.file + '"', ...args.map((a) => (a === '-g' ? a : '"' + a.replace(/"/g, '') + '"'))].join(' '), [], { detached: true, stdio: 'ignore', shell: true, windowsHide: true }).unref();
+        else spawn(r.file, args, { detached: true, stdio: 'ignore', windowsHide: true }).unref();
+      } catch (e: any) { json({ error: e.message }, 500); return true; }
       json({ ok: true }); return true;
     }
     case '/api/code/task/new': { const pr = proj(b.project); if (!pr) { json({ error: 'no project' }, 404); return true; } const c = A.newTask(pr, String(b.mate || ''), b.title); json(taskView(c)); return true; }
