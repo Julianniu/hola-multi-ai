@@ -19,7 +19,7 @@ const { convs, ensureHub, update, clip } = convsMod;
 
 export type Item = { id: string; n: number; src: 'feishu' | 'dingtalk'; kind: 'at' | 'dm' | 'ding'; chat: string; chatId: string; chatType: string; fromName: string; fromId: string; text: string; ts: number; msgId: string;
   status: 'new' | 'sorting' | 'fyi' | 'draft' | 'replied' | 'assigned' | 'skipped' | 'failed'; draft?: string; work?: string; done?: boolean; sent?: string; auto?: boolean; urgent?: boolean; note?: string; shown?: string[];
-  media?: { kind: string; id: string; err?: string }; file?: string };
+  media?: { kind: string; id: string; err?: string; node?: boolean; name?: string }; file?: string };
 const FILE = path.join(DATA_DIR, 'inbox.json');
 type Store = { seq: number; items: Item[]; seen: string[]; cfg: { feishu: boolean; dingtalk: boolean; ding: boolean; autoReply: boolean; feishuSince: number; feishuFrom?: number }; autoLog: number[] };
 let db: Store = { seq: 0, items: [], seen: [], cfg: { feishu: false, dingtalk: false, ding: true, autoReply: true, feishuSince: 0 }, autoLog: [] };
@@ -54,24 +54,37 @@ function ingest(o: Omit<Item, 'id' | 'n' | 'status'>) {
 // 钉钉的图片 / 视频 / 语音 / 文件消息，正文是"[图片消息](mediaId=$iwE…) 注意：如需下载使用dws chat message download-media命令下载"。
 // 2026-11-09 老板看到的就是这串字，主脑也打不开图。现在：正文换成"[图片]"，图下载进主脑对话的"附件"文件夹，消息里直接显示，主脑整理时拿到路径。
 const MEDIA = /\[([^\]\s]{1,6}?)(?:消息)?\]\(mediaId=([^)\s]+)\)[ \t]*(?:[（(]?注意[:：][^\n]*?download-media[^\n]*)?/;
+// 发来的文件是另一种写法："[文件] 合同.pdf fileId: DnRL6j… 注意：如需下载使用dws drive download命令下载"（2026-11-10 #68，杨萍发的 PDF，
+// 老板看到的又是这串字，文件也没下载）。正文换成"[文件] 合同.pdf"，文件用 dws drive download 下载，保留原来的文件名。
+const DFILE = /\[文件\][ \t]*([^\n]*?)[ \t]+fileId[:：][ \t]*([\w-]{6,80})[ \t]*(?:[（(]?注意[:：][^\n]*?drive download[^\n]*)?/;
 function takeMedia(it: Item) {
   if (it.src !== 'dingtalk' || it.media || it.file) return false;
+  const f = it.text.match(DFILE);
+  if (f) {
+    const name = f[1].trim();
+    it.media = { kind: '文件', id: f[2], node: true, name };
+    it.text = (it.text.slice(0, f.index) + `[文件]${name ? ' ' + name : ''}` + it.text.slice((f.index || 0) + f[0].length)).trim();
+    return true;
+  }
   const m = it.text.match(MEDIA);
   if (!m) return false;
   it.media = { kind: m[1], id: m[2] };
   it.text = (it.text.slice(0, m.index) + `[${m[1]}]` + it.text.slice((m.index || 0) + m[0].length)).trim();
   return true;
 }
+// 文件名里不能用的字符换掉，太长的截短（留着扩展名）
+const safeName = (s: string) => { const n = String(s || '').replace(/[\/:*?"<>|\x00-\x1f]/g, '_').replace(/^\.+/, '').trim(); const ext = path.extname(n).slice(0, 12); return n.length > 120 ? n.slice(0, 120 - ext.length) + ext : n; };
 async function fetchMedia(it: Item) {
-  if (!it.media || it.file || !it.msgId || !it.chatId) { if (it.media && !it.file) it.media.err = 'no id'; return; }
+  if (!it.media || it.file || (!it.media.node && (!it.msgId || !it.chatId))) { if (it.media && !it.file) it.media.err = 'no id'; return; }
   try {
     const tmp = path.join(DATA_DIR, 'dingtalk', 'media', it.id);
-    const r = await dws.downloadMedia({ mediaId: it.media.id, msgId: it.msgId, chatId: it.chatId, dir: tmp });
+    const r = it.media.node ? await dws.downloadFile({ node: it.media.id, dir: tmp }) : await dws.downloadMedia({ mediaId: it.media.id, msgId: it.msgId, chatId: it.chatId, dir: tmp });
     if (!r.file) { it.media.err = clip(String(r.error || 'error'), 200); return; }
     const hub = ensureHub();
     const dir = path.join(convsMod.convDir(hub), '附件');
     fs.mkdirSync(dir, { recursive: true });
-    const name = convsMod.uniqueName(dir, `钉钉-${it.fromName || it.media.kind}-${it.n}${path.extname(r.file) || ''}`);
+    const keep = it.media.node ? safeName(it.media.name || path.basename(r.file)) : '';
+    const name = convsMod.uniqueName(dir, keep || `钉钉-${it.fromName || it.media.kind}-${it.n}${path.extname(r.file) || ''}`);
     fs.copyFileSync(r.file, path.join(dir, name));
     try { fs.rmSync(tmp, { recursive: true, force: true }); } catch (_) {}
     it.file = '附件/' + name;

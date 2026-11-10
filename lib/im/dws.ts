@@ -188,6 +188,19 @@ export async function downloadMedia(o: { mediaId: string; msgId: string; chatId:
   return { error: r.error || T('没下载下来', 'Download failed') };
 }
 
+// 聊天里发来的文件（钉盘里的）：dws drive download --node <fileId> --output <目录>/，回 { savedPath, success }（2026-11-10 用真的 dws 试过）
+export async function downloadFile(o: { node: string; dir: string }): Promise<{ file?: string; error?: string }> {
+  if (!/^[\w-]{6,80}$/.test(o.node)) return { error: 'bad file id' };
+  try { fs.mkdirSync(o.dir, { recursive: true }); } catch (_) {}
+  const before = new Set(fs.readdirSync(o.dir));
+  const r = await run(['drive', 'download', '--node', o.node, '--output', o.dir + path.sep, '-f', 'json'], 300000);
+  const got = fs.readdirSync(o.dir).filter((f) => !before.has(f));
+  const named = r.json && (r.json.savedPath || r.json.output) ? path.basename(String(r.json.savedPath || r.json.output)) : '';
+  const file = got.includes(named) ? named : got[0];
+  if (r.code === 0 && file) return { file: path.join(o.dir, file) };
+  return { error: r.error || T('没下载下来', 'Download failed') };
+}
+
 // 安装：有 npm 就用 npm 装官方包（Mac 装到 ~/.hola-tools，不用管理员密码）
 let installing: Promise<any> | null = null;
 export const isInstalling = () => !!installing;

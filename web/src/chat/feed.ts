@@ -101,7 +101,8 @@ function inboxHTML(m: Json) {
       : x.note ? `<div class="ibnote" data-raw>${esc(x.note)}</div>` : '';
     // 钉钉图片 / 文件：下载进主脑对话的"附件"后直接显示（lib/im/inbox.ts fetchMedia）；只有"[图片]"两个字时不再重复写
     const media = x.file ? filesHTML([x.file], false) : x.media ? `<div class="ibnote">${x.media === 'loading' ? '正在下载…' : '没下载下来'}</div>` : '';
-    const textOnly = (x.file || x.media) && /^\[[^\]]{1,6}\]$/.test(String(x.text || '').trim());
+    // 文件消息的正文就是"[文件] 文件名"：文件下载好了，下面的文件块已经写着名字，不再重复一行
+    const textOnly = ((x.file || x.media) && /^\[[^\]]{1,6}\]$/.test(String(x.text || '').trim())) || (x.file && /^\[文件\][^\n]*$/.test(String(x.text || '').trim()));
     return `<div class="ibrow s-${x.status}${x.urgent ? ' urgent' : ''}"><div class="ibhead"><b>#${x.n}</b><span class="ibsrc"><img class="via-inl" src="/apps/${x.src === 'feishu' ? 'feishu' : 'dingtalk'}.png" alt="" aria-hidden="true"><span>${src}</span>${where ? ' · <span>' + where + '</span>' : ''}</span><span class="ibwho" data-raw>${esc(x.fromName || '')}${x.kind === 'at' && x.chat ? ' · ' + esc(x.chat) : ''}</span><span class="ibst"><span>${IB_ST[x.status] || ''}</span></span></div>${textOnly ? '' : `<div class="ibtext" data-raw>${esc(x.text)}</div>`}${media}${reply}</div>`;
   }).join('');
   return `<div class="ibox">${rows}</div>`;

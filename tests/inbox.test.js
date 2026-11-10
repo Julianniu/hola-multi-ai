@@ -117,6 +117,18 @@ describe('外部消息（5.1）', () => {
     assert.ok(!(await t.items()).some((x) => /我都准备好了/.test(x.text)), '自己发的不算');
   });
 
+  it('钉钉文件消息：不再露出 fileId 那串字，文件下载进附件，保留原来的文件名（2026-11-10）', async () => {
+    const t = await dingLinked();
+    ding(t, 'all-direct', { conversation_id: 'cid_yang', sender: '杨萍', sender_open_dingtalk_id: 'od_yang', content: '[文件] 新媒体推广 合同.pdf fileId: DnRL6jTestNode0001 注意：如需下载使用dws drive download命令下载' });
+    const f = await until(async () => (await t.items()).find((x) => x.fromName === '杨萍'), 20000, '文件消息');
+    assert.equal(f.text, '[文件] 新媒体推广 合同.pdf', '正文只剩文件名');
+    assert.ok(f.file, '带着文件');
+    assert.equal(f.file.path, '附件/新媒体推广 合同.pdf', '用消息里的文件名');
+    assert.deepEqual(lines(path.join(t.dd, 'downloads.ndjson')).map((x) => x.node), ['DnRL6jTestNode0001']);
+    const got = await fetch(`${t.h.base}/files/${t.hub}/${f.file.path.split('/').map(encodeURIComponent).join('/')}`);
+    assert.equal(got.status, 200, '页面能打开这个文件');
+  });
+
   it('钉钉：系统号的广告和通话记录不算有人找；老板自己在私聊里回了，之前的不再整理、草稿作废（2026-11-10）', async () => {
     const t = await dingLinked();
     await t.h.post('inbox/set', { autoReply: false });

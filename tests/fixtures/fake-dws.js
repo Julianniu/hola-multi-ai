@@ -60,5 +60,13 @@ const logged = () => fs.existsSync(file('login'));
     fs.appendFileSync(file('downloads.ndjson'), JSON.stringify({ media: flag('--resource-id'), msg: flag('--message-id'), chat: flag('--open-conversation-id') }) + '\n');
     out({ success: true, output: path.join(dir, name) });
   }
+  // 下载聊天里发来的文件（钉盘）：真的 dws 回 { nodeId, savedPath, sizeBytes, success }，文件名是它自己的
+  if (a === 'drive' && b === 'download') {
+    if (!flag('--node')) fail(1, 'node is required');
+    const dir = flag('--output'), name = '钉盘里的名字.pdf';
+    fs.writeFileSync(path.join(dir, name), '%PDF-1.4 fake');
+    fs.appendFileSync(file('downloads.ndjson'), JSON.stringify({ node: flag('--node') }) + '\n');
+    out({ nodeId: flag('--node'), savedPath: path.join(dir, name), sizeBytes: 13, success: true, version: 1 });
+  }
   fail(2, 'unknown command: ' + args.join(' '));
 })();
