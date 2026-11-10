@@ -1,5 +1,5 @@
 {
-  "version": "5.5.0",
+  "version": "5.5.1",
   "date": "2026-11-10",
   "minShell": "3.0.0",
   "files": {
@@ -45,9 +45,9 @@
     "lib/http.js": "c6cec5b6a9f2273cd7a9987b67cea3eead09bd186485e43b3f3ae5b35229e00b",
     "lib/im/bridge.ts": "3627c4052a9fdd2371427cbb54f7437374107c61df66041a63dc15ca3dc42def",
     "lib/im/cards.ts": "7fa676221f22699e4c18ab47852e4fdd5b3cfa94925b2f518554dea0d7116a71",
-    "lib/im/dws.ts": "e20f4699273a6b618306362dbe59816b5cee6667a018094aa0ad4097d45133f9",
+    "lib/im/dws.ts": "c18b389f276ccb34b9aa7659513837383df6b6c55a86845497ea108e3ba37dc2",
     "lib/im/inbox.ts": "b2c8ca7c6bd80dc5fca585938acdcce97d06dc363e1b978bee0858ed3239f035",
-    "lib/im/lark.ts": "621c7ffa09c9ff5d545c92a48b7afc2c79de7e28f0ae0fa2ff786c996e86b605",
+    "lib/im/lark.ts": "b7cddf03e421d227ed793d01ae2a26057dcb46e07904c76794da608e9cae48cc",
     "lib/im/mail.ts": "9a362e4c40f86fc84866d51bd9101e9ba667cd10a42a931876920b6ab8b7d49e",
     "lib/im/package.json": "0ce00e635c7b098ef6a307e609de09d4d8a839c66ec4c06777eb830482f72320",
     "lib/im/remind.ts": "9663b9226aaf9f3d60d7acb23ea54a48fe423ea96f9dd0d2fda3c1b0c40f5ef4",
@@ -57,7 +57,7 @@
     "lib/library.js": "c88b070e8712740c74fb8a93f547fba5829e7b67458e264e6f9108f8df9ac8d2",
     "lib/mcp.js": "1b2b259a97ced1f8d01dc5d1b899b68624760666bb9eaa232336bf9316c48ec1",
     "lib/members.js": "08e605595b2faaaecf56ee4b902737f5cb610f980a1ee785f9027b08a4e62110",
-    "lib/office-cli.js": "72be8fc03f5b44fdca62e0b4018e7c9c5c4cd28992da2350e1bb7d640bed4819",
+    "lib/office-cli.js": "05e72db54db84bc454ccfabdb850ed673ca308adee24c3032f40b60edb2cc432",
     "lib/office-write.js": "05fb4b7b2344f20fe56fad5e16f60e15b5b45bb56dbb61f746e863f1c99eb89f",
     "lib/prompts.js": "434b88e8e179868785cf843e4de0fe084a2254c3958f7bc4b753fcdc71549a43",
     "lib/recall-worker.js": "f9d2d4ad5d9cc29467cf5955c19f777acf21d291fb9e38f0acd4d61701b4e921",
@@ -231,5 +231,5 @@
     "tools/hola-team-mcp.js": "4476fb68bf49e28b10543f39298882e443e66a0ca74fe9c495661e8c2c057777",
     "tools/release-files.js": "15fa81965ec268e072ffd6a226984ea2c96ee663dfc8dc1fdb770a07d7190ff5"
   },
-  "sig": "+pxuhxj2NbDTj87qHfG6Wl7rvi8KhTLcxidt9Mdy3AxNcBIS5XziVyBUIZN/F/vXszDrwkfErQXb4yTZg+ShBA=="
+  "sig": "B3Bn9Z2WQv0kmwpSdVBT8gFolvd1TKfk2h/3/RfSwLeNI8cg1hlL9UvM9euzMqTPLWiiDTqkfgzpYmsKf7WtBQ=="
 }
