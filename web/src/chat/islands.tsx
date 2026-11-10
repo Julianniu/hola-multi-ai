@@ -73,8 +73,10 @@ function moreSettings(h: string) {
   const mail = '<div class="field" data-sec="connect" id="sMailField"><label>邮箱</label><button type="button" class="btn" id="openMail" style="align-self:flex-start"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="5.5" width="17" height="13" rx="2.5"/><path d="M4.5 7l7.5 6 7.5-6"/></svg>管理邮箱</button></div>';
   // 5.2.2 首次使用指引：通用里能再看一遍（Guide.tsx）
   const guide = '<div class="field" data-sec="general" id="sGuideField"><label>首次使用指引</label><button type="button" class="btn" id="guideAgain" style="align-self:flex-start">再看一遍</button></div>';
+  // 密码保存器（外壳 7 起，vault.ts 填里面的内容；老外壳没有就一直藏着）
+  const vault = '<div class="field fsbox" data-sec="connect" id="sVaultField" hidden><label>保存的登录</label><small>内置浏览器里登录过的网站，账号密码加密存在这台电脑上，下次自动填好；队友帮你办事时也能直接登录，但它看不到密码。</small><div id="vaultBox" data-raw></div></div>';
   return h
-    .replace('<div class="field fsbox" data-sec="connect" id="sFeishuField" hidden>', mail + '\n    <div class="field fsbox" data-sec="connect" id="sFeishuField" hidden>')
+    .replace('<div class="field fsbox" data-sec="connect" id="sFeishuField" hidden>', vault + mail +'\n    <div class="field fsbox" data-sec="connect" id="sFeishuField" hidden>')
     .replace('<h3 class="sh" data-sec="spend">花费</h3>', '<h3 class="sh" data-sec="ai">接入 AI</h3><div class="field aif" data-sec="ai" id="aiField"></div>\n    <h3 class="sh" data-sec="spend">花费</h3>')
     .replace('<h3 class="sh" data-sec="spend">花费</h3>', '<h3 class="sh" data-sec="spend">用量</h3><div class="field usagef" data-sec="spend" id="usageField"></div>')
     .replace('<div class="field" data-sec="work">\n      <label for="sConcl">', name + '\n    <div class="field" data-sec="work">\n      <label for="sConcl">')

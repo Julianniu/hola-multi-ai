@@ -2,7 +2,8 @@
 //   build/icon.png      1024×1024，Mac 安装包要的大图标
 //   hola.ico            Windows 安装包、桌面快捷方式用（16–256 每个尺寸单独按原尺寸画，不是从大图缩小，所以小图标也清楚）
 //   desktop/hola.ico    同上，给窗口和任务栏用（打包时 desktop/ 会带进去）
-//   desktop/tray.ico    右下角托盘用：和桌面图标一样（白底黑线，老板定的），在深浅任务栏上都看得清
+//   desktop/tray.ico    右下角托盘用：透明底上的黑色线条，和 Claude、Codex 的托盘图标一个路子（老板 2026-11-10）
+//   desktop/tray-light.ico  同上，白色线条：任务栏是深色时用（外壳按系统的任务栏颜色挑）
 //   public/favicon.png  64×64；public/icon-192.png  192×192（Mac / Linux 的窗口图标）
 // V3 标志是白底上的黑色线条：尺寸越小，线条越粗、中间的点越大、三个圆放大一点（不然 16 像素时线条只剩半个像素）
 // 用法：npx electron tools/make-icon.js
@@ -24,7 +25,14 @@ function tileSvg(px) {
   }
   return s;
 }
-const traySvg = tileSvg;
+// 托盘：没有底板，只有线条，撑满整个格子；越小线越粗
+function traySvg(px, color) {
+  const sw = px <= 16 ? 15 : px <= 20 ? 14.5 : px <= 24 ? 15 : px <= 32 ? 13.5 : 12, dot = px <= 16 ? 17 : px <= 24 ? 15 : px <= 32 ? 13.5 : 12;
+  const k = 246 / (154 + sw);   // 三个圆左右一共占 154，加上线宽，放大到差不多顶满 256
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="${px}" height="${px}"><g transform="translate(128 128) scale(${k.toFixed(3)}) translate(-128 -125.5)">`
+    + `<g fill="none" stroke="${color}" stroke-width="${sw}"><circle cx="128" cy="104" r="52"/><circle cx="103" cy="147" r="52"/><circle cx="153" cy="147" r="52"/></g>`
+    + (px <= 20 ? '' : `<circle cx="128" cy="131" r="${dot}" fill="${color}"/>`) + '</g></svg>';   // 16、20 像素放不下中间那一点（会糊成一团）
+}
 
 // 在页面的 canvas 上按目标像素直接画 SVG（矢量按这个尺寸栅格化），不受屏幕缩放影响
 async function render(win, svg, px) {
@@ -56,6 +64,17 @@ function ico(pngs) {
 app.whenReady().then(async () => {
   const win = new BrowserWindow({ width: 256, height: 256, show: false });
   await win.loadURL('data:text/html,<html><body></body></html>');
+  // ICON_ONLY=tray：只重画托盘图标（桌面图标不动）
+  if (process.env.ICON_ONLY === 'tray') {
+    for (const [file, color] of [['tray.ico', '#16181C'], ['tray-light.ico', '#FFFFFF']]) {
+      const list = [];
+      for (const px of [16, 20, 24, 32, 40, 48, 64]) list.push([px, await render(win, traySvg(px, color), px)]);
+      fs.writeFileSync(path.join(ROOT, 'desktop', file), ico(list));
+      if (process.env.ICON_PREVIEW) fs.writeFileSync(process.env.ICON_PREVIEW + '.' + file + '.json', JSON.stringify(list.map(([p, b]) => [p, b.toString('base64')])));
+    }
+    console.log('icons: tray (dark lines) + tray-light (white lines)');
+    return app.quit();
+  }
   const big = await render(win, tileSvg(1024), 1024);
   fs.mkdirSync(path.join(ROOT, 'build'), { recursive: true });
   fs.writeFileSync(path.join(ROOT, 'build', 'icon.png'), big);
@@ -66,8 +85,11 @@ app.whenReady().then(async () => {
   fs.writeFileSync(path.join(ROOT, 'hola.ico'), appIco);
   fs.writeFileSync(path.join(ROOT, 'desktop', 'hola.ico'), appIco);
   const trays = [];
-  for (const px of [16, 20, 24, 32, 40, 48, 64]) trays.push([px, await render(win, traySvg(px), px)]);
+  for (const px of [16, 20, 24, 32, 40, 48, 64]) trays.push([px, await render(win, traySvg(px, '#16181C'), px)]);
   fs.writeFileSync(path.join(ROOT, 'desktop', 'tray.ico'), ico(trays));
+  const traysL = [];
+  for (const px of [16, 20, 24, 32, 40, 48, 64]) traysL.push([px, await render(win, traySvg(px, '#FFFFFF'), px)]);
+  fs.writeFileSync(path.join(ROOT, 'desktop', 'tray-light.ico'), ico(traysL));
   fs.writeFileSync(path.join(ROOT, 'public', 'favicon.png'), await render(win, tileSvg(64), 64));
   fs.writeFileSync(path.join(ROOT, 'public', 'icon-192.png'), await render(win, tileSvg(192), 192));
   fs.writeFileSync(path.join(ROOT, 'docs', 'logo.png'), await render(win, tileSvg(256), 256)); // README 顶上的标志

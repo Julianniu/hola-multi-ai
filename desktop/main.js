@@ -8,6 +8,7 @@ const nodeNet = require('net'); // 查空闲端口用（Electron 的 net 用来�
 
 const updater = require('./updater');
 const { createBrowser } = require('./browser');
+const { createVault } = require('./vault');
 
 const CODE_DIR = path.join(__dirname, '..');
 const DEMO = process.env.HOLA_DEMO === '1' || process.argv.includes('--demo');
@@ -115,7 +116,7 @@ if (!app.requestSingleInstanceLock()) {
   }
 
   app.on('window-all-closed', () => app.quit());
-  app.on('before-quit', () => { quitting = true; });
+  app.on('before-quit', () => { quitting = true; try { if (browser && browser.flush) browser.flush(); } catch (_) {} });
   // 设置里点"退出 Hola"时后台直接结束进程：顺手把托盘图标收掉，免得右下角留个点不动的空图标
   process.on('exit', () => { try { if (tray) tray.destroy(); } catch (_) {} });
 
@@ -192,12 +193,26 @@ span{font-size:12px;letter-spacing:.2em;color:${c.ink3}}
   async function quitAll() {
     quitting = true;
     if (tray) { tray.destroy(); tray = null; }
+    try { if (browser && browser.flush) await browser.flush(); } catch (_) {}   // 内置浏览器的登录先落盘
     try { if (baseUrl) await fetch(baseUrl + '/api/quit', { method: 'POST', headers: { 'X-Hola': '1', 'Content-Type': 'application/json' }, body: '{}', signal: AbortSignal.timeout(2000) }); } catch (_) {}
     setTimeout(() => app.exit(0), 1500);
   }
   function createTray() {
     if (process.platform !== 'win32' || tray) return;
-    tray = new Tray(path.join(__dirname, 'tray.ico'));
+    // 透明底的线条图标（外壳 6.1，老板 2026-11-10：和 Claude、Codex 的一样）：任务栏浅色用黑线，深色用白线。
+    // 任务栏的深浅是系统那一项（SystemUsesLightTheme），和应用的深浅不是一回事，所以直接问注册表；问不到就按应用的来
+    const { nativeTheme } = require('electron');
+    const icoOf = (dark) => path.join(__dirname, dark && fs.existsSync(path.join(__dirname, 'tray-light.ico')) ? 'tray-light.ico' : 'tray.ico');
+    const pickTray = () => {
+      require('child_process').execFile('reg', ['query', 'HKCU/Software/Microsoft/Windows/CurrentVersion/Themes/Personalize'.replace(/\//g, String.fromCharCode(92)), '/v', 'SystemUsesLightTheme'], { windowsHide: true, timeout: 5000 }, (e, out) => {
+        const m = /SystemUsesLightTheme\s+REG_DWORD\s+0x0*([01])/i.exec(String(out || ''));
+        const dark = m ? m[1] === '0' : nativeTheme.shouldUseDarkColors;
+        try { if (tray) tray.setImage(icoOf(dark)); } catch (_) {}
+      });
+    };
+    tray = new Tray(icoOf(nativeTheme.shouldUseDarkColors));
+    pickTray();
+    nativeTheme.on('updated', pickTray);
     tray.setToolTip('HolaBot');
     const menu = () => Menu.buildFromTemplate([
       { label: T('打开 Hola', 'Open Hola'), click: showWin },
@@ -219,7 +234,7 @@ span{font-size:12px;letter-spacing:.2em;color:${c.ink3}}
   });
 
   // 内置浏览器：只听 Hola 主窗口的（"在新窗口打开"的预览页也带着这个小口子，但不许它们控制浏览器）
-  let browser = null;
+  let browser = null, vault = null;
   const fromMain = (e) => win && !win.isDestroyed() && e.sender === win.webContents;
   // 页面自己画的窗口按钮（Windows）：最小化 / 最大化 / 关闭（关闭 = 缩到托盘，和以前点 X 一样）
   ipcMain.on('hola:win', (e, op) => {
@@ -256,6 +271,16 @@ span{font-size:12px;letter-spacing:.2em;color:${c.ink3}}
     pendingUpdate = null;
     if (a === 'restart' && r.status === 'ready') { quitting = true; app.relaunch(); app.exit(0); }
     else if (a === 'download' && r.status === 'needs-shell' && /^https:\/\//.test(String(r.page || ''))) shell.openExternal(r.page);
+  });
+  // 密码保存器（设置里的列表、手动添加、删除；"保存吗"的回答）。密码只进不出：页面拿得到网站和用户名，拿不到密码
+  ipcMain.handle('hola:vault', (e, a) => {
+    if (!fromMain(e) || !vault || !a) return null;
+    if (a.op === 'list') return vault.list();
+    if (a.op === 'save') return vault.save({ origin: a.origin, user: a.user, password: a.password });
+    if (a.op === 'remove') return vault.remove(a.id);
+    if (a.op === 'allow') return vault.allow(a.origin);
+    if (a.op === 'answer') return browser ? browser.vaultAnswer(String(a.answer || '')) : null;
+    return null;
   });
   ipcMain.handle('hola:browser', async (e, a) => {
     if (!browser || !fromMain(e) || !a) return null;
@@ -322,7 +347,9 @@ span{font-size:12px;letter-spacing:.2em;color:${c.ink3}}
     createWindow(base);
     createTray();
     // 把内置浏览器交给后台（用后台所在那份程序里的 lib/browser.js；老版本程序没有这个文件就算了）
-    browser = createBrowser(() => win);
+    // 外壳 7：密码保存器（开发版放行的本机测试网站也算，正式版只认 https）
+    try { vault = createVault(!app.isPackaged && process.env.HOLA_BROWSER_ALLOW ? String(process.env.HOLA_BROWSER_ALLOW).replace(/\/+$/, '') : ''); } catch (_) { vault = null; }
+    browser = createBrowser(() => win, vault);
     try { require(path.join(code.dir, 'lib', 'browser.js')).setBackend(browser); } catch (_) {}
     // 外壳 6.0 起：编程模式的完整终端（node-pty）交给后台；老版本程序没有 lib/code/term.ts 就算了
     try { const pb = require('./pty').makeBackend(); if (pb) require(path.join(code.dir, 'lib', 'code', 'term.ts')).setBackend(pb); } catch (_) {}

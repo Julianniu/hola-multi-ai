@@ -4,7 +4,7 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('holaDesktop', {
-  shell: 6, // 6.0 起编程模式有完整终端（node-pty）； 外壳能力的版本：1.1 起有标题栏和内置浏览器；2.0 起有托盘和页面画的更新提示；3.0 起设置里能手动检查更新；3.2 起能弹出选文件夹的窗口
+  shell: 7, // 7 起有密码保存器（vault）、透明底的托盘图标； 6.0 起编程模式有完整终端（node-pty）； 外壳能力的版本：1.1 起有标题栏和内置浏览器；2.0 起有托盘和页面画的更新提示；3.0 起设置里能手动检查更新；3.2 起能弹出选文件夹的窗口
   pickFolder: (start) => ipcRenderer.invoke('hola:pick-folder', start ? String(start) : ''),
   // 外壳 3.0 起：设置里的"检查更新"。check() 返回最后的结果；检查、下载的过程通过 onProgress 推过来
   // 外壳 3.0 起（Windows）：窗口按钮由页面自己画（右上角的玻璃胶囊），通过这里最小化 / 最大化 / 关闭（关闭 = 缩到托盘）
@@ -28,6 +28,15 @@ contextBridge.exposeInMainWorld('holaDesktop', {
   ui: (info) => ipcRenderer.send('hola:ui', { updates: !!(info && info.updates) }),
   onUpdate: (fn) => ipcRenderer.on('hola:update', (_, u) => fn(u)),
   updateAnswer: (a) => ipcRenderer.send('hola:update-answer', String(a)),
+  // 外壳 7 起：密码保存器。list() 只有网站和用户名；密码只能存进去，拿不出来
+  vault: {
+    list: () => ipcRenderer.invoke('hola:vault', { op: 'list' }),
+    save: (origin, user, password) => ipcRenderer.invoke('hola:vault', { op: 'save', origin: String(origin), user: String(user), password: String(password) }),
+    remove: (id) => ipcRenderer.invoke('hola:vault', { op: 'remove', id: String(id) }),
+    allow: (origin) => ipcRenderer.invoke('hola:vault', { op: 'allow', origin: String(origin) }),
+    answer: (a) => ipcRenderer.invoke('hola:vault', { op: 'answer', answer: String(a) }),
+    onOffer: (fn) => ipcRenderer.on('hola:vault-offer', (_, o) => fn(o)),
+  },
   browser: {
     // 告诉外壳浏览器区域在窗口里的位置（外壳把真正的网页摆在那儿）；null = 收起
     setBounds: (rect) => ipcRenderer.send('hola:browser-bounds', rect),

@@ -10,6 +10,7 @@ import { startChatPanels } from './chat/events.ts';
 import { lazy, Suspense, useEffect, type ComponentType } from 'react';
 import { WORD_BOX } from './ui/wordmark.ts';
 import { Grip } from './ui/Grip.tsx';
+import { UpdatePill } from './ui/UpdatePill.tsx';
 
 // 5.2.3 编程（Monaco 编辑器、终端）和创作（画布）用到时才下载：聊天页要下的脚本从 5 MB 降到一小块，打开更快
 const codeMod = () => import('./code/Code.tsx');
@@ -46,12 +47,13 @@ export function ModeSwitch() {
 function SideBottom() {
   const t = useT();
   const pic = useStore((s) => s.avatar);
-  return (
+  return (<>
+    <UpdatePill />
     <div className="sbot">
       <a className="mebtn" href="/" title={t('回到聊天', 'Back to chat')} aria-label={t('回到聊天', 'Back to chat')}><span className={'ava' + (pic ? ' pic' : '')} style={pic ? { backgroundImage: `url('${pic}')` } : undefined} /></a>
       <ModeSwitch />
     </div>
-  );
+  </>);
 }
 
 // 聊天模式第一次出现时：放上弹窗，启动搬来的老代码（设置页、预览、资料库……）

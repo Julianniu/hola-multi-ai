@@ -2,7 +2,8 @@
 // 这里只提供最基本的动作（打开网址、在网页里执行脚本、点一下、输入文字、截图），
 // 怎么"读网页、给元素编号、先问老板再点"这些逻辑在 lib/browser.js 里（那边跟着程序自动更新）。
 'use strict';
-const { app, WebContentsView, session } = require('electron');
+const { app, WebContentsView, session, ipcMain } = require('electron');
+const path = require('path');
 
 // 网页不许碰本机：localhost、127.x、[::1]、0.0.0.0、本地文件（Hola 自己的后台也在本机，不能让网页去碰）
 // HOLA_BROWSER_ALLOW：测试用，开发版才认，放行一个本机测试网站
@@ -17,8 +18,8 @@ function allowed(url) {
   return !(h === 'localhost' || h.endsWith('.localhost') || /^127\./.test(h) || h === '0.0.0.0' || h === '::1' || h === '::' || /^::ffff:127\./.test(h) || /^::ffff:7f/.test(h));
 }
 
-// getWin：取 Hola 的主窗口（窗口可能重开）
-function createBrowser(getWin) {
+// getWin：取 Hola 的主窗口（窗口可能重开）；vault：密码保存器（desktop/vault.js，没有就不管密码的事）
+function createBrowser(getWin, vault) {
   const ses = session.fromPartition('persist:hola-browser');
   // 网页要摄像头、麦克风、定位、通知等权限：一律不给
   ses.setPermissionRequestHandler((wc, perm, cb) => cb(false));
@@ -27,6 +28,23 @@ function createBrowser(getWin) {
   ses.webRequest.onBeforeRequest((d, cb) => cb({ cancel: !allowed(d.url) }));
   // 有的网站看到"Electron"就不让登录：用跟普通 Chrome 一样的标识
   ses.setUserAgent(ses.getUserAgent().replace(/ (Electron|hola|Hola)\/\S+/g, ''));
+  // 记住登录（老板 2026-11-10："内置浏览器没有记忆，登录一次要一直登录"）。两个原因，都在这里补上：
+  // 1) 很多网站的登录 Cookie 是"会话 Cookie"（没写过期时间），浏览器一关就丢。普通浏览器靠"继续上次浏览"留着它，
+  //    这里改成给它 30 天（网站自己让它失效、或者你点了退出登录，照样会没）。
+  // 2) Hola 退出是直接结束进程，而 Cookie 平时 30 秒才写一次硬盘，刚登录就退出会丢。所以一有变化，1 秒后就落盘。
+  const KEEP_S = 30 * 24 * 3600;
+  let flushT = null;
+  const flush = () => ses.cookies.flushStore().catch(() => {});
+  ses.cookies.on('changed', (_e, c, _cause, removed) => {
+    if (!flushT) flushT = setTimeout(() => { flushT = null; flush(); }, 1000);
+    if (removed || !c || !c.session) return;
+    const host = String(c.domain || '').replace(/^\./, '');
+    if (!host) return;
+    const d = { url: (c.secure ? 'https://' : 'http://') + host + (c.path || '/'), name: c.name, value: c.value, path: c.path || '/', secure: !!c.secure, httpOnly: !!c.httpOnly, expirationDate: Math.floor(Date.now() / 1000) + KEEP_S };
+    if (c.sameSite) d.sameSite = c.sameSite;
+    if (!c.hostOnly) d.domain = c.domain;
+    ses.cookies.set(d).catch(() => {});
+  });
 
   let view = null, shown = false;
   const state = () => {
@@ -39,7 +57,7 @@ function createBrowser(getWin) {
   function ensure() {
     const w = getWin();
     if (view && !view.webContents.isDestroyed()) return view;
-    view = new WebContentsView({ webPreferences: { partition: 'persist:hola-browser', sandbox: true, contextIsolation: true, nodeIntegration: false, spellcheck: false, backgroundThrottling: false } });
+    view = new WebContentsView({ webPreferences: { partition: 'persist:hola-browser', preload: path.join(__dirname, 'browser-preload.js'), sandbox: true, contextIsolation: true, nodeIntegration: false, spellcheck: false, backgroundThrottling: false } });
     view.setBackgroundColor('#ffffff');
     // 还没摆进分屏时也给一个大小，队友在后台用它时才截得了图
     view.setBounds({ x: 0, y: 0, width: 1100, height: 760 });
@@ -48,8 +66,40 @@ function createBrowser(getWin) {
     // 网页想开新窗口：就在这个浏览器里打开
     wc.setWindowOpenHandler(({ url }) => { if (allowed(url) && /^https?:/i.test(url)) wc.loadURL(url).catch(() => {}); return { action: 'deny' }; });
     for (const ev of ['did-start-loading', 'did-stop-loading', 'did-navigate', 'did-navigate-in-page', 'page-title-updated']) wc.on(ev, () => send());
+    // 点了登录以后页面换了 = 多半登进去了：这时候再问要不要保存
+    for (const ev of ['did-navigate', 'did-navigate-in-page']) wc.on(ev, () => setTimeout(offer, 400));
     if (w) w.contentView.addChildView(view);
     return view;
+  }
+
+  // ---- 密码保存器：只认内置浏览器最外层网页发来的话，网站是哪个看它的真实地址
+  const WANT = app.isPackaged ? '' : ALLOW;
+  const fromPage = (e) => !!view && !view.webContents.isDestroyed() && e.sender === view.webContents && e.senderFrame === view.webContents.mainFrame;
+  const pageOrigin = (e) => { try { const o = vault.originOf(e.senderFrame.url); return o && (o.startsWith('https://') || o === WANT) ? o : ''; } catch (_) { return ''; } };
+  let pending = null;   // 刚才登录用的那一组（只在内存里，2 分钟不处理就丢）
+  function offer() {
+    if (!vault || !pending || pending.offered) return;
+    if (Date.now() - pending.at > 120000) { pending = null; return; }
+    const st = vault.state(pending.origin, pending.user, pending.password);
+    if (st === 'same' || vault.isNever(pending.origin)) { pending = null; return; }
+    pending.offered = true;
+    const w = getWin();
+    if (w && !w.isDestroyed()) w.webContents.send('hola:vault-offer', { origin: pending.origin, user: pending.user, update: st === 'changed' });
+  }
+  if (vault) {
+    ipcMain.handle('hola:vault-fill', (e) => {
+      if (!fromPage(e) || !vault.available()) return [];
+      const o = pageOrigin(e);
+      return o ? vault.find(o).slice(0, 5) : [];
+    });
+    ipcMain.on('hola:vault-used', (e, id) => { if (fromPage(e)) vault.touch(String(id || '')); });
+    ipcMain.on('hola:vault-seen', (e, d) => {
+      if (!fromPage(e) || !vault.available() || !d || typeof d.password !== 'string' || !d.password) return;
+      const o = pageOrigin(e);
+      if (!o || vault.isNever(o)) return;
+      pending = { origin: o, user: String(d.user || '').slice(0, 200), password: d.password.slice(0, 500), at: Date.now(), offered: false };
+    });
+    ipcMain.on('hola:vault-gone', (e) => { if (fromPage(e)) offer(); });
   }
 
   // 等网页加载完（最多 ms 毫秒）
@@ -64,6 +114,16 @@ function createBrowser(getWin) {
     v: 1,
     allowed,
     state,
+    // 退出前把 Cookie 写进硬盘
+    flush,
+    // 老板对"保存这个登录吗"的回答：save / never（这个网站不要再问）/ 其他 = 这次不存
+    vaultAnswer(a) {
+      const p = pending; pending = null;
+      if (!vault || !p) return { ok: false };
+      if (a === 'save') return vault.save(p);
+      if (a === 'never') return vault.never(p.origin);
+      return { ok: true };
+    },
     // 分屏里浏览器区域的位置（页面坐标）；null = 收起。zoom：Hola 页面自己的缩放
     setBounds(rect, zoom) {
       const v = ensure();

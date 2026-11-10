@@ -59,7 +59,9 @@ describe('安装包自带的飞书 / 钉钉命令行', () => {
     const r = probe(tmp, { HOLA_OFFICE_CLI_DIR: path.join(tmp, 'nothing-here') });
     for (const id of ['lark', 'dws']) {
       assert.equal(r[id].bundled, '');
-      assert.equal(r[id].found, r[id].onPath, '只认电脑上装的');
+      // Windows 上真装了的话，找到的是 npm 那个 .cmd 旁边的真程序（.cmd 只是个转接），所以比的是"在不在同一个安装位置"
+      const same = r[id].found === r[id].onPath || (!!r[id].onPath && String(r[id].found).toLowerCase().startsWith(path.dirname(r[id].onPath).toLowerCase() + path.sep));
+      assert.ok(same, '只认电脑上装的：' + JSON.stringify(r[id]));
     }
   });
 

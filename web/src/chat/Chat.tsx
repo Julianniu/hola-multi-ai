@@ -1,5 +1,6 @@
 // 聊天模式的界面：侧栏（主脑、群聊、队友）、顶栏（谁在线、开会的水银）、聊天记录、输入框。
 // 网页结构、id、class 和老页面（public/index.html + app.js）一模一样：样式（app.css）、自动测试、英文词典都能直接用
+import { UpdatePill } from '../ui/UpdatePill.tsx';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { post, type Json } from '../api.ts';
 import { useStore, S } from '../store.ts';
@@ -127,6 +128,7 @@ export function ChatSide({ modes }: { modes: ReactNode }) {
       <div className="convs" id="convs" hidden={!!(q.trim() && searching)}>
         {rows.map((r) => (r.m ? mateRow(r.m, r.c) : groupRow(r.c!)))}
       </div>
+      <UpdatePill />
       <div className="sbot">
         <button className="mebtn" id="meBtn" type="button" title={tz('我的菜单')} aria-label={tz('我的菜单')} aria-haspopup="menu" onClick={(e) => { e.stopPropagation(); setMenu((m) => (m === 'me' ? '' : 'me')); }}>
           <span className={'ava' + (profile.avatar ? ' pic' : '')} id="meAva" style={ava} />

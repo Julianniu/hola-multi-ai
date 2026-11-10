@@ -172,3 +172,37 @@ html{overflow:clip}
 main#main #feed .divider span,main#main #feed .sys,main#main #feed .filebar{background:var(--g-bubble);border-radius:999px;padding:2px 11px;color:var(--ink2);box-shadow:inset 0 0 0 .5px var(--g-rim)}
 main#main #feed .filebar{display:inline-flex;width:fit-content}
 main#main #feed .sys{border-radius:14px}
+
+/* 左下角的"新版本"提示（2026-11-10）：一条不透明的小卡片，颜色跟着强调色；一直留到更新为止 */
+.updpill{display:flex;align-items:center;gap:8px;margin:0 10px 2px;padding:8px 10px;border:0;border-radius:12px;cursor:pointer;font:inherit;font-size:12.5px;text-align:left;color:var(--ink);background:var(--float);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--accent) 45%,transparent),0 4px 14px rgba(0,0,0,.10);transition:transform var(--t-fast,.15s) var(--ease,ease),box-shadow var(--t-fast,.15s) var(--ease,ease)}
+.updpill:hover{box-shadow:inset 0 0 0 1px var(--accent),0 6px 18px rgba(0,0,0,.14)}
+.updpill:active{transform:scale(.98)}
+.updpill i{flex:none;width:8px;height:8px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 22%,transparent)}
+.updpill .uv{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.updpill .uv b{font-weight:600}
+.updpill .uv em{font-style:normal;color:var(--ink2)}
+.updpill .ua{flex:none;padding:3px 9px;border-radius:999px;background:var(--btn);color:var(--btnTx);font-weight:600;font-size:12px}
+body.side-off .updpill{display:none}
+
+/* 密码保存器（2026-11-10）：内置浏览器地址栏下面的"保存这个登录吗"，和设置里的列表 */
+.split:not(.web)>.vaultbar{display:none}
+.vaultbar{display:flex;align-items:center;gap:8px;margin:0 12px 8px;padding:8px 10px 8px 12px;border-radius:12px;background:var(--float);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--accent) 40%,transparent);font-size:13px;color:var(--ink)}
+.vaultbar[hidden]{display:none}
+.vaultbar svg.i{flex:none;width:16px;height:16px;color:var(--accent)}
+.vaultbar .vt{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.vaultbar .btn.sm,#vaultBox .btn.sm{padding:4px 11px;font-size:12.5px;flex:none}
+.vaultbar .vx{flex:none;width:26px;height:26px;border:0;border-radius:8px;background:transparent;color:var(--ink2);font-size:17px;line-height:1;cursor:pointer}
+.vaultbar .vx:hover{background:var(--wash)}
+#vaultBox{display:flex;flex-direction:column;gap:10px;margin-top:8px}
+#vaultBox .vnote{margin:0;font-size:13px;color:var(--ink2);line-height:1.6}
+#vaultBox .vlist{display:flex;flex-direction:column;border-radius:12px;box-shadow:inset 0 0 0 1px var(--line);overflow:hidden}
+#vaultBox .vrow{display:flex;align-items:center;gap:10px;padding:9px 10px 9px 12px;font-size:13.5px}
+#vaultBox .vrow+.vrow{box-shadow:inset 0 1px 0 var(--line)}
+#vaultBox .vrow svg.i{flex:none;width:15px;height:15px;color:var(--ink2)}
+#vaultBox .vsite{font-weight:600;min-width:0;max-width:42%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#vaultBox .vuser{flex:1;min-width:0;color:var(--ink2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#vaultBox .vpw{flex:none;color:var(--ink2);letter-spacing:1px;font-size:11px}
+#vaultBox .vnever{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:12.5px;color:var(--ink2)}
+#vaultBox .vnever .chip{border:0;border-radius:999px;padding:3px 9px;background:var(--wash);color:var(--ink2);font:inherit;font-size:12px;cursor:pointer}
+#vaultBox .vadd{display:flex;flex-direction:column;gap:8px;max-width:420px}
+#vaultBox .vadd input{width:100%}

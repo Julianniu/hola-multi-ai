@@ -74,6 +74,47 @@ test('创作：用已登录的 Codex 出图，不用填 Key', async () => {
   } finally { await h.stop(); try { fs.rmSync(home, { recursive: true, force: true }); } catch (_) {} }
 });
 
+// 2026-11-10 老板的账号下午突然不能用原来的模型了（model_not_found）：出图和 Codex 队友都要自己换一个能用的
+test('Codex：账号不让用的模型，换成它自己列出来的能用的', async () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'hola-codex-home-'));
+  for (const f of ['config.toml', 'models_cache.json']) fs.copyFileSync(path.join(__dirname, 'fixtures', 'codex-home', f), path.join(home, f));
+  // 队友选的是 gpt-test-sol，账号不让用；列表里下一个 gpt-test-luna 能用
+  const h = await startHola({ config: CONFIG, settings: { autoMemory: false, memberPrefs: { codex: { model: 'gpt-test-sol' } } }, env: { CODEX_HOME: home, HOLA_CREATE_CODEX: '1', FAKE_CODEX_GONE: 'gpt-test-sol' } });
+  try {
+    await until(async () => { const x = (await h.api('create/providers')).providers.find((y) => y.id === 'codex'); return x && x.ready; }, 'Codex 这一家接好');
+    const c = await h.api('create/new', { title: '换模型' });
+    await h.api('create/save', { id: c.id, nodes: [{ id: 'g1', type: 'gen', position: { x: 0, y: 0 }, data: { kind: 'image', model: 'codex:image', prompt: '一只猫', n: 2, ratio: '1:1' } }], edges: [] });
+    await h.api('create/run', { canvas: c.id, node: 'g1' });
+    const r = await waitRun(h, c.id, 'g1');
+    assert.strictEqual(r.status, 'done', JSON.stringify(r));
+    assert.strictEqual(r.files.length, 2);
+    const call = JSON.parse(fs.readFileSync(path.join(home, 'last-image-call.json'), 'utf8'));
+    assert.strictEqual(call.args[call.args.indexOf('-m') + 1], 'gpt-test-luna', '换成了能用的模型');
+    assert.ok(call.args.includes('model_reasoning_effort=low'), '出图用最浅的思考深度');
+    // Codex 队友干活也一样：这一轮直接用能用的那个，回复照常出来
+    const conv = await h.newConv();
+    await h.post('send', { conv, text: '@Codex 你好' });
+    const m = await until(async () => ((await h.conv(conv)).messages || []).find((x) => x.from === 'codex' && x.status !== 'running'), 'Codex 回复');
+    assert.strictEqual(m.status, 'done', JSON.stringify(m).slice(0, 400));
+    assert.strictEqual(m.model, 'gpt-test-luna');
+  } finally { await h.stop(); try { fs.rmSync(home, { recursive: true, force: true }); } catch (_) {} }
+});
+
+test('Codex 队友：第一次被拒就换模型重做，老板看到的是正常的回复', async () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'hola-codex-home-'));
+  for (const f of ['config.toml', 'models_cache.json']) fs.copyFileSync(path.join(__dirname, 'fixtures', 'codex-home', f), path.join(home, f));
+  // 没选模型 = 用 config.toml 里的 gpt-test-luna，被拒；换成列表里的 gpt-test-sol
+  const h = await startHola({ config: CONFIG, settings: { autoMemory: false }, env: { CODEX_HOME: home, FAKE_CODEX_GONE: 'gpt-test-luna' } });
+  try {
+    const conv = await h.newConv();
+    await h.post('send', { conv, text: '@Codex 你好' });
+    const m = await until(async () => ((await h.conv(conv)).messages || []).find((x) => x.from === 'codex' && x.status !== 'running'), 'Codex 回复');
+    assert.strictEqual(m.status, 'done', JSON.stringify(m).slice(0, 400));
+    assert.strictEqual(m.model, 'gpt-test-sol');
+    assert.match(m.text, /在线/);
+  } finally { await h.stop(); try { fs.rmSync(home, { recursive: true, force: true }); } catch (_) {} }
+});
+
 test('创作：演示模式里没有真的 Codex，这一家不算接好', async () => {
   const h = await startHola();
   try {

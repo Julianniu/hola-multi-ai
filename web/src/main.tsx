@@ -13,6 +13,7 @@ import './glass.css';
 import { bootLook } from './glass/look.ts';
 import { startSelects } from './ui/select.ts';
 import { startPresence } from './presence.ts';
+import { startUpdate } from './update.ts';
 
 function loadCss(href: string) {
   return new Promise<void>((res) => { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = href; l.onload = l.onerror = () => res(); document.head.prepend(l); });
@@ -64,6 +65,7 @@ async function boot() {
         document.documentElement.lang = lang === 'en' ? 'en' : 'zh-CN';
         st.set({ ready: true, settings: ev.settings || {}, members: ev.members || [], account: ev.account || null, lang, avatar: (ev.profile && ev.profile.avatar) || '' });
         refreshCode();
+        startUpdate((ev.build && ev.build.version) || '');
         break;
       }
       case 'members': st.set({ members: ev.members || [] }); refreshCode(); break;

@@ -278,7 +278,7 @@
     // 内置浏览器
     '浏览器': 'Browser', '内置浏览器：你和队友都能用': 'Built-in browser: for you and your teammates', '后退': 'Back', '前进': 'Forward', '刷新': 'Reload',
     '输入网址或要搜索的内容': 'Enter an address or search', '关闭浏览器': 'Close browser',
-    '内置浏览器': 'Built-in browser', '关闭预览（Esc）': 'Close preview (Esc)', '关闭浏览器（Esc）': 'Close browser (Esc)',
+    '内置浏览器': 'Built-in browser', '保存的登录': 'Saved logins', '内置浏览器里登录过的网站，账号密码加密存在这台电脑上，下次自动填好；队友帮你办事时也能直接登录，但它看不到密码。': 'Sites you sign in to in the built-in browser: the username and password are stored encrypted on this computer and filled in next time. Teammates working for you can sign in too, but never see the password.', '关闭预览（Esc）': 'Close preview (Esc)', '关闭浏览器（Esc）': 'Close browser (Esc)',
     '这里打不开 PDF 预览。点上面的"在新窗口打开"用浏览器看，或者下载原文件。': "PDF preview isn't available here. Use \"Open in a new window\" above to view it in your browser, or download the original.",
     '在上面输入网址打开网页。队友（目前是 Claude）也能用这个浏览器帮你查资料、操作网页，点按钮和填表前会先问你。': 'Type an address above to open a page. Teammates (currently Claude) can also use this browser to look things up and work on web pages; they ask you before clicking buttons or filling in forms.',
     '想在内置浏览器里操作': 'wants to act in the built-in browser', '来自对话': 'From chat', '等你点头': 'Needs your OK', '正在下载…': 'Downloading…', '没下载下来': 'Could not download', '允许': 'Allow', '这个对话都允许': 'Allow for this chat', '不允许': "Don't allow",

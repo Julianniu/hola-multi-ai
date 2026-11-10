@@ -92,6 +92,17 @@ function run() {
       // CodeBuddy：usage 是整个会话累计的，这一次的用量在 modelUsage 里
       ...(mode === 'codebuddy-stream' ? { usage: { input_tokens: 900000, cache_read_input_tokens: 500000, output_tokens: 9999 },
         modelUsage: { 'hy4-preview': { inputTokens: 23594, outputTokens: 141, cacheReadInputTokens: 1344, cacheCreationInputTokens: 0 } } } : {}) });
+  } else if (mode === 'codex-json' && (process.env.FAKE_CODEX_GONE || '').split(',').includes(args.includes('-m') ? args[args.indexOf('-m') + 1] : 'gpt-test-luna')) {
+    // 账号不让用这个模型（照 2026-11-10 实测的输出写的；没带 -m 时用的是 config.toml 里的 gpt-test-luna）
+    const cm = args.includes('-m') ? args[args.indexOf('-m') + 1] : 'gpt-test-luna';
+    const why = JSON.stringify({ type: 'error', status: 400, error: { type: 'invalid_request_error', message: "The '" + cm + "' model is not supported when using Codex with a ChatGPT account.", code: 'model_not_found' } });
+    out({ type: 'thread.started', thread_id: 't-gone' });
+    out({ type: 'item.completed', item: { id: 'i2', type: 'error', message: 'Configured service tier `priority` is not advertised as supported for model `' + cm + '` and will be omitted from requests.' } });
+    out({ type: 'item.completed', item: { id: 'i3', type: 'error', message: 'Model metadata for `' + cm + '` not found. Defaulting to fallback metadata; this can degrade performance and cause issues.' } });
+    out({ type: 'turn.started' });
+    out({ type: 'error', message: why });
+    out({ type: 'turn.failed', error: { message: why } });
+    process.exitCode = 1;
   } else if (mode === 'codex-json' && /image generation tool/.test(input)) {
     // 出图（创作模式用已登录的 Codex）：照 2026-11-10 实测的 0.162.1 写的
     const tid = 'img-' + process.pid;

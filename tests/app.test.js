@@ -204,6 +204,29 @@ describe('桌面版', { skip }, () => {
     await newClassic();
   });
 
+  // 2026-11-10 老板：主动让用户知道有新版本。左下角一条提示，点"稍后"以后还在，一直留到更新为止
+  it('有新版本：左下角一直有一条提示，点了先问一句再重启', { skip: !WEB && '老页面没有' }, async () => {
+    assert.equal(await page.locator('#updPill').count(), 0, '没有新版本时不显示');
+    await page.evaluate(() => window.__holaUpdate({ status: 'checking' }));
+    assert.equal(await page.locator('#updPill').count(), 0);
+    await page.evaluate(() => window.__holaUpdate({ status: 'ready', version: '99.0.1' }));
+    await page.waitForSelector('#updPill');
+    assert.match(await page.locator('#updPill').innerText(), /新版本\s*99\.0\.1[\s\S]*重启更新/);
+    await page.click('#updPill');
+    await page.waitForSelector('#askDlg[open]');
+    assert.match(await page.locator('#askDlg').innerText(), /99\.0\.1 已经准备好[\s\S]*稍后/);
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => !document.querySelector('#askDlg[open]'));
+    assert.equal(await page.locator('#updPill').isVisible(), true, '点了稍后，提示还在');
+    // 外壳再去查、下载时不闪掉；要新安装包的写"去下载"；确认是最新的才收起
+    await page.evaluate(() => window.__holaUpdate({ status: 'downloading', version: '99.0.2' }));
+    assert.equal(await page.locator('#updPill').isVisible(), true);
+    await page.evaluate(() => window.__holaUpdate({ status: 'needs-shell', version: '99.0.2' }));
+    await page.waitForFunction(() => /去下载/.test(document.querySelector('#updPill').innerText));
+    await page.evaluate(() => window.__holaUpdate({ status: 'latest' }));
+    await page.waitForFunction(() => !document.querySelector('#updPill'));
+  });
+
   it('内置浏览器：老板自己用——地址栏打开网页，网页摆在右侧分屏里，弹窗打开时收起', async () => {
     const siteUrl = `http://127.0.0.1:${site.address().port}/`;
     await page.click('#browserBtn');
