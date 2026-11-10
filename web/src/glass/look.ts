@@ -125,7 +125,8 @@ export function bootLook() {
       canvas.id = 'glass'; canvas.setAttribute('aria-hidden', 'true');
       const wall = document.getElementById('wall');
       (wall && wall.parentNode ? wall.parentNode : document.body).insertBefore(canvas, wall ? wall.nextSibling : document.body.firstChild);
-      const g = createGlass(canvas, sceneOf(look));
+      const sw = (window as any).__holaSwap;
+      const g = createGlass(canvas, sceneOf(look), sw && sw.scene === sceneOf(look) && sw.theme === themeNow() && typeof sw.clock === 'number' ? { clock: sw.clock } : null);
       if (!g) { canvas.remove(); return; }
       glass = g;
       de.dataset.glass = '1';
@@ -144,3 +145,14 @@ export function bootLook() {
   (window.requestIdleCallback || ((f: () => void) => setTimeout(f, 200)))(() => { start(); }, { timeout: 1500 });
 }
 export function setBusy(on: boolean) { if (glass) glass.setBusy(on); }
+// 重开页面之前调：把这一刻的玻璃存下来（index.html 开头那段脚本会取出来垫在底下），新页面的面板也不再做进场动画
+export function beforeSwap(to?: string) {
+  try {
+    const s = glass ? glass.snap() : null;
+    // 侧栏和主区的位置也记下来：新页面的脚本跑起来之前，先在原地摆两张空的磨砂片（不然会有一瞬间只剩背景）
+    const box = (e: Element | null) => { if (!e) return null; const r = e.getBoundingClientRect(); return r.width > 40 ? [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)] : null; };
+    const a = document.querySelector('aside'), ab = box(a), mb = box(document.querySelector('main'));
+    const shell = ab ? { a: ab, r: a ? getComputedStyle(a).borderTopLeftRadius : '20px', m: to !== 'chat' && mb ? [mb[0], mb[1], innerWidth - mb[0] - ab[0], mb[3]] : null } : null;
+    sessionStorage.setItem('hola.swap', JSON.stringify({ t: Date.now(), scene: sceneOf(look), theme: themeNow(), w: innerWidth, h: innerHeight, img: s ? s.img : '', clock: s ? s.clock : null, shell }));
+  } catch (_) { try { sessionStorage.removeItem('hola.swap'); } catch (_) {} }
+}

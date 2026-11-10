@@ -48,6 +48,8 @@ describe('压花玻璃界面', () => {
   it('页面上：玻璃的样式和代码都打进了新页面；老页面不受影响；水银留了"换人画"的口子', async () => {
     const html = await (await fetch(h.base + '/')).text();
     assert.match(html, /data-scene/, '首屏就按外观定底色');
+    assert.match(html, /hola\.swap/, '切换聊天 / 创作 / 编程重开页面时接着上一页的玻璃画面（不闪）');
+    assert.match(html, /#wall\{display:none/, '老的液态银背景在新页面上不再露面');
     const css = [...html.matchAll(/href="([^"]+\.css)"/g)].map((m) => m[1]).find((x) => /assets/.test(x));
     assert.ok(css, '新页面的样式表');
     const text = await (await fetch(h.base + (css.startsWith('/') ? css : '/web/' + css.replace(/^\.\//, '')))).text();

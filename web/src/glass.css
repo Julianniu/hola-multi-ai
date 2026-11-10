@@ -61,7 +61,7 @@
 #glass{position:fixed;inset:0;width:100vw;height:100vh;z-index:-1;pointer-events:none;display:block;opacity:0;transition:opacity .5s ease}
 #glass[data-on]{opacity:1}
 /* 玻璃画出第一张之前，底下还是原来的底色；画出来以后原来那张液态银就不用了 */
-body:has(#glass[data-on]) #wall{visibility:hidden}
+#wall{display:none!important}
 /* 底色放在 html 上，body 透明：body 自己有底色的话会盖住垫在最底下的玻璃（z-index:-1 的画布在 body 的底色下面） */
 html{background:var(--wall)}
 body{background:transparent;overflow:clip}
@@ -92,6 +92,11 @@ main#main .composer:focus-within{box-shadow:inset 0 1px 0 var(--g-rim),inset 0 0
 :is(body[data-kind="hub"],body[data-kind="dm"],body[data-kind="group"]) .row.mem:not(.concl) .col>.meta+.bubble>.md{border-bottom-left-radius:6px}
 :is(body[data-kind="hub"],body[data-kind="dm"],body[data-kind="group"]) .row.boss .bubble{
   background:var(--g-me);color:var(--g-me-ink);padding:10px 14px;border-bottom-right-radius:6px;box-shadow:0 8px 22px rgba(12,34,22,.28)}
+/* 经典对话没有气泡：队友的字原来直接写在玻璃上，后面一亮就看不清，也垫一张片（整行宽） */
+body:not([data-kind="hub"],[data-kind="dm"],[data-kind="group"]) main#main #feed .row.mem:not(.concl) .bubble>.md{
+  background:var(--g-bubble);padding:12px 16px;border-radius:16px;box-sizing:border-box;box-shadow:inset 0 1px 0 var(--g-rim),inset 0 0 0 .5px var(--g-rim),var(--g-lift)}
+body:not([data-kind="hub"],[data-kind="dm"],[data-kind="group"]) main#main #feed .row.mem:not(.concl) .bubble>.md>:first-child{margin-top:0}
+body:not([data-kind="hub"],[data-kind="dm"],[data-kind="group"]) main#main #feed .row.mem:not(.concl) .bubble>.md>:last-child{margin-bottom:0}
 /* 谁说的、几点：直接写在玻璃上看不清，放进一枚小磨砂签里 */
 #feed .row.mem .meta{display:inline-flex;width:fit-content;max-width:100%;background:var(--g-bubble);border-radius:999px;padding:1px 10px;margin:0 0 6px;
   color:var(--ink2);box-shadow:inset 0 0 0 .5px var(--g-rim)}
@@ -107,7 +112,7 @@ main#main #typing{width:fit-content;margin-left:46px;padding:3px 12px;border-rad
 .seg2 [data-look].on{background:var(--sel);color:var(--ink);box-shadow:var(--selSh)}
 
 /* ---------- 侧栏里的东西 ---------- */
-aside .hubcard{background:var(--g-panel-hi);box-shadow:inset 0 1px 0 var(--g-rim),inset 0 0 0 .5px var(--g-rim),0 6px 16px rgba(12,34,22,.10)}
+aside .hubcard{padding-top:26px;gap:12px;background:var(--g-panel-hi);box-shadow:inset 0 1px 0 var(--g-rim),inset 0 0 0 .5px var(--g-rim),0 6px 16px rgba(12,34,22,.10)}
 aside .modes{background:var(--line)}
 aside .modes button.on{background:var(--g-panel-hi)}
 
@@ -115,9 +120,9 @@ aside .modes button.on{background:var(--g-panel-hi)}
    聊天是敞开的玻璃；要看很多字、要干活的地方（设置、图片库 / 文件库、编程、创作）是一整张厚一点的磨砂片（--g-sheet）；
    浮出来的小东西（菜单、抽屉、提示、@ 列表）几乎不透明（--float）：它们常常叠在别的磨砂片上面，那里透不出后面的模糊，
    半透明的话会和底下的字叠在一起看不清。 */
-:root{ --float:rgba(250,252,249,.97); --g-sheet:rgba(249,251,248,.86) }
-:root[data-theme="dark"]{ --float:rgba(22,31,28,.97); --g-sheet:rgba(15,22,19,.86) }
-@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){ --float:rgba(22,31,28,.97); --g-sheet:rgba(15,22,19,.86) } }
+:root{ --float:rgb(250,252,249); --g-sheet:rgba(249,251,248,.86) }
+:root[data-theme="dark"]{ --float:rgb(22,31,28); --g-sheet:rgba(15,22,19,.86) }
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){ --float:rgb(22,31,28); --g-sheet:rgba(15,22,19,.86) } }
 
 main,.setpage{background:var(--g-sheet);-webkit-backdrop-filter:blur(30px) saturate(1.3);backdrop-filter:blur(30px) saturate(1.3);
   box-shadow:inset 0 1px 0 var(--g-rim),inset 0 0 0 .5px var(--g-rim),inset 0 -1px 0 var(--g-rim2),var(--g-shadow)}
@@ -148,9 +153,22 @@ main#main .empty{width:fit-content;max-width:min(560px,100%);margin:10vh auto 0;
 /* 面板进场的动画做完就放手：原来动画结束后还一直挂着 filter:blur(0)，挂着它的面板里面的磨砂片就照不到后面的东西了
    （输入框盖住消息时，消息的字清清楚楚透出来）。聊天区本身是敞开的玻璃，不需要进场动画 */
 body[data-ready] aside,body[data-ready] main,body[data-ready].view-set .setpage{animation-fill-mode:backwards}
-body[data-ready] main#main{animation:none}
+body[data-ready] main{animation:none}
+/* 切换聊天 / 创作 / 编程重开页面时（html.swap）：侧栏也不再做进场动画，玻璃接着上一页那张画面，不淡入 */
+html.swap body[data-ready] aside{animation:none}
+html.swap #glass{transition:none}
 
 /* 记忆抽屉收起时不再整块挪到窗口右边外面（那样会把页面撑宽），改成原地往右一点、淡出 */
 .drawer{transform:translateX(10px);opacity:0;transition:transform .25s cubic-bezier(.2,.9,.3,1),opacity .2s ease,visibility .25s}
 .drawer.show{transform:none;opacity:1}
 html{overflow:clip}
+
+/* 设置页：里面那个 dialog 自己不再磨砂（外面整张已经是磨砂片，再磨一次会多出一块方方正正的亮底）；
+   鼠标移到一行上不再描一圈边（看着像被选中了） */
+.setpage dialog{-webkit-backdrop-filter:none;backdrop-filter:none;background:transparent}
+#settings .field:hover{box-shadow:inset 0 0 0 .5px var(--g-rim2),inset 0 1px 0 var(--g-rim)}
+
+/* 消息之间那些零散的小字（分隔线上的说明、系统提示、"产出 N 个文件"）：也各垫一枚小磨砂签，不直接写在会动的玻璃上 */
+main#main #feed .divider span,main#main #feed .sys,main#main #feed .filebar{background:var(--g-bubble);border-radius:999px;padding:2px 11px;color:var(--ink2);box-shadow:inset 0 0 0 .5px var(--g-rim)}
+main#main #feed .filebar{display:inline-flex;width:fit-content}
+main#main #feed .sys{border-radius:14px}

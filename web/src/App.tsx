@@ -1,4 +1,5 @@
 // 整个窗口：左边侧栏（模式切换 + 这个模式的列表），中间主区，右边分屏（编程 = AI 搭子，创作 = 节点设置）
+import { beforeSwap } from './glass/look.ts';
 import { useStore, useT } from './store.ts';
 import { Icon } from './ui/merc.tsx';
 import { Sprite } from './ui/Sprite.tsx';
@@ -29,7 +30,7 @@ export function ModeSwitch() {
   // 聊天和编程 / 创作之间切换：整页重开（聊天里搬来的老代码只在打开页面时装一次）；编程、创作之间直接切
   const go = (m: 'chat' | 'code' | 'create') => {
     // 重开页面：浏览器在新页面画出来之前一直留着旧画面，index.html 里又先给了底色，所以不闪白；新页面的面板再淡入
-    if (m === 'chat' || mode === 'chat') { if (m === mode) return; location.hash = m; location.reload(); return; }
+    if (m === 'chat' || mode === 'chat') { if (m === mode) return; beforeSwap(m); location.hash = m; location.reload(); return; }
     set({ mode: m }); history.replaceState(null, '', '#' + m);
   };
   // 5.1.12 搬到左下角头像旁边，只留图标（三个页面一样）

@@ -1,5 +1,6 @@
 // 聊天记录：每条消息怎么画、流式更新时怎么就地换掉（从老页面 app.js 搬来，画出来的网页结构完全一样）。
 // React 只摆出 #feed 这个空盒子，里面由这里自己管：消息更新得很频繁（边写边显示、过程步骤），整条换掉最稳
+import { beforeSwap } from '../glass/look.ts';
 import { S } from '../store.ts';
 import { post, TOKEN, type Json } from '../api.ts';
 import { C, bump } from './cstore.ts';
@@ -650,7 +651,7 @@ export function onFeedClick(e: MouseEvent, h: FeedHooks) {
     return;
   }
   if (d.openskills !== undefined) { const g = (window as any).goSet; if (typeof g === 'function') g('skills'); return; }
-  if (d.opencanvas) { try { localStorage.setItem('hola5.canvas', d.opencanvas); } catch (_) {} location.hash = 'create'; location.reload(); return; }
+  if (d.opencanvas) { try { localStorage.setItem('hola5.canvas', d.opencanvas); } catch (_) {} beforeSwap('create'); location.hash = 'create'; location.reload(); return; }
   if (d.ibedit) { h.setInput(`第 ${d.ibedit} 条改成：`); return; }
   if (d.rtid) {
     const card = b.closest('.hcard') || b.parentElement!;

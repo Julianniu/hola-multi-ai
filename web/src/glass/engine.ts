@@ -15,6 +15,7 @@ export type Glass = {
   setBusy(on: boolean): void;
   setPhoto(img: HTMLImageElement | HTMLCanvasElement | null): { hue: number; lum: number } | null;
   kick(): void;
+  snap(maxW?: number): { img: string; clock: number } | null;
   stats(): { fps: number; ms: number; scale: number; scene: string; ready: boolean; still: boolean };
   destroy(): void;
 };
@@ -42,7 +43,7 @@ export function pictureTone(src: CanvasImageSource): { hue: number; lum: number 
 
 const FRAG: Record<SceneName, string> = { garden: GARDEN, mercury: MERCURY, photo: PHOTO };
 
-export function createGlass(canvas: HTMLCanvasElement, first: SceneName): Glass | null {
+export function createGlass(canvas: HTMLCanvasElement, first: SceneName, resume?: { clock: number } | null): Glass | null {
   let renderer: WebGLRenderer;
   try { renderer = new WebGLRenderer({ canvas, antialias: false, alpha: false, powerPreference: 'high-performance' }); } catch (_) { return null; }
   const cam = new OrthographicCamera(-1, 1, 1, -1, 0, 1), quad = new Mesh(new PlaneGeometry(2, 2)), stage = new Scene();
@@ -89,7 +90,7 @@ export function createGlass(canvas: HTMLCanvasElement, first: SceneName): Glass 
 
   const mqMotion = matchMedia('(prefers-reduced-motion: reduce)');
   // tired = 这台电脑画不动，自己停成静止的（和"系统设了减少动态效果"一样对待，鼠标移动也不再跟着动）
-  let still = mqMotion.matches, tired = false, raf = 0, last = 0, clock = 0, wind = 0, dirty = true, fog = 1;
+  let still = mqMotion.matches, tired = false, raf = 0, last = 0, clock = resume ? resume.clock : 0, wind = resume ? 0.18 : 0, dirty = true, fog = resume ? 0 : 1;
   const ptr = { x: 0, y: 0, tx: 0, ty: 0 };
   let frames = 0, cost = 0, statAt = 0, fps = 0, ms = 0, slow = 0;
   const usable = (s: SceneName) => !!ready[s] && (s !== 'photo' || !!photo);
@@ -173,6 +174,17 @@ export function createGlass(canvas: HTMLCanvasElement, first: SceneName): Glass 
       return tone;
     },
     kick,
+    // 切换聊天 / 创作 / 编程要重开页面：拍下这一刻的玻璃，新页面先垫着这张、时间也接上，看起来背景没断过
+    snap(maxW = 1600) {
+      if (!started || !shown || !mats[shown] || dead) return null;
+      try {
+        draw(mats[shown]!, sceneRT); draw(glassMat, null);
+        const k = Math.min(1, maxW / canvas.width), c = document.createElement('canvas');
+        c.width = Math.max(2, Math.round(canvas.width * k)); c.height = Math.max(2, Math.round(canvas.height * k));
+        c.getContext('2d')!.drawImage(canvas, 0, 0, c.width, c.height);
+        return { img: c.toDataURL('image/jpeg', 0.82), clock };
+      } catch (_) { return null; }
+    },
     stats: () => ({ fps, ms, scale, scene: shown || '', ready: started, still }),
     destroy() {
       dead = true; cancelAnimationFrame(raf);
