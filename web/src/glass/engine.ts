@@ -8,8 +8,9 @@
 // 换景：玻璃先起一层雾（uFog），新的景准备好了再散开。
 import { CanvasTexture, LinearFilter, Mesh, OrthographicCamera, PlaneGeometry, RepeatWrapping, Scene, ShaderMaterial, Vector2, WebGLRenderer, WebGLRenderTarget } from 'three';
 import { GARDEN, GLASS, MERCURY, PEBBLE, PHOTO, VERT } from './shaders.ts';
+import { PLAIN } from './plain.ts';
 
-export type SceneName = 'mercury' | 'garden' | 'photo';
+export type SceneName = 'mercury' | 'garden' | 'photo' | 'plain';
 export type Glass = {
   setScene(s: SceneName): void;
   setBusy(on: boolean): void;
@@ -41,7 +42,7 @@ export function pictureTone(src: CanvasImageSource): { hue: number; lum: number 
   return { hue: n > 8 ? Math.round((Math.atan2(Y, X) * 180 / Math.PI + 360) % 360) : 220, lum: lum / (d.length / 4) };
 }
 
-const FRAG: Record<SceneName, string> = { garden: GARDEN, mercury: MERCURY, photo: PHOTO };
+const FRAG: Record<SceneName, string> = { garden: GARDEN, mercury: MERCURY, photo: PHOTO, plain: PLAIN };
 
 export function createGlass(canvas: HTMLCanvasElement, first: SceneName, resume?: { clock: number } | null): Glass | null {
   let renderer: WebGLRenderer;
@@ -98,7 +99,9 @@ export function createGlass(canvas: HTMLCanvasElement, first: SceneName, resume?
     raf = 0;
     if (dead || document.hidden || !started) return;
     const gap = now - last;
-    if (!still && gap < 30) { schedule(); return; }
+    // 纯白 / 纯黑那一款没有动效：和"减少动态效果"一样只画静止的一张（换进来、换深浅色的那一下照常过渡）
+    const quiet = still || (want === 'plain' && (shown === 'plain' || !shown));
+    if (!quiet && gap < 30) { schedule(); return; }
     const dt = Math.min(0.1, gap / 1000 || 0);
     last = now;
     // 换景：先起雾，雾满了（或者还没有任何景）再换上准备好的那个，然后散开
@@ -111,14 +114,16 @@ export function createGlass(canvas: HTMLCanvasElement, first: SceneName, resume?
     wind += ((busy ? 1 : 0.18) - wind) * Math.min(1, dt * 1.5);
     clock += dt * (0.55 + wind * 0.9);
     ptr.x += (ptr.tx - ptr.x) * Math.min(1, dt * 5); ptr.y += (ptr.ty - ptr.y) * Math.min(1, dt * 5);
-    U.uTime.value = still ? 12 : clock + 12; U.uWind.value = wind; U.uPointer.value.set(ptr.x, ptr.y);
+    U.uTime.value = quiet ? 12 : clock + 12; U.uWind.value = wind; U.uPointer.value.set(ptr.x, ptr.y);
     glassMat.uniforms.uDark.value = U.uDark.value; glassMat.uniforms.uFog.value = fog;
     const c0 = performance.now();
     if (shown && mats[shown]) draw(mats[shown]!, sceneRT);
     draw(glassMat, null);
     cost += performance.now() - c0; frames++;
-    if (!statAt) statAt = now;
-    if (now - statAt > 2000) {
+    // 静止的那一款平时不画，量出来的"每秒几张"不算数，不能据此认定这台电脑画不动
+    if (quiet) { statAt = 0; frames = 0; cost = 0; }
+    else if (!statAt) statAt = now;
+    if (!quiet && now - statAt > 2000) {
       fps = frames * 1000 / (now - statAt); ms = cost / frames; frames = 0; cost = 0; statAt = now;
       // 画得吃力：后面的景再画小一点（隔着磨砂本来就是糊的，看不出来）；还是不行就只在有变化时画
       // 慢得厉害（每秒不到 12 张，比如没有显卡加速的电脑）：直接停成一张静止的，不再试
@@ -126,12 +131,12 @@ export function createGlass(canvas: HTMLCanvasElement, first: SceneName, resume?
       else if (!still && fps < 20) { if (++slow >= 2) { slow = 0; if (scale > 0.26) { scale = Math.max(0.25, scale - 0.12); sizeScene(); } else { still = true; tired = true; } } } else slow = 0;
     }
     const moving = changing || fog !== fogTo || U.uDark.value !== targetDark || Math.abs(ptr.tx - ptr.x) > 0.002 || Math.abs(ptr.ty - ptr.y) > 0.002;
-    if (!still || moving || dirty) { dirty = false; schedule(); }
+    if (!quiet || moving || dirty) { dirty = false; schedule(); }
   }
   function schedule() { if (!raf && !dead && started) raf = requestAnimationFrame(frame); }
   function kick() { dirty = true; schedule(); }
 
-  const onMove = (e: PointerEvent) => { if (still) return; ptr.tx = (e.clientX / window.innerWidth) * 2 - 1; ptr.ty = 1 - (e.clientY / window.innerHeight) * 2; schedule(); };
+  const onMove = (e: PointerEvent) => { if (still || want === 'plain') return; ptr.tx = (e.clientX / window.innerWidth) * 2 - 1; ptr.ty = 1 - (e.clientY / window.innerHeight) * 2; schedule(); };
   const onVis = () => { if (!document.hidden) { last = performance.now(); statAt = 0; frames = 0; cost = 0; kick(); } };
   const onMotion = () => { still = mqMotion.matches || tired; kick(); };
   const mqDark = matchMedia('(prefers-color-scheme: dark)');
@@ -158,7 +163,7 @@ export function createGlass(canvas: HTMLCanvasElement, first: SceneName, resume?
   })();
 
   return {
-    setScene(s) { want = s; prepare(s); kick(); },
+    setScene(s) { want = s; if (s === 'plain') { ptr.tx = 0; ptr.ty = 0; } prepare(s); kick(); },
     setBusy(on) { if (busy !== on) { busy = on; kick(); } },
     setPhoto(img) {
       const old = photo;

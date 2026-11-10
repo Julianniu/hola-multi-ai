@@ -8,7 +8,9 @@ import type { Glass, SceneName } from './engine.ts';
 import { toast, fillStills } from '../chat/util.ts';
 import { tz } from '../chat/i18n.ts';
 
-export type Look = 'light' | 'dark' | 'garden' | 'photo';
+export type Look = 'light' | 'dark' | 'garden' | 'photo' | 'white' | 'black';
+// 5.6.1 纯白 / 纯黑：有压花玻璃，后面什么都没有，也不动（给不爱看背景的人）；界面跟着是浅色 / 深色，月亮按钮在这两款之间换
+const PAIR: Record<string, [Look, Look]> = { light: ['light', 'dark'], dark: ['light', 'dark'], white: ['white', 'black'], black: ['white', 'black'] };
 const KEY = 'hola.look', HUE = 'hola.lookHue';
 const de = document.documentElement;
 const read = (k: string) => { try { return localStorage.getItem(k); } catch (_) { return null; } };
@@ -21,12 +23,12 @@ const subs = new Set<() => void>();
 export const getLook = () => look;
 export const hasGlass = () => !!glass;
 export function onLook(f: () => void) { subs.add(f); return () => { subs.delete(f); }; }
-const sceneOf = (l: Look): SceneName => (l === 'garden' ? 'garden' : l === 'photo' ? 'photo' : 'mercury');
+const sceneOf = (l: Look): SceneName => (l === 'garden' ? 'garden' : l === 'photo' ? 'photo' : l === 'white' || l === 'black' ? 'plain' : 'mercury');
 
 // 第一次用：原来是深色的还是深色（水银），别的是绿植
 function initial(): Look {
   const v = read(KEY);
-  if (v === 'light' || v === 'dark' || v === 'garden' || v === 'photo') return v;
+  if (v === 'light' || v === 'dark' || v === 'garden' || v === 'photo' || v === 'white' || v === 'black') return v;
   return themeNow() === 'dark' ? 'dark' : 'garden';
 }
 // 水银（头像、按钮……）照的是玻璃后面那个世界：外观变了就全部重画一遍
@@ -41,7 +43,7 @@ function setTheme(t: 'light' | 'dark') { if (de.dataset.theme !== t) { de.datase
 
 export function setLook(l: Look) {
   look = l; write(KEY, l);
-  if (l === 'light' || l === 'dark') setTheme(l);
+  if (PAIR[l]) setTheme(l === PAIR[l][1] ? 'dark' : 'light');
   apply();
   if (l === 'photo') loadPhoto();
 }
@@ -109,13 +111,13 @@ function startLookUI() {
 export function bootLook() {
   look = initial();
   const hue = read(HUE); if (hue) de.style.setProperty('--ah', hue);
-  if (look === 'light' || look === 'dark') { if (themeNow() !== look) setTheme(look); }
+  if (PAIR[look]) { const t = look === PAIR[look][1] ? 'dark' : 'light'; if (themeNow() !== t) setTheme(t); }
   de.dataset.scene = sceneOf(look);
   startLookUI();
   // 月亮按钮（或别处）换了深浅色：水银那两款跟着换
   new MutationObserver(() => {
     const t = themeNow() as 'light' | 'dark';
-    if ((look === 'light' || look === 'dark') && look !== t) { look = t; write(KEY, t); apply(); }
+    if (PAIR[look]) { const l = PAIR[look][t === 'dark' ? 1 : 0]; if (l !== look) { look = l; write(KEY, l); apply(); } }
   }).observe(de, { attributes: true, attributeFilter: ['data-theme'] });
   // 玻璃后到：页面先出来（这时是纯色底），空下来再去拿 three 那一块
   const start = async () => {

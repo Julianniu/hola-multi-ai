@@ -246,3 +246,32 @@ body.own-ctl .splitdock:not([data-n="1"])>.split.dock-tr :is(.xopen,.xdown,#spOp
    后面是亮的水银时字看不清。和聊天模式一样用实心的深色气泡。 */
 main#main #feed .row.boss .bubble{background:var(--g-me);color:var(--g-me-ink);padding:10px 14px;border-bottom-right-radius:6px;box-shadow:0 8px 22px rgba(12,34,22,.28)}
 main#main #feed .row.boss .bubble a{color:inherit;text-decoration:underline}
+
+/* ---------- 纯白 / 纯黑（5.6.1）：有压花玻璃，后面没有东西、不动。颜色全用不带绿的中性灰，按钮是黑 / 白，链接留一点蓝 ---------- */
+:root[data-scene="plain"]{
+  --ink:#15171a; --ink2:#474b52; --ink3:#737880;
+  --line:rgba(20,22,26,.10); --wash:rgba(20,22,26,.055); --wash2:rgba(20,22,26,.10);
+  --g-panel:rgba(250,250,251,.62); --g-panel-hi:rgba(255,255,255,.78); --g-bubble:rgba(255,255,255,.92);
+  --g-me:#17191c; --g-me-ink:#f5f6f7; --g-rim:rgba(255,255,255,.82); --g-rim2:rgba(20,22,26,.10);
+  --g-shadow:0 14px 34px rgba(20,22,26,.13),0 2px 6px rgba(20,22,26,.07); --g-lift:0 8px 22px rgba(20,22,26,.09);
+  --paper:#f7f7f8; --pane:rgba(250,250,251,.78); --float:rgb(252,252,253); --g-sheet:rgba(250,250,251,.88);
+  --floatSh:0 16px 40px rgba(20,22,26,.16),0 2px 6px rgba(20,22,26,.07);
+  --wall:#eceeef; --wallTop:#eceeef; --scrim:rgba(228,230,232,.42);
+  --accent:#17191c; --btn:#17191c; --btnTx:#ffffff; --link:#1f4fd1; --trackOn:#17191c;
+  --selSh:inset 0 0 0 .5px var(--g-rim),0 3px 10px rgba(20,22,26,.07);
+}
+:root[data-theme="dark"][data-scene="plain"]{
+  --ink:#f0f1f3; --ink2:#b6bac1; --ink3:#878c94;
+  --line:rgba(255,255,255,.10); --wash:rgba(255,255,255,.06); --wash2:rgba(255,255,255,.10);
+  --g-panel:rgba(18,19,22,.58); --g-panel-hi:rgba(40,42,47,.72); --g-bubble:rgba(26,27,31,.90);
+  --g-me:#eceef0; --g-me-ink:#101114; --g-rim:rgba(255,255,255,.14); --g-rim2:rgba(0,0,0,.4);
+  --g-shadow:0 16px 38px rgba(0,0,0,.6),0 2px 6px rgba(0,0,0,.4); --g-lift:0 8px 22px rgba(0,0,0,.42);
+  --paper:#101114; --pane:rgba(18,19,22,.76); --float:rgb(24,25,29); --g-sheet:rgba(16,17,20,.88);
+  --floatSh:0 18px 44px rgba(0,0,0,.62),0 2px 6px rgba(0,0,0,.4);
+  --wall:#08090b; --wallTop:#08090b; --scrim:rgba(4,5,6,.5);
+  --accent:#f0f1f3; --btn:#f0f1f3; --btnTx:#0b0c0e; --link:#8fb0ff; --trackOn:#7fa6ff;
+  --sel:rgba(40,42,47,.72); --selSh:inset 0 0 0 .5px var(--g-rim),0 3px 10px rgba(0,0,0,.3);
+}
+/* 外观现在六个：排成三列两行 */
+.seg2.look4{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;height:auto}
+.seg2.look4 button{min-height:32px}
