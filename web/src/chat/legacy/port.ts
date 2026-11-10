@@ -172,6 +172,8 @@ function frameUrl(name, viewUrl, rawUrl){
   return /^\/(preview|library-preview)\//.test(viewUrl) ? viewUrl+(viewUrl.includes('?')?'&':'?')+'theme='+themeNow() : viewUrl;
 }
 function openPreviewUrl(name, viewUrl, rawUrl, img, title){
+  // 多开分屏（panes.ts）：当前格是多出来的格子、或者第一格正开着浏览器，就开到那边去
+  if(window.__holaPanes&&window.__holaPanes.take({name,viewUrl,rawUrl,img:!!img,title,frame:frameUrl(name,viewUrl,rawUrl)})) return;
   setWebMode(false);
   $('#spName').textContent=name; $('#spName').title=title||name;
   $('#spDown').href=rawUrl+(rawUrl.includes('?')?'&':'?')+'download'; $('#spOpen').href=viewUrl;
@@ -191,6 +193,7 @@ const BR=window.holaDesktop&&window.holaDesktop.browser||null;
 let webOn=false, webHasPage=false, webAsks=0;
 function setWebMode(on){ webOn=on; $('#split').classList.toggle('web',on); $('#browserBtn').classList.toggle('on',on); syncWeb() }
 function syncWeb(){
+  if(window.__holaPanes) window.__holaPanes.syncBounds();   // 多出来的浏览器格子也一起摆
   if(!BR) return;
   const covered=!!document.querySelector('dialog[open]')||$('#lightbox').classList.contains('show');
   const r=webOn&&webHasPage&&!$('#split').hidden&&!covered?$('#spWeb').getBoundingClientRect():null;
@@ -198,6 +201,7 @@ function syncWeb(){
 }
 function openBrowser(){
   if(!BR) return;
+  if(window.__holaPanes) window.__holaPanes.beforeBrowser();   // 第一格正看着文件：先把文件挪到旁边一格
   $('#split').hidden=false; $('#splitGrip').hidden=false;
   $('#spFrame').src='about:blank'; $('#spImg').querySelector('img').removeAttribute('src');
   setWebMode(true);
@@ -407,13 +411,13 @@ const rootStyle=document.documentElement.style;
 let sideW=+store.get('hola.sideW')||0, splitW=+store.get('hola.splitW')||0;
 const setSideW=px=>{ sideW=Math.round(Math.max(200,Math.min(440,px))); rootStyle.setProperty('--side-w',sideW+'px') };
 // 预览栏最宽到聊天区还剩 380px 为止
-const setSplitW=px=>{ const side=document.body.classList.contains('side-off')?0:$('#side').offsetWidth; splitW=Math.round(Math.max(300,Math.min(innerWidth-side-380,px))); $('#split').style.width=splitW+'px' };
+const setSplitW=px=>{ const side=document.body.classList.contains('side-off')?0:$('#side').offsetWidth; splitW=Math.round(Math.max(300,Math.min(innerWidth-side-380,px))); ($('#splitDock')||$('#split')).style.width=splitW+'px' };
 if(sideW) setSideW(sideW);
 if(splitW) setSplitW(splitW);
 dragGrip($('#sideGrip'),x=>setSideW(x),()=>store.set('hola.sideW',sideW));
 dragGrip($('#splitGrip'),x=>setSplitW(innerWidth-x),()=>store.set('hola.splitW',splitW));
 $('#sideGrip').ondblclick=()=>{ rootStyle.removeProperty('--side-w'); sideW=0; store.set('hola.sideW','') };
-$('#splitGrip').ondblclick=()=>{ $('#split').style.width=''; splitW=0; store.set('hola.splitW','') };
+$('#splitGrip').ondblclick=()=>{ ($('#splitDock')||$('#split')).style.width=''; splitW=0; store.set('hola.splitW','') };
 $('#memBtn').onclick=async()=>{
   const d=$('#drawer'); const show=!d.classList.contains('show');
   if(show&&!S.cur){toast('先开始一个对话');return}

@@ -183,6 +183,18 @@ function skillLinksHTML(m: Json) {
     return `<div class="hcard hc-actcard skl${done ? ' ok' : bad ? ' bad' : ''}"><span class="hc-ico" aria-hidden="true">${done ? '✓' : bad ? '!' : '…'}</span><div class="hc-main"><b>${title}</b><small data-raw>${esc(sub)}</small></div>${done ? '<button type="button" class="btn small" data-openskills>打开技能库</button>' : ''}</div>`;
   }).join('');
 }
+// 5.6 主脑回复里的【交接】：记忆共享给了谁、放过去哪些文件，一条一张小卡片
+function handoversHTML(m: Json) {
+  return (m.handovers || []).map((x: Json) => {
+    const done = x.status === 'done';
+    const kind = x.kind === 'dm' ? (EN() ? 'teammate' : '队友') : x.kind === 'group' ? (EN() ? 'group' : '群') : (EN() ? 'chat' : '对话');
+    const title = done ? (EN() ? 'Handed over to ' : '已交接给') : (EN() ? 'Not handed over' : '没交接成');
+    const files = x.files || [];
+    const sub = done ? (EN() ? `Memory shared with this ${kind}` : `记忆已共享给这个${kind}`) + (files.length ? (EN() ? ` · ${files.length} file(s): ` : ` · 放过去 ${files.length} 个文件：`) + files.join('、') : (x.keywords || []).length ? (EN() ? ' · no matching file' : ' · 没找到对得上的文件') : '') : (x.error || '');
+    const go = !done ? '' : x.kind === 'dm' && x.peer ? `<button type="button" class="btn small" data-gomate="${esc(x.peer)}">${EN() ? 'Open' : '去看看'}</button>` : `<button type="button" class="btn small" data-hoconv="${esc(x.conv)}">${EN() ? 'Open' : '去看看'}</button>`;
+    return `<div class="hcard hc-actcard hov${done ? ' ok' : ' bad'}" data-raw><span class="hc-ico" aria-hidden="true">${done ? '✓' : '!'}</span><div class="hc-main"><b>${title}${done ? ' ' + esc(x.target) : ''}</b><small>${esc(sub)}</small></div>${go}</div>`;
+  }).join('');
+}
 function planHTML(m: Json) {
   const p = m.plan; if (!p) return '';
   const open = p.status === 'proposed';
@@ -273,7 +285,7 @@ export function msgHTML(m: Json, conv?: string): string {
     + (m.replanned ? `<div class="mnote">已转到「<span data-raw>${esc(m.replanned.title)}</span>」那件事，按新要求调整</div>` : '')
     + (m.newMates || []).map((x: Json) => `<div class="nmcard">${stillImg(x.id, 34)}<span class="nmt"><b><span>已新建</span> <span data-raw>${esc(x.name)}</span></b><small><span>底座</span> <span data-raw>${esc(x.base)}${x.model ? ' · ' + esc(x.model) : ''}</span></small></span><button type="button" class="btn pri small" data-gomate="${esc(x.id)}">去私聊</button></div>`).join('')
     + (m.meetingRef && m.from !== 'system' ? `<button class="linkbtn" data-openmeet="${m.meetingRef.group}">看讨论过程</button>` : '')
-    + remindHTML(m) + inboxHTML(m) + canvasHTML(m) + skillLinksHTML(m);
+    + remindHTML(m) + inboxHTML(m) + canvasHTML(m) + skillLinksHTML(m) + handoversHTML(m);
   const proc0 = m.process || [];
   const last = proc0.length ? proc0[proc0.length - 1] : null;
   const latest = !running ? '' : sp ? (last ? `<div class="latest" data-raw>${esc(tz(KIND[last.k] || ''))}　${esc(String(last.t).split('\n')[0])}</div>` : '') : (m.text ? `<div class="latest" data-raw data-fun="${m.id}">${esc(funLabel(m))}</div>` : '');
@@ -618,7 +630,7 @@ export function onFeedClick(e: MouseEvent, h: FeedHooks) {
   if (ban) { const card = ban.closest('.bask') as HTMLElement; card.classList.add('done'); post('browser/answer', { id: card.dataset.id, answer: ban.dataset.bans }); return; }
   const mm = t.closest('[data-mmore]') as HTMLElement | null;
   if (mm) { msgMenu(mm); return; }
-  const b = t.closest('[data-try],[data-escalate],[data-decide],[data-plan],[data-openmem],[data-img],a.flink,[data-reveal],[data-preview],[data-openmeet],[data-gomate],[data-openskill],[data-saveskill],[data-remcancel],[data-ibsend],[data-ibskip],[data-ibedit],[data-opencanvas],[data-hcmsg],[data-rtid],[data-openskills]') as HTMLElement | null;
+  const b = t.closest('[data-try],[data-escalate],[data-decide],[data-plan],[data-openmem],[data-img],a.flink,[data-reveal],[data-preview],[data-openmeet],[data-gomate],[data-openskill],[data-saveskill],[data-remcancel],[data-ibsend],[data-ibskip],[data-ibedit],[data-opencanvas],[data-hcmsg],[data-rtid],[data-openskills],[data-hoconv]') as HTMLElement | null;
   if (!b) return;
   const d = b.dataset;
   if (d.try !== undefined) { h.setInput(b.textContent || ''); return; }
@@ -642,6 +654,7 @@ export function onFeedClick(e: MouseEvent, h: FeedHooks) {
   if (d.preview) { h.openPreview(d.preview, d.pconv || convAt(b)); return; }
   if (d.openmeet) { h.openConv(d.openmeet); return; }
   if (d.gomate) { h.openMate(d.gomate); return; }
+  if (d.hoconv) { h.openConv(d.hoconv); return; }
   if (d.openskill !== undefined) { const k = C().skills.find((x) => x.id === d.openskill); if (k) h.openSkill(k); else toast('这个技能已经不在技能库里了'); return; }
   if (d.saveskill) { h.distillSkill(d.saveskill); return; }
   if (d.ibsend || d.ibskip) {

@@ -74,7 +74,8 @@ export function App() {
         <SetPageHost />
         <ChatMain />
         <div className="grip" id="splitGrip" hidden title={t('拖动调整预览宽度，双击恢复', 'Drag to resize the preview; double-click to reset')} />
-        <SplitHost />
+        {/* 5.6 多开分屏：右边这一块最多四格，第一格是原来的预览 / 浏览器，多出来的格子由 chat/panes.ts 往里加 */}
+        <div className="splitdock" id="splitDock" hidden><SplitHost /></div>
         <WinCtl />
         <PanelsStarter />
       </>

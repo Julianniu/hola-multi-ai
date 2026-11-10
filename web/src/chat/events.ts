@@ -1,5 +1,6 @@
 // 后台推来的实时消息（/api/events）里和聊天有关的：对话列表、谁在干活、新消息、过程步骤、边写边显示……
 import { startVault } from './vault.ts';
+import { startPanes } from './panes.ts';
 import { onEvent, post, type Json } from '../api.ts';
 import { S } from '../store.ts';
 import { C, bump, store } from './cstore.ts';
@@ -29,6 +30,7 @@ export function startChatPanels() {
   startInteract();
   startGuide();
   startVault();
+  startPanes();
 }
 
 let started = false;

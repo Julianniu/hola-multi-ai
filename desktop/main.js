@@ -250,6 +250,28 @@ span{font-size:12px;letter-spacing:.2em;color:${c.ink3}}
     const r = await dialog.showOpenDialog(win, { title: T('选择这个对话的工作文件夹', 'Choose the working folder for this chat'), defaultPath: typeof start === 'string' && start ? start : undefined, properties: ['openDirectory', 'createDirectory'] });
     return r.canceled || !r.filePaths.length ? '' : r.filePaths[0];
   });
+  // 外壳 8：多开的浏览器格子（每格自己的网页窗口；地址栏里输的东西和第一个一样处理）
+  ipcMain.on('hola:browser-tab-bounds', (e, a) => {
+    if (!browser || !browser.tab || !fromMain(e) || !a) return;
+    const rect = a.rect, ok = rect && ['x', 'y', 'width', 'height'].every((k) => Number.isFinite(rect[k]));
+    browser.tab.setBounds(String(a.id || ''), ok ? rect : null, win.webContents.getZoomFactor());
+  });
+  ipcMain.handle('hola:browser-tab', async (e, a) => {
+    if (!browser || !browser.tab || !fromMain(e) || !a) return null;
+    const id = String(a.id || '');
+    if (a.op === 'open') {
+      let u = String(a.url || '').trim();
+      if (!u) return browser.tab.state(id);
+      if (!/^https?:\/\//i.test(u)) u = /^[^\s/]+\.[a-z]{2,}(\/|$|:)/i.test(u) ? 'https://' + u : 'https://www.bing.com/search?q=' + encodeURIComponent(u);
+      const r = await browser.tab.open(id, u);
+      return { ...browser.tab.state(id), error: r.error };
+    }
+    if (a.op === 'back') browser.tab.back(id);
+    else if (a.op === 'forward') browser.tab.forward(id);
+    else if (a.op === 'reload') browser.tab.reload(id);
+    else if (a.op === 'close') { browser.tab.close(id); return null; }
+    return browser.tab.state(id);
+  });
   ipcMain.on('hola:browser-bounds', (e, rect) => {
     if (!browser || !fromMain(e)) return;
     const ok = rect && ['x', 'y', 'width', 'height'].every((k) => Number.isFinite(rect[k]));

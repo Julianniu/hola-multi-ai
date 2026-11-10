@@ -271,6 +271,11 @@ Gemini 和 Claude 认为不先看真实反馈，成本也估不准；Codex 认�
       const what = (q.match(/提醒我(.+)$/) || [])[1] || '看一下进度';
       return `好的，到点我叫你。\n【提醒】${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}｜${what.replace(/[。.!！]+$/, '').trim()}｜${/每天/.test(q) ? '每天' : ''}`;
     }
+    // 5.6：老板让主脑把记忆和成果交给别人 → 【交接】对象｜关键词（"把 X 的资料交接给 Y"）
+    if (p.includes('【交接】老板要把你这边的记忆') && /交接给|交给/.test(q)) {
+      const mt = q.match(/(?:把(.*?)(?:的资料|的成果|的记忆)?)?(?:交接给|交给)\s*([^，。,.\s]+(?:：[^，。,.\s]+)?)/) || [];
+      return `交过去了。\n【交接】${mt[2] || ''}｜${(mt[1] || '').trim()}`;
+    }
     // 5.3.0：老板发来技能链接要装 → 【装技能】链接
     if (p.includes('【装技能】老板发来') && /https?:\/\/\S+/.test(lastBoss(p)) && /装|技能|skill/i.test(q)) return `我来装。
 【装技能】${lastBoss(p).match(/https?:\/\/[^\s，。]+/)[0]}`;

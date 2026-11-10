@@ -54,27 +54,51 @@ function createBrowser(getWin, vault) {
   };
   const send = (extra) => { const w = getWin(); if (w && !w.isDestroyed()) w.webContents.send('hola:browser-state', { ...state(), ...extra }); };
 
-  function ensure() {
-    const w = getWin();
-    if (view && !view.webContents.isDestroyed()) return view;
-    view = new WebContentsView({ webPreferences: { partition: 'persist:hola-browser', preload: path.join(__dirname, 'browser-preload.js'), sandbox: true, contextIsolation: true, nodeIntegration: false, spellcheck: false, backgroundThrottling: false } });
-    view.setBackgroundColor('#ffffff');
+  // 造一个网页窗口（第一个和多开的都用它）：onChange = 网页有变化时告诉 Hola 的页面
+  function makeView(onChange) {
+    const v = new WebContentsView({ webPreferences: { partition: 'persist:hola-browser', preload: path.join(__dirname, 'browser-preload.js'), sandbox: true, contextIsolation: true, nodeIntegration: false, spellcheck: false, backgroundThrottling: false } });
+    v.setBackgroundColor('#ffffff');
     // 还没摆进分屏时也给一个大小，队友在后台用它时才截得了图
-    view.setBounds({ x: 0, y: 0, width: 1100, height: 760 });
-    view.setVisible(false);
-    const wc = view.webContents;
+    v.setBounds({ x: 0, y: 0, width: 1100, height: 760 });
+    v.setVisible(false);
+    const wc = v.webContents;
     // 网页想开新窗口：就在这个浏览器里打开
     wc.setWindowOpenHandler(({ url }) => { if (allowed(url) && /^https?:/i.test(url)) wc.loadURL(url).catch(() => {}); return { action: 'deny' }; });
-    for (const ev of ['did-start-loading', 'did-stop-loading', 'did-navigate', 'did-navigate-in-page', 'page-title-updated']) wc.on(ev, () => send());
+    for (const ev of ['did-start-loading', 'did-stop-loading', 'did-navigate', 'did-navigate-in-page', 'page-title-updated']) wc.on(ev, () => onChange());
     // 点了登录以后页面换了 = 多半登进去了：这时候再问要不要保存
     for (const ev of ['did-navigate', 'did-navigate-in-page']) wc.on(ev, () => setTimeout(offer, 400));
-    if (w) w.contentView.addChildView(view);
+    const w = getWin();
+    if (w) w.contentView.addChildView(v);
+    return v;
+  }
+  function ensure() {
+    if (view && !view.webContents.isDestroyed()) return view;
+    view = makeView(() => send());
     return view;
   }
 
+  // ---- 多开（外壳 8，老板 2026-11-10："内置浏览器，还有文件，是不是可以双开……三开四开都是有可能的"）：
+  // 分屏里多出来的浏览器格子，每格一个自己的网页窗口，和第一个共用同一份登录。队友用的始终是第一个。
+  const tabs = new Map();
+  const TAB_MAX = 3;
+  const stateOf = (v) => { const wc = v.webContents, h = wc.navigationHistory; return { url: wc.getURL(), title: wc.getTitle(), loading: wc.isLoading(), canBack: h.canGoBack(), canForward: h.canGoForward() }; };
+  const tabState = (id) => { const v = tabs.get(id); return v && !v.webContents.isDestroyed() ? stateOf(v) : { url: '', title: '', loading: false, canBack: false, canForward: false }; };
+  const tabSend = (id) => { const w = getWin(); if (w && !w.isDestroyed()) w.webContents.send('hola:browser-tab-state', { id, ...tabState(id) }); };
+  function tabEnsure(id) {
+    id = String(id || '');
+    if (!/^[a-z0-9]{1,16}$/i.test(id)) return null;
+    const old = tabs.get(id);
+    if (old && !old.webContents.isDestroyed()) return old;
+    if (tabs.size >= TAB_MAX) return null;
+    const v = makeView(() => tabSend(id));
+    tabs.set(id, v);
+    return v;
+  }
+  const ours = (wc) => (!!view && !view.webContents.isDestroyed() && wc === view.webContents) || [...tabs.values()].some((v) => !v.webContents.isDestroyed() && v.webContents === wc);
+
   // ---- 密码保存器：只认内置浏览器最外层网页发来的话，网站是哪个看它的真实地址
   const WANT = app.isPackaged ? '' : ALLOW;
-  const fromPage = (e) => !!view && !view.webContents.isDestroyed() && e.sender === view.webContents && e.senderFrame === view.webContents.mainFrame;
+  const fromPage = (e) => ours(e.sender) && e.senderFrame === e.sender.mainFrame;
   const pageOrigin = (e) => { try { const o = vault.originOf(e.senderFrame.url); return o && (o.startsWith('https://') || o === WANT) ? o : ''; } catch (_) { return ''; } };
   let pending = null;   // 刚才登录用的那一组（只在内存里，2 分钟不处理就丢）
   function offer() {
@@ -114,6 +138,36 @@ function createBrowser(getWin, vault) {
     v: 1,
     allowed,
     state,
+    // 多开的浏览器格子（外壳 8）
+    tab: {
+      state: tabState,
+      async open(id, url) {
+        const v = tabEnsure(id);
+        if (!v) return { error: 'full' };
+        if (!allowed(url) || !/^https?:/i.test(url)) return { error: 'blocked' };
+        try { await Promise.race([v.webContents.loadURL(url), new Promise((r) => setTimeout(r, 20000))]); }
+        catch (e) { if (!/ERR_ABORTED/.test(String(e && e.message))) return { error: String(e && e.message || e) }; }
+        return {};
+      },
+      back(id) { const v = tabs.get(id); if (v && v.webContents.navigationHistory.canGoBack()) v.webContents.navigationHistory.goBack(); },
+      forward(id) { const v = tabs.get(id); if (v && v.webContents.navigationHistory.canGoForward()) v.webContents.navigationHistory.goForward(); },
+      reload(id) { const v = tabs.get(id); if (v) v.webContents.reload(); },
+      setBounds(id, rect, zoom) {
+        const v = tabs.get(id);
+        if (!v || v.webContents.isDestroyed()) return;
+        if (!rect) { v.setVisible(false); return; }
+        const z = zoom || 1, n = (x) => Math.max(0, Math.round(Number(x) * z || 0));
+        v.setBounds({ x: n(rect.x), y: n(rect.y), width: Math.max(1, n(rect.width)), height: Math.max(1, n(rect.height)) });
+        v.setVisible(true);
+      },
+      close(id) {
+        const v = tabs.get(id);
+        if (!v) return;
+        tabs.delete(id);
+        try { const w = getWin(); if (w && !w.isDestroyed()) w.contentView.removeChildView(v); } catch (_) {}
+        try { v.webContents.close(); } catch (_) {}
+      },
+    },
     // 退出前把 Cookie 写进硬盘
     flush,
     // 老板对"保存这个登录吗"的回答：save / never（这个网站不要再问）/ 其他 = 这次不存

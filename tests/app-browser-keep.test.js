@@ -18,16 +18,20 @@ const skip = !electronPath || !pw || !fs.existsSync(String(electronPath)) ? '没
 describe('内置浏览器记住登录（真的重启一次）', { skip }, () => {
   let dir, site;
   const seen = [];
-  async function launch() {
+  // 刚硬关掉的那一个可能还没完全退干净（整套测试一起跑、电脑忙的时候）：启动不了就等两秒再来，最多三次
+  async function launch() { for (let i = 0; ; i++) { try { return await launchOnce(); } catch (e) { if (i >= 2) throw e; await new Promise((r) => setTimeout(r, 2000)); } } }
+  async function launchOnce() {
     const app = await pw._electron.launch({
       executablePath: electronPath, args: [ROOT], cwd: ROOT,
       env: { ...process.env, HOLA_DEMO: '1', HOLA_DEMO_FAST: '1', HOLA_TEST_HIDDEN: '1', PORT: String(await freePort()),
         HOLA_DATA_DIR: path.join(dir, 'data'), HOLA_WORKSPACE: path.join(dir, 'workspace'), HOLA_USER_DATA: path.join(dir, 'userdata'),
         HOLA_BROWSER_ALLOW: `http://127.0.0.1:${site.address().port}` },
     });
-    const page = await app.firstWindow();
-    await page.waitForSelector('body[data-ready="1"]', { timeout: 30000 });
-    return { app, page };
+    try {
+      const page = await app.firstWindow();
+      await page.waitForSelector('body[data-ready="1"]', { timeout: 30000 });
+      return { app, page };
+    } catch (e) { hardKill(app); throw e; }
   }
   // 像安装包覆盖安装、或者 Hola 自己退出那样：整棵进程树直接结束
   const hardKill = (app) => { const pid = app.process().pid; try { if (process.platform === 'win32') execFileSync('taskkill', ['/PID', String(pid), '/T', '/F'], { stdio: 'ignore' }); else process.kill(pid, 'SIGKILL'); } catch (_) {} };

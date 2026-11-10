@@ -206,3 +206,39 @@ body.side-off .updpill{display:none}
 #vaultBox .vnever .chip{border:0;border-radius:999px;padding:3px 9px;background:var(--wash);color:var(--ink2);font:inherit;font-size:12px;cursor:pointer}
 #vaultBox .vadd{display:flex;flex-direction:column;gap:8px;max-width:420px}
 #vaultBox .vadd input{width:100%}
+
+/* 多开分屏（2026-11-10）：右边这一块（#splitDock）里最多四格，并排 / 上下 / 田字；宽度是整块的，里面平分 */
+.splitdock{width:calc((100vw - var(--side-w)) * .5);flex:none;min-width:300px;min-height:0;display:flex;gap:10px}
+.splitdock[hidden]{display:none}
+body.side-off .splitdock{width:50vw}
+.splitdock>.split{width:auto!important;min-width:0;min-height:0;flex:1 1 0}
+.splitdock[data-layout="col"]{flex-direction:column}
+.splitdock[data-layout="grid"]{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-auto-rows:minmax(0,1fr)}
+.splitdock[data-layout="grid"][data-n="3"]>.split:nth-child(1 of .split:not([hidden])){grid-row:span 2}
+.splitdock[data-layout="row"][data-n="2"]{min-width:min(600px,58vw)}
+.splitdock[data-layout="row"][data-n="3"]{min-width:min(840px,66vw)}
+.splitdock[data-layout="row"][data-n="4"]{min-width:min(1040px,72vw)}
+.splitdock[data-layout="grid"]{min-width:min(600px,58vw)}
+/* 只有右上角那一格要给窗口按钮让位置 */
+body.own-ctl .splitdock>.split:not(.dock-tr) .sph{padding-right:10px}
+/* 当前格（接下来点的文件开在它里面）：两格以上才标出来 */
+.splitdock>.split.active{box-shadow:var(--panelSh),0 0 0 1.5px color-mix(in srgb,var(--accent) 70%,transparent),inset 0 1px 0 var(--hi)}
+.split .xctl{display:flex;align-items:center;gap:0;flex:none}
+.split .xctl .ibtn:disabled{opacity:.35;cursor:default}
+.split .xctl [hidden]{display:none}
+.xpane .xframe{min-height:0}
+.xpane .xframe[hidden],.xpane .ximg[hidden],.xpane .xempty[hidden]{display:none}
+.xpane .xempty{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;text-align:center}
+.xpane .xempty p{margin:0;max-width:300px;color:var(--ink2);font-size:13px;line-height:1.7}
+.xpane .xurl{flex:1;min-width:0}
+@media (max-width:760px){
+  .splitdock{position:fixed;inset:0;width:auto!important;min-width:0!important;z-index:45;flex-direction:column;display:flex;gap:0}
+  .splitdock>.split{position:static;border-radius:0}
+}
+/* 两格以上：每格窄了，"关闭"只留一个叉，名字能多露一点 */
+.splitdock:not([data-n="1"])>.split .spx span{display:none}
+.splitdock:not([data-n="1"])>.split .spx{padding:0;width:30px;justify-content:center;margin-left:2px}
+.splitdock:not([data-n="1"])>.split .sph .ibtn{width:28px}
+/* 右上角那一格还要让出窗口按钮的位置：把"新窗口打开 / 下载"两个图标收起来，名字才露得出来 */
+body.own-ctl .splitdock:not([data-n="1"])>.split.dock-tr .sph{padding-right:156px}
+body.own-ctl .splitdock:not([data-n="1"])>.split.dock-tr :is(.xopen,.xdown,#spOpen,#spDown){display:none!important}

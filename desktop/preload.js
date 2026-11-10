@@ -4,7 +4,7 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('holaDesktop', {
-  shell: 7, // 7 起有密码保存器（vault）、透明底的托盘图标； 6.0 起编程模式有完整终端（node-pty）； 外壳能力的版本：1.1 起有标题栏和内置浏览器；2.0 起有托盘和页面画的更新提示；3.0 起设置里能手动检查更新；3.2 起能弹出选文件夹的窗口
+  shell: 8, // 8 起分屏能多开浏览器（browser.tab）；7 起有密码保存器（vault）、透明底的托盘图标； 6.0 起编程模式有完整终端（node-pty）； 外壳能力的版本：1.1 起有标题栏和内置浏览器；2.0 起有托盘和页面画的更新提示；3.0 起设置里能手动检查更新；3.2 起能弹出选文件夹的窗口
   pickFolder: (start) => ipcRenderer.invoke('hola:pick-folder', start ? String(start) : ''),
   // 外壳 3.0 起：设置里的"检查更新"。check() 返回最后的结果；检查、下载的过程通过 onProgress 推过来
   // 外壳 3.0 起（Windows）：窗口按钮由页面自己画（右上角的玻璃胶囊），通过这里最小化 / 最大化 / 关闭（关闭 = 缩到托盘）
@@ -38,6 +38,17 @@ contextBridge.exposeInMainWorld('holaDesktop', {
     onOffer: (fn) => ipcRenderer.on('hola:vault-offer', (_, o) => fn(o)),
   },
   browser: {
+    // 外壳 8 起：分屏里多开的浏览器格子（id 是页面给每一格起的名字）
+    tab: {
+      open: (id, url) => ipcRenderer.invoke('hola:browser-tab', { op: 'open', id: String(id), url: String(url) }),
+      back: (id) => ipcRenderer.invoke('hola:browser-tab', { op: 'back', id: String(id) }),
+      forward: (id) => ipcRenderer.invoke('hola:browser-tab', { op: 'forward', id: String(id) }),
+      reload: (id) => ipcRenderer.invoke('hola:browser-tab', { op: 'reload', id: String(id) }),
+      state: (id) => ipcRenderer.invoke('hola:browser-tab', { op: 'state', id: String(id) }),
+      close: (id) => ipcRenderer.invoke('hola:browser-tab', { op: 'close', id: String(id) }),
+      setBounds: (id, rect) => ipcRenderer.send('hola:browser-tab-bounds', { id: String(id), rect }),
+      onState: (fn) => ipcRenderer.on('hola:browser-tab-state', (_, s) => fn(s)),
+    },
     // 告诉外壳浏览器区域在窗口里的位置（外壳把真正的网页摆在那儿）；null = 收起
     setBounds: (rect) => ipcRenderer.send('hola:browser-bounds', rect),
     open: (url) => ipcRenderer.invoke('hola:browser', { op: 'open', url: String(url) }),
