@@ -92,6 +92,22 @@ function run() {
       // CodeBuddy：usage 是整个会话累计的，这一次的用量在 modelUsage 里
       ...(mode === 'codebuddy-stream' ? { usage: { input_tokens: 900000, cache_read_input_tokens: 500000, output_tokens: 9999 },
         modelUsage: { 'hy4-preview': { inputTokens: 23594, outputTokens: 141, cacheReadInputTokens: 1344, cacheCreationInputTokens: 0 } } } : {}) });
+  } else if (mode === 'codex-json' && /image generation tool/.test(input)) {
+    // 出图（创作模式用已登录的 Codex）：照 2026-11-10 实测的 0.162.1 写的
+    const tid = 'img-' + process.pid;
+    out({ type: 'thread.started', thread_id: tid });
+    out({ type: 'item.completed', item: { id: 'i0', type: 'error', message: 'Codex is ignoring 1 unrecognized configuration setting. Check for typos or deprecated settings.\n  user: `experimental_bearer_token` is ignored.' } });
+    out({ type: 'turn.started' });
+    if (/额度用完/.test(input)) { out({ type: 'item.completed', item: { id: 'i1', type: 'agent_message', text: 'You have hit your usage limit.' } }); out({ type: 'turn.completed', usage: { input_tokens: 10, cached_input_tokens: 0, output_tokens: 5 } }); return; }
+    const dir = require('path').join(process.env.CODEX_HOME, 'generated_images', tid);
+    fs.mkdirSync(dir, { recursive: true });
+    const file = require('path').join(dir, 'exec-1.png');
+    fs.writeFileSync(file, Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64'));
+    fs.writeFileSync(require('path').join(process.env.CODEX_HOME, 'last-image-call.json'), JSON.stringify({ args, prompt: input, refs: args.filter((a, i) => args[i - 1] === '-i').map((f) => fs.existsSync(f)) }));
+    out({ type: 'item.completed', item: { id: 'i1', type: 'agent_message', text: file } });
+    out({ type: 'turn.completed', usage: { input_tokens: 177793, cached_input_tokens: 154112, output_tokens: 539, reasoning_output_tokens: 60 } });
+    const o = args.indexOf('-o');
+    if (o >= 0) fs.writeFileSync(args[o + 1], file);
   } else if (mode === 'codex-json') {
     out({ type: 'thread.started', thread_id: 't1' });
     out({ type: 'turn.started' });

@@ -18,7 +18,9 @@ export type Field = { key: string; label: string; secret?: boolean; placeholder?
 export type Provider = {
   id: string; name: string; mark: string; color: string; get: string; doc?: string; fields: Field[]; models: ModelDef[]; tested?: boolean; custom?: boolean;
   image?: (cfg: any, req: Req) => Promise<Out>; video?: (cfg: any, req: Req, onTask: (id: string) => void) => Promise<Out>;
-  test?: (cfg: any) => Promise<string>; hint?: string;   // 自己的"保存并测试"（返回一句话）和设置页里那句说明，本机扩展用
+  test?: (cfg: any) => Promise<string>; hint?: string;
+  // 不用填 Key 的（比如这台电脑上已经登录的命令行）：能不能用由 ready() 说了算，status() 是给用户看的一句现状
+  ready?: () => boolean; status?: () => string;   // 自己的"保存并测试"（返回一句话）和设置页里那句说明，本机扩展用
 };
 
 // ---------------------------------------------------------------- Key 的存取（不发给页面）
@@ -31,6 +33,7 @@ export function config(id: string): any | null {
   const p = get(id);
   if (!p) return null;
   if (id === 'demo' && DEMO) return {};
+  if (p.ready) return p.ready() ? (keys[id] || {}) : null;
   const k = keys[id];
   if (!k) return null;
   return p.fields.every((f) => f.optional || String(k[f.key] || '').trim()) ? k : null;
@@ -64,6 +67,7 @@ export function publicList() {
     return {
       id: p.id, name: p.name, mark: p.mark, color: p.color, get: p.get, doc: p.doc || '', tested: !!p.tested, hint: p.hint || '',
       fields: p.fields.map((f) => ({ key: f.key, label: f.label, secret: !!f.secret, placeholder: f.placeholder || '', optional: !!f.optional, value: f.secret ? mask(k[f.key] || '') : k[f.key] || '' })),
+      noKey: !!p.ready, status: p.status ? p.status() : '',
       ready: !!config(p.id), enabled: k.enabled !== false, models: p.models, lastTest: k.lastTest || null,
     };
   });

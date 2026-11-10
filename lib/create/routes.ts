@@ -5,6 +5,7 @@ import * as Prov from './providers.ts';
 import * as Jobs from './jobs.ts';
 import * as Chat from './chat.ts';
 import './vendors.ts';
+import './cli.ts';
 
 const { T } = core;
 Prov.loadPlugins();

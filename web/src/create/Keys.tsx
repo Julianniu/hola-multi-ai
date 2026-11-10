@@ -37,7 +37,7 @@ export function ProviderKeys({ only }: { only?: 'video' | 'image' }) {
           <button key={x.id} type="button" className={'mkcard prov' + (open === x.id ? ' on' : '')} data-prov={x.id} onClick={() => pick(x)}>
             <span className="lg" style={{ background: x.color }} data-raw>{x.mark}</span>
             <span className="mkt1"><b data-raw>{x.name}</b>{x.models.length ? <span data-raw>{x.models.map((m: Json) => m.name).join(' · ')}</span> : <span>{t('自己填模型名', 'Your own models')}</span>}</span>
-            <i className={x.ready ? 'ok' : 'no'}>{x.ready ? t('已接好', 'Ready') : t('没填 Key', 'No key')}</i>
+            <i className={x.ready ? 'ok' : 'no'}>{x.ready ? t('已接好', 'Ready') : x.noKey ? t('没登录', 'Not signed in') : t('没填 Key', 'No key')}</i>
           </button>
         ))}
       </div>
@@ -50,7 +50,8 @@ export function ProviderKeys({ only }: { only?: 'video' | 'image' }) {
             </div>
           ))}
           {p.models.length ? <p className="muted" style={{ fontSize: 12.5 }}>{t('能用：', 'Models: ')}{p.models.map((m: Json, i: number) => <span key={m.id}>{i ? t('，', ', ') : ''}<span data-raw>{m.name}</span>{t(m.kind === 'video' ? '（视频）' : '（图片）', m.kind === 'video' ? ' (video)' : ' (image)')}</span>)}</p> : null}
-          <div className="row2">
+          {p.noKey ? <p className="provstatus" style={{ fontSize: 13.5, margin: '10px 0 4px', color: p.ready ? 'var(--ok)' : 'var(--ink2)' }}>{p.status}</p> : null}
+          <div className="row2" hidden={!!p.noKey}>
             <button className="btn pri" disabled={busy} onClick={() => save(true)}>{busy ? t('测试中…', 'Testing…') : t('保存并测试', 'Save and test')}</button>
             <button className="btn" disabled={busy} onClick={() => save(false)}>{t('只保存', 'Save only')}</button>
             {p.get ? <a className="lk" href={p.get} target="_blank" rel="noreferrer">{t('去拿 Key ↗', 'Get a key ↗')}</a> : null}
