@@ -77,6 +77,9 @@ void main(){
 
   // ---------- 共用的 WebGL
   let glc = null, gl = null, progs = {}, wallProg = null, broken = false;
+  // 新页面（压花玻璃界面，2026-11-10）：水银改由 three.js 来画（web/src/glass/merc3.ts 用 Merc.setPainter 接进来）。
+  // 这里的摆法、动法（每颗水珠在哪、多大、怎么流）一行不变，只是"把这一组液团画出来"这一步换了人；没接进来时照旧用下面这套。
+  let painter = null;
   // 5.2.3：显卡支持"后台编译"（KHR_parallel_shader_compile）时，会动的头像不等编译完：编译好之前这一帧先不画，下一帧再看。
   // 以前第一次画每种水滴数都要停下来等编译（开页面那一下卡几百毫秒）。要马上出图的（静止头像、按钮）照旧等
   let par = null;
@@ -99,6 +102,7 @@ void main(){
   }
   function program(N, lazy) { return progs[N] || (progs[N] = Object.assign(compile(FRAG(N), lazy), { B: new Float32Array(N * 3) })); }
   function ready() {
+    if (painter) return true;
     if (broken) return false;
     if (gl) return true;
     try {
@@ -143,6 +147,7 @@ void main(){
   function paint(el, list, o) {
     const w = el.width, h = el.height, ctx = el.getContext('2d');
     if (!ctx || !w || !h) return false;
+    if (painter) { try { return !!painter(el, list, o, w, h, ctx); } catch (_) { return false; } }
     if (!ready()) return false;
     try {
       const pr = program(list.length, o.lazy);
@@ -397,6 +402,7 @@ void main(){
   function wall(el) {
     wallEl = el;
     const draw = () => {
+      if (painter) return; // 新页面的背景是压花玻璃，不用这张液态银
       if (!wallEl || !ready()) { document.documentElement.classList.add('no-wall'); return; }
       try {
         const w = Math.max(64, Math.round(innerWidth / 3)), h = Math.max(64, Math.round(innerHeight / 3));
@@ -513,6 +519,12 @@ void main(){
     button,
     bar(el) { const b = bar(el); bars.add(b); return b; },
     bead: setBead,
+    // 换一个画水银的人（three.js）。原来那个 WebGL 画布用不上了，还给显卡；已经画好的静止图都作废，按新的重画
+    setPainter(fn) {
+      painter = fn || null;
+      if (painter && gl) { try { const x = gl.getExtension('WEBGL_lose_context'); if (x) x.loseContext(); } catch (_) {} gl = null; progs = {}; wallProg = null; }
+      window.Merc.redraw();
+    },
     scan(root) {
       try {
         (root || document).querySelectorAll('canvas.merc').forEach(bind);

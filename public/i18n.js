@@ -60,6 +60,7 @@
     '只有 SKILL.md': 'SKILL.md only', '技能库里已有同名的，导入会换成这一份': 'A skill with this name is already in the library; importing replaces it',
     '正在导入…': 'Importing…', '没导进来的：': 'Not imported:',
     '技能文件夹的完整路径（里面有 SKILL.md；也可以是装着好几个技能的文件夹）': 'Full path of the skill folder (it holds a SKILL.md, or several skill folders)',
+    '回到最新': 'Back to latest', '有新消息，回到最新': 'New messages: back to latest',
     '外观': 'Appearance', '浅色': 'Light', '深色': 'Dark', '绿植': 'Garden', '我的图片': 'My picture',
     '这张图片打不开，换一张 JPG 或 PNG 试试': "This picture won't open; try a JPG or PNG", '图片没存上：': 'The picture was not saved: ',
     '已导入技能': 'Skill imported', '技能已保存': 'Skill saved', '请填写技能名称': 'Please enter a skill name', '整理技能中': 'Writing a skill',

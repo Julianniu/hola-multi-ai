@@ -158,7 +158,7 @@ describe('桌面版', { skip }, () => {
       assert.equal(r.own, true);
       assert.equal(r.ctl.buttons, 3);
       assert.ok(Math.abs(r.ctl.mid - r.headerMid) <= 2, `窗口按钮和顶栏对齐 ${JSON.stringify(r)}`);
-      assert.deepEqual([r.mainTop, r.sideTop, r.bottomGap, r.rightGap, r.barH], [10, 10, 10, 10, 10], '上下左右的缝一样宽');
+      assert.deepEqual([r.mainTop, r.sideTop, r.bottomGap, r.rightGap, r.barH], [10, 10, 10, 10, 10], `上下左右的缝一样宽 ${JSON.stringify(r)} ${await page.evaluate(() => JSON.stringify({ cls: document.body.className, kids: [...document.body.children].filter((e) => e.getBoundingClientRect().width > 0).map((e) => (e.id || e.tagName) + ':' + Math.round(e.getBoundingClientRect().left) + '-' + Math.round(e.getBoundingClientRect().right)), root: [...document.querySelector('#root').children].map((e) => (e.id || e.tagName) + ':' + Math.round(e.getBoundingClientRect().left) + '-' + Math.round(e.getBoundingClientRect().right)) }))}`);
     } else {
       // 5.2.9 Mac（老板 2026-11-09，仿 Claude 桌面版）：不再留 44px 的标题条，四周 10px 的缝；
       // 红黄绿（外壳 trafficLightPosition 24,24，中心 y≈31）、侧栏第一行的搜索 / 新建、主区顶栏都在同一条线上

@@ -64,7 +64,7 @@
 body:has(#glass[data-on]) #wall{visibility:hidden}
 /* 底色放在 html 上，body 透明：body 自己有底色的话会盖住垫在最底下的玻璃（z-index:-1 的画布在 body 的底色下面） */
 html{background:var(--wall)}
-body{background:transparent}
+body{background:transparent;overflow:clip}
 
 /* 奶白磨砂片：贴在压花玻璃上的一层光滑磨砂 */
 aside{background:var(--g-panel);-webkit-backdrop-filter:blur(26px) saturate(1.35);backdrop-filter:blur(26px) saturate(1.35);
@@ -72,7 +72,9 @@ aside{background:var(--g-panel);-webkit-backdrop-filter:blur(26px) saturate(1.35
 
 /* ---------- 聊天区：敞开的玻璃 ---------- */
 /* 这块不再是一张实心的纸：顶栏和输入框是两条磨砂片，中间直接是玻璃，消息浮在上面 */
-main#main{background:transparent;box-shadow:none;border-radius:0;overflow:visible}
+/* overflow 用 clip（不是 visible）：藏在右边的记忆抽屉不能把页面撑宽，不然页面能被横着带跑（侧栏被挤出窗口）；
+   留 30px 的余量，顶栏和输入框的影子不会被齐边切掉 */
+main#main{background:transparent;box-shadow:none;border-radius:0;overflow:clip;overflow-clip-margin:30px}
 main#main>header{background:var(--g-panel);-webkit-backdrop-filter:blur(26px) saturate(1.35);backdrop-filter:blur(26px) saturate(1.35);
   border-radius:18px;position:relative;z-index:6;
   box-shadow:inset 0 1px 0 var(--g-rim),inset 0 0 0 .5px var(--g-rim),inset 0 -1px 0 var(--g-rim2),var(--g-shadow)}
@@ -108,3 +110,47 @@ main#main #typing{width:fit-content;margin-left:46px;padding:3px 12px;border-rad
 aside .hubcard{background:var(--g-panel-hi);box-shadow:inset 0 1px 0 var(--g-rim),inset 0 0 0 .5px var(--g-rim),0 6px 16px rgba(12,34,22,.10)}
 aside .modes{background:var(--line)}
 aside .modes button.on{background:var(--g-panel-hi)}
+
+/* ---------- 两种"片"的规矩 ----------
+   聊天是敞开的玻璃；要看很多字、要干活的地方（设置、图片库 / 文件库、编程、创作）是一整张厚一点的磨砂片（--g-sheet）；
+   浮出来的小东西（菜单、抽屉、提示、@ 列表）几乎不透明（--float）：它们常常叠在别的磨砂片上面，那里透不出后面的模糊，
+   半透明的话会和底下的字叠在一起看不清。 */
+:root{ --float:rgba(250,252,249,.97); --g-sheet:rgba(249,251,248,.86) }
+:root[data-theme="dark"]{ --float:rgba(22,31,28,.97); --g-sheet:rgba(15,22,19,.86) }
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){ --float:rgba(22,31,28,.97); --g-sheet:rgba(15,22,19,.86) } }
+
+main,.setpage{background:var(--g-sheet);-webkit-backdrop-filter:blur(30px) saturate(1.3);backdrop-filter:blur(30px) saturate(1.3);
+  box-shadow:inset 0 1px 0 var(--g-rim),inset 0 0 0 .5px var(--g-rim),inset 0 -1px 0 var(--g-rim2),var(--g-shadow)}
+main#main{-webkit-backdrop-filter:none;backdrop-filter:none}
+/* 图片库 / 文件库：聊天区整块变成一张磨砂片，顶栏并进去 */
+body.view-lib main#main{background:var(--g-sheet);-webkit-backdrop-filter:blur(30px) saturate(1.3);backdrop-filter:blur(30px) saturate(1.3);border-radius:22px;overflow:hidden;
+  box-shadow:inset 0 1px 0 var(--g-rim),inset 0 0 0 .5px var(--g-rim),inset 0 -1px 0 var(--g-rim2),var(--g-shadow)}
+body.view-lib main#main>header{background:none;-webkit-backdrop-filter:none;backdrop-filter:none;box-shadow:none;border-radius:0}
+.setbody .dfoot{background:none}
+.setnav{border-right-color:var(--line)}
+.rtpanel{background:var(--float)}
+.drawer,.fpanel{background:var(--float);box-shadow:inset 0 1px 0 var(--g-rim),inset 0 0 0 .5px var(--g-rim),var(--floatSh)}
+
+/* 空对话里那句话：放在一小张磨砂片上 */
+main#main .empty{width:fit-content;max-width:min(560px,100%);margin:10vh auto 0;padding:22px 26px;border-radius:22px;background:var(--g-bubble);
+  box-shadow:inset 0 1px 0 var(--g-rim),inset 0 0 0 .5px var(--g-rim),var(--g-lift)}
+
+/* ---------- 回到最新（往上翻看旧消息时出现在输入框右上方） ---------- */
+#toBottom{position:absolute;right:max(22px,calc((100% - var(--feed-w))/2));top:-34px;width:36px;height:36px;border-radius:50%;display:grid;place-items:center;z-index:5;
+  color:var(--ink2);background:var(--float);box-shadow:inset 0 1px 0 var(--g-rim),inset 0 0 0 .5px var(--g-rim),var(--g-lift);cursor:pointer;
+  animation:menuIn var(--t,.2s) var(--ease-out,ease-out) both;transition:transform .12s,color .15s}
+#toBottom[hidden]{display:none}
+#toBottom:hover{color:var(--ink);transform:translateY(1px)}
+#toBottom svg{width:18px;height:18px}
+#toBottom.new{color:var(--accent)}
+#toBottom.new::after{content:"";position:absolute;top:2px;right:2px;width:9px;height:9px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 2px var(--float)}
+
+/* 面板进场的动画做完就放手：原来动画结束后还一直挂着 filter:blur(0)，挂着它的面板里面的磨砂片就照不到后面的东西了
+   （输入框盖住消息时，消息的字清清楚楚透出来）。聊天区本身是敞开的玻璃，不需要进场动画 */
+body[data-ready] aside,body[data-ready] main,body[data-ready].view-set .setpage{animation-fill-mode:backwards}
+body[data-ready] main#main{animation:none}
+
+/* 记忆抽屉收起时不再整块挪到窗口右边外面（那样会把页面撑宽），改成原地往右一点、淡出 */
+.drawer{transform:translateX(10px);opacity:0;transition:transform .25s cubic-bezier(.2,.9,.3,1),opacity .2s ease,visibility .25s}
+.drawer.show{transform:none;opacity:1}
+html{overflow:clip}

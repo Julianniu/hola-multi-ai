@@ -5,7 +5,7 @@
 //   garden / photo → 绿植 / 图片，界面深浅另外选（月亮按钮照常）
 // <html data-scene="mercury|garden|photo"> 给样式用（强调色不一样）；图片的主色调记在 --ah。
 import type { Glass, SceneName } from './engine.ts';
-import { toast } from '../chat/util.ts';
+import { toast, fillStills } from '../chat/util.ts';
 import { tz } from '../chat/i18n.ts';
 
 export type Look = 'light' | 'dark' | 'garden' | 'photo';
@@ -29,9 +29,12 @@ function initial(): Look {
   if (v === 'light' || v === 'dark' || v === 'garden' || v === 'photo') return v;
   return themeNow() === 'dark' ? 'dark' : 'garden';
 }
+// 水银（头像、按钮……）照的是玻璃后面那个世界：外观变了就全部重画一遍
+function remerc() { try { const M = (window as any).Merc; if (M && M.redraw) M.redraw(); fillStills(true); } catch (_) {} }
 function apply() {
   de.dataset.scene = sceneOf(look);
   if (glass) glass.setScene(sceneOf(look));
+  remerc();
   for (const f of subs) f();
 }
 function setTheme(t: 'light' | 'dark') { if (de.dataset.theme !== t) { de.dataset.theme = t; write('hola.theme', t); } }
@@ -50,7 +53,7 @@ export const hasPhoto = () => photoV > 0;
 function useImage(img: HTMLImageElement) {
   if (!glass) return;
   const tone = glass.setPhoto(img);
-  if (tone) { de.style.setProperty('--ah', String(tone.hue)); write(HUE, String(tone.hue)); }
+  if (tone) { de.style.setProperty('--ah', String(tone.hue)); write(HUE, String(tone.hue)); remerc(); }
 }
 function loadPhoto() {
   if (!glass || !photoV) return;
@@ -129,6 +132,13 @@ export function bootLook() {
       (window as any).__holaGlass = g;
       if (look === 'photo') loadPhoto();
       apply();
+      // 水银也交给 three.js 画（mercury.js 管摆法，这边管画）
+      const M = (window as any).Merc;
+      if (M && M.setPainter) {
+        const { createPainter } = await import('./merc3.ts');
+        const paint = createPainter();
+        if (paint) { M.setPainter(paint); fillStills(true); }
+      }
     } catch (e) { console.warn('glass', e); }
   };
   (window.requestIdleCallback || ((f: () => void) => setTimeout(f, 200)))(() => { start(); }, { timeout: 1500 });

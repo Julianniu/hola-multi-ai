@@ -15,7 +15,7 @@ export type Glass = {
   setBusy(on: boolean): void;
   setPhoto(img: HTMLImageElement | HTMLCanvasElement | null): { hue: number; lum: number } | null;
   kick(): void;
-  stats(): { fps: number; ms: number; scale: number; scene: string; ready: boolean };
+  stats(): { fps: number; ms: number; scale: number; scene: string; ready: boolean; still: boolean };
   destroy(): void;
 };
 
@@ -88,7 +88,8 @@ export function createGlass(canvas: HTMLCanvasElement, first: SceneName): Glass 
   }
 
   const mqMotion = matchMedia('(prefers-reduced-motion: reduce)');
-  let still = mqMotion.matches, raf = 0, last = 0, clock = 0, wind = 0, dirty = true, fog = 1;
+  // tired = 这台电脑画不动，自己停成静止的（和"系统设了减少动态效果"一样对待，鼠标移动也不再跟着动）
+  let still = mqMotion.matches, tired = false, raf = 0, last = 0, clock = 0, wind = 0, dirty = true, fog = 1;
   const ptr = { x: 0, y: 0, tx: 0, ty: 0 };
   let frames = 0, cost = 0, statAt = 0, fps = 0, ms = 0, slow = 0;
   const usable = (s: SceneName) => !!ready[s] && (s !== 'photo' || !!photo);
@@ -119,7 +120,9 @@ export function createGlass(canvas: HTMLCanvasElement, first: SceneName): Glass 
     if (now - statAt > 2000) {
       fps = frames * 1000 / (now - statAt); ms = cost / frames; frames = 0; cost = 0; statAt = now;
       // 画得吃力：后面的景再画小一点（隔着磨砂本来就是糊的，看不出来）；还是不行就只在有变化时画
-      if (!still && fps < 20) { if (++slow >= 2) { slow = 0; if (scale > 0.26) { scale = Math.max(0.25, scale - 0.12); sizeScene(); } else still = true; } } else slow = 0;
+      // 慢得厉害（每秒不到 12 张，比如没有显卡加速的电脑）：直接停成一张静止的，不再试
+      if (!still && fps < 12) { still = true; tired = true; }
+      else if (!still && fps < 20) { if (++slow >= 2) { slow = 0; if (scale > 0.26) { scale = Math.max(0.25, scale - 0.12); sizeScene(); } else { still = true; tired = true; } } } else slow = 0;
     }
     const moving = changing || fog !== fogTo || U.uDark.value !== targetDark || Math.abs(ptr.tx - ptr.x) > 0.002 || Math.abs(ptr.ty - ptr.y) > 0.002;
     if (!still || moving || dirty) { dirty = false; schedule(); }
@@ -127,9 +130,9 @@ export function createGlass(canvas: HTMLCanvasElement, first: SceneName): Glass 
   function schedule() { if (!raf && !dead && started) raf = requestAnimationFrame(frame); }
   function kick() { dirty = true; schedule(); }
 
-  const onMove = (e: PointerEvent) => { ptr.tx = (e.clientX / window.innerWidth) * 2 - 1; ptr.ty = 1 - (e.clientY / window.innerHeight) * 2; schedule(); };
+  const onMove = (e: PointerEvent) => { if (still) return; ptr.tx = (e.clientX / window.innerWidth) * 2 - 1; ptr.ty = 1 - (e.clientY / window.innerHeight) * 2; schedule(); };
   const onVis = () => { if (!document.hidden) { last = performance.now(); statAt = 0; frames = 0; cost = 0; kick(); } };
-  const onMotion = () => { still = mqMotion.matches; kick(); };
+  const onMotion = () => { still = mqMotion.matches || tired; kick(); };
   const mqDark = matchMedia('(prefers-color-scheme: dark)');
   const themeWatch = new MutationObserver(kick);
   window.addEventListener('resize', resize);
@@ -170,7 +173,7 @@ export function createGlass(canvas: HTMLCanvasElement, first: SceneName): Glass 
       return tone;
     },
     kick,
-    stats: () => ({ fps, ms, scale, scene: shown || '', ready: started }),
+    stats: () => ({ fps, ms, scale, scene: shown || '', ready: started, still }),
     destroy() {
       dead = true; cancelAnimationFrame(raf);
       window.removeEventListener('resize', resize); window.removeEventListener('pointermove', onMove); document.removeEventListener('visibilitychange', onVis);

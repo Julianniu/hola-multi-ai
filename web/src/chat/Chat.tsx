@@ -59,8 +59,11 @@ export function ChatSide({ modes }: { modes: ReactNode }) {
       if (t.closest && t.closest('#openMail')) setMailOpen(true);
       if (!t.closest || !t.closest('#plusMenu,#meMenu,#newConv,#meBtn')) setMenu('');
     };
+    // 左上角"新建"和左下角"我"的菜单：按 Esc 也能收起（以前只能点外面）
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') setMenu(''); };
     document.addEventListener('click', close);
-    return () => document.removeEventListener('click', close);
+    document.addEventListener('keydown', esc);
+    return () => { document.removeEventListener('click', close); document.removeEventListener('keydown', esc); };
   }, []);
   const hc = convs.find((c) => c.kind === 'hub');
   // 顶栏的"在线"胶囊去掉了：主脑不在线时 Hola 卡片变灰，鼠标放上去看原因（队友不在线，列表里那一行本来就写着）
@@ -241,6 +244,10 @@ function HeadLights({ conv }: { conv: Json }) {
 // ---------------------------------------------------------------- 主区：顶栏 + 聊天记录 + 输入框
 // 5.1.12 聊天区宽度不再放在顶栏，默认「宽」，设置 → 通用里改（data-chatw 按钮）；老的 hola.width 每个人都存成了 normal，所以换一个键
 const WIDTHS = ['normal', 'wide', 'full'];
+// 最后一次在输入框以外的地方点鼠标是什么时候（判断草稿该留在哪个对话用）
+let lastClickAt = 0;
+try { document.addEventListener('pointerdown', (e) => { const t = e.target as Element; if (!(t && t.closest && t.closest('.composer'))) lastClickAt = performance.now(); }, true); } catch (_) {}
+
 export function ChatMain() {
   // 5.1 群里直接发 = 干活，要开会就点这个按钮（派活方式选"先确认"时，群里直接发还是开会，按钮照旧不显示）
   const groupMeet = useStore((s) => (s.settings || {}).workMode) !== 'confirm';
@@ -253,6 +260,26 @@ export function ChatMain() {
   const members = useStore((s) => s.members);
   const [width, setWidth] = useState(() => (WIDTHS.includes(store.get('hola.chatw') || '') ? store.get('hola.chatw')! : 'wide'));
   const [text, setText] = useState('');
+  // 每个对话各有各的草稿：写了一半换到别的对话，那边的输入框是空的；回来时写了一半的还在（以前会带着走）
+  // 例外：点了新建 / 换对话之后、对话还没换过来就开始打字——这些字是打给新对话的，跟着过去，不留在旧对话里
+  // （怎么分：字是在最后一次点鼠标之后打的 = 点完才打的；先打字再点别的对话 = 留在原来的对话里）
+  const textRef = useRef(''), typedAt = useRef(0), prevCur = useRef<string | null>(null);
+  if (textRef.current !== text) typedAt.current = performance.now();
+  textRef.current = text;
+  useEffect(() => {
+    const key = (id: string | null) => 'hola.draft.' + (id || '');
+    const get = (id: string | null) => { try { return sessionStorage.getItem(key(id)) || ''; } catch (_) { return ''; } };
+    const put = (id: string | null, v: string) => { try { if (v) sessionStorage.setItem(key(id), v); else sessionStorage.removeItem(key(id)); } catch (_) {} };
+    const old = prevCur.current, mine = textRef.current, saved = get(cur);
+    prevCur.current = cur;
+    if (old === cur) return;
+    const justTyped = !!mine && typedAt.current > lastClickAt;
+    if (justTyped && !saved) { put(old, ''); return; }
+    if (old !== null) put(old, mine);
+    setText(saved);
+  }, [cur]);
+  // 发出去 / 清空了：这个对话存着的草稿也清掉
+  useEffect(() => { if (!text) { try { sessionStorage.removeItem('hola.draft.' + (cur || '')); } catch (_) {} } }, [text, cur]);
   const [drag, setDrag] = useState(false);
   const [files, setFiles] = useState(false);
   const input = useRef<HTMLTextAreaElement>(null);

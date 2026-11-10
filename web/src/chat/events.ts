@@ -10,6 +10,7 @@ import { mountOverlays } from './islands.tsx';
 import { startFeishu } from './feishu.ts';
 import { startRecall } from './recall.ts';
 import { startSetExtra } from './setExtra.tsx';
+import { startInteract } from './interact.ts';
 import { startGuide } from './Guide.tsx';
 
 // 搬来的老代码（设置页、弹窗、预览……）：聊天模式第一次出现时放上弹窗、启动；后台已经连上的话补做一遍连上时的事
@@ -24,6 +25,7 @@ export function startChatPanels() {
   startFeishu();
   startRecall();
   startSetExtra();
+  startInteract();
   startGuide();
 }
 
