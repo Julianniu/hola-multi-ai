@@ -66,6 +66,8 @@ export function mountOverlays() {
 // 5.1.12 设置页里新加的几项：通用 → 聊天区宽度；开会与干活 → 主脑的名字（顶栏的"编辑"去掉了）；花费 → 用量（图表放 #usageField）
 function moreSettings(h: string) {
   const width = '<div class="field" data-sec="general" id="sWidthField"><label>聊天区宽度</label><div class="seg2 wide3"><button type="button" data-chatw="normal">正常</button><button type="button" data-chatw="wide">宽</button><button type="button" data-chatw="full">铺满</button></div></div>';
+  // 外观（压花玻璃后面放什么）：浅色 / 深色 / 绿植 / 我的图片，点了就换（glass/look.ts 统一接 [data-look] 的点击）
+  const look = '<div class="field" data-sec="general" id="sLookField"><label>外观</label><div class="seg2 look4"><button type="button" data-look="light">浅色</button><button type="button" data-look="dark">深色</button><button type="button" data-look="garden">绿植</button><button type="button" data-look="photo">我的图片</button></div><input type="file" id="lookFile" accept="image/png,image/jpeg,image/webp" hidden></div>';
   const name = '<div class="field" data-sec="work" id="sMainNameField"><label for="sMainName">主脑的名字</label><input id="sMainName" maxlength="20" placeholder="Hola" autocomplete="off"></div>';
   // 邮箱从"我"的菜单挪到 设置 → 连接（点了打开原来那个绑邮箱的小窗，Chat.tsx 里统一接 #openMail 的点击）
   const mail = '<div class="field" data-sec="connect" id="sMailField"><label>邮箱</label><button type="button" class="btn" id="openMail" style="align-self:flex-start"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="5.5" width="17" height="13" rx="2.5"/><path d="M4.5 7l7.5 6 7.5-6"/></svg>管理邮箱</button></div>';
@@ -76,5 +78,5 @@ function moreSettings(h: string) {
     .replace('<h3 class="sh" data-sec="spend">花费</h3>', '<h3 class="sh" data-sec="ai">接入 AI</h3><div class="field aif" data-sec="ai" id="aiField"></div>\n    <h3 class="sh" data-sec="spend">花费</h3>')
     .replace('<h3 class="sh" data-sec="spend">花费</h3>', '<h3 class="sh" data-sec="spend">用量</h3><div class="field usagef" data-sec="spend" id="usageField"></div>')
     .replace('<div class="field" data-sec="work">\n      <label for="sConcl">', name + '\n    <div class="field" data-sec="work">\n      <label for="sConcl">')
-    .replace('<select id="sLang"><option value="zh">中文</option><option value="en">English</option></select>\n    </div>', '<select id="sLang"><option value="zh">中文</option><option value="en">English</option></select>\n    </div>\n    ' + width + guide);
+    .replace('<select id="sLang"><option value="zh">中文</option><option value="en">English</option></select>\n    </div>', '<select id="sLang"><option value="zh">中文</option><option value="en">English</option></select>\n    </div>\n    ' + look + width + guide);
 }

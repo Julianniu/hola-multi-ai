@@ -6,8 +6,8 @@
 <title>HolaBot</title>
 <link rel="icon" href="data:,">
 <!-- 5.2.3 样式还没下载完时先给底色（和液态银背景同色），切换聊天 / 编程 / 创作重开页面时不闪白 -->
-<style>html{background:#D7DADF;color-scheme:light}@media (prefers-color-scheme:dark){html:not([data-theme=light]){background:#0B0C0E;color-scheme:dark}}html[data-theme=dark]{background:#0B0C0E;color-scheme:dark}</style>
-<script>try{var th=localStorage.getItem('hola.theme');if(th)document.documentElement.dataset.theme=th}catch(e){}</script>
+<style>html{background:#dfe7dc;color-scheme:light}html[data-scene=mercury]{background:#e4e7ea}html[data-scene=photo]{background:#e3e5e6}@media (prefers-color-scheme:dark){html:not([data-theme=light]){background:#0a1210;color-scheme:dark}html:not([data-theme=light]):is([data-scene=mercury],[data-scene=photo]){background:#0d0f12}}html[data-theme=dark]{background:#0a1210;color-scheme:dark}html[data-theme=dark]:is([data-scene=mercury],[data-scene=photo]){background:#0d0f12}</style>
+<script>try{var de=document.documentElement,th=localStorage.getItem('hola.theme'),lk=localStorage.getItem('hola.look');if(lk==='light'||lk==='dark')th=lk;if(th)de.dataset.theme=th;if(!lk)lk=(th?th==='dark':matchMedia('(prefers-color-scheme: dark)').matches)?'dark':'garden';de.dataset.scene=lk==='garden'?'garden':lk==='photo'?'photo':'mercury'}catch(e){}</script>
 <!-- 5.2.3 老页面那几份文件和打包的脚本同时下载（以前要等脚本跑起来才去要，白等几百毫秒） -->
 <link rel="preload" href="/app.css" as="style">
 <link rel="preload" href="/mercury.js" as="script">

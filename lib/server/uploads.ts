@@ -59,6 +59,22 @@ export async function handleUpload(req: any, res: any, url: URL, json: (o: any, 
       return true;
     }
 
+    // 外观 → 我的图片：放在压花玻璃后面的那张图，存在数据文件夹里（data/look/photo.*），只在这台电脑上
+    if (url.pathname === '/api/look/photo') {
+      const ext = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp' }[String(req.headers['content-type']).split(';')[0]];
+      if (!ext) { res.writeHead(400); return res.end('only png/jpeg/webp'); }
+      const chunks = []; let size = 0;
+      req.on('data', (d) => { size += d.length; if (size > 12e6) req.destroy(); else chunks.push(d); });
+      req.on('end', () => {
+        const dir = path.join(DATA_DIR, 'look');
+        fs.mkdirSync(dir, { recursive: true });
+        for (const e of ['png', 'jpg', 'webp']) { try { fs.unlinkSync(path.join(dir, 'photo.' + e)); } catch (_) {} }
+        fs.writeFileSync(path.join(dir, 'photo.' + ext), Buffer.concat(chunks));
+        json({ ok: true, v: Date.now() });
+      });
+      return true;
+    }
+
     if (url.pathname === '/api/skills/import') {
       const chunks = []; let size = 0;
       req.on('data', (d) => { size += d.length; if (size > 20e6) req.destroy(); else chunks.push(d); });

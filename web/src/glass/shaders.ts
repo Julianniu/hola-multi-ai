@@ -1,0 +1,170 @@
+// 压花玻璃的着色器。数值是 2026-11-10 老板在原型上看过定下来的（https://claude.ai/artifact/DV2c7jx7hxFLNuE4gnQwtQ），
+// 由原型文件原样导出（node docs/glass/extract.js docs/glass/prototype.html web/src/glass/shaders.ts），改这里之前先在原型上调好再搬过来。写法是 GLSL ES 1（three 会替 WebGL2 补上兼容定义）。
+// 画三步：PEBBLE 把玻璃的凹凸烤成一张能平铺的图（只画一次）；景（绿植 / 水银 / 图片，三个小程序，用哪个编译哪个）用一半的清晰度画玻璃后面的东西，
+// 颜色在 rgb，离玻璃多远在 a（0 = 贴着，1 = 很远）；GLASS 按原清晰度画玻璃本身：每颗凸起是个小透镜，后面的东西越远偏得越多。
+// 和原型不同的只有：景拆成了三个程序；GLASS 多了 uFog（换景时起一层雾）和 uPx（高分屏倍数）；没有夹丝网格。
+
+export const VERT = `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`;
+
+export const COMMON = `precision highp float;
+float hash11(float n){ return fract(sin(n)*43758.5453123); }
+float hash21(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7)))*43758.5453123); }
+vec2 hash22(vec2 p){ p = vec2(dot(p,vec2(127.1,311.7)), dot(p,vec2(269.5,183.3))); return fract(sin(p)*43758.5453); }
+float vnoise(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f); return mix(mix(hash21(i),hash21(i+vec2(1.0,0.0)),f.x), mix(hash21(i+vec2(0.0,1.0)),hash21(i+vec2(1.0,1.0)),f.x), f.y); }
+float fbm(vec2 p){ float a=0.5, s=0.0; for(int i=0;i<4;i++){ s+=a*vnoise(p); p=p*2.03+17.1; a*=0.5; } return s; }
+mat2 rot(float a){ float c=cos(a), s=sin(a); return mat2(c,-s,s,c); }`;
+
+export const PEBBLE = COMMON + `
+varying vec2 vUv; uniform float uCells;
+vec2 thash(vec2 p, float n){ p = mod(p, n); return hash22(p + n*0.37); }
+float domes(vec2 uv, float n){
+  vec2 p = uv*n, i = floor(p), f = fract(p); float d1 = 8.0, d2 = 8.0;
+  for(int y=-1;y<=1;y++) for(int x=-1;x<=1;x++){ vec2 g = vec2(float(x),float(y)); vec2 r = g + thash(i+g, n) - f; float d = dot(r,r); if(d<d1){ d2=d1; d1=d; } else if(d<d2){ d2=d; } }
+  return 1.0 - smoothstep(0.0, 0.80, sqrt(d1));
+}
+float height(vec2 uv){ return domes(uv, uCells)*0.72 + domes(uv+0.31, uCells*2.0)*0.28; }
+void main(){
+  float e = 1.0/512.0; float h = height(vUv);
+  vec2 g = vec2(height(vUv+vec2(e,0.0)) - height(vUv-vec2(e,0.0)), height(vUv+vec2(0.0,e)) - height(vUv-vec2(0.0,e)));
+  vec2 n = clamp(-g*5.0, -1.0, 1.0);
+  gl_FragColor = vec4(n*0.5+0.5, h, 1.0);
+}`;
+
+export const GARDEN = COMMON + `
+varying vec2 vUv; uniform float uTime, uAspect, uMix, uDark, uWind, uPhoto, uPhotoAspect, uLum; uniform vec2 uPointer; uniform sampler2D tPhoto;
+float density(vec2 p){ float d = (p.x/uAspect)*0.80 + (0.50-p.y)*0.75 + (fbm(p*1.6+3.1)-0.5)*1.0; return smoothstep(0.14, 0.66, d); }
+float leaf(vec2 q, float s){ float x = clamp(q.x,-1.0,1.0); float prof = 0.31*(1.0-x*x)*(0.82-0.18*x); float d = max(abs(q.y)-prof, abs(q.x)-1.0); return 1.0 - smoothstep(-s, s, d); }
+vec4 leaves(vec2 p, float depth, float seed, float cells){
+  vec2 sh = vec2(seed*13.7, seed*7.1); vec2 q0 = p*cells + sh; vec2 ip = floor(q0), fp = fract(q0);
+  vec4 acc = vec4(0.0); float soft = 0.04 + depth*0.85;
+  for(int j=-1;j<=1;j++) for(int i=-1;i<=1;i++){
+    vec2 g = vec2(float(i),float(j)); vec2 id = ip+g; vec2 h = hash22(id+seed*31.0); float h3 = hash21(id*1.31+seed*5.0);
+    vec2 wp = (id+0.5-sh)/cells; float dn = density(wp);
+    if(h3 > dn*0.92) continue;
+    vec2 c = g + 0.2 + 0.6*h;
+    float sway = sin(uTime*(0.45+0.8*h.x) + h.y*6.283)*(0.07+0.22*uWind) + sin(uTime*0.21 + wp.x*3.0)*0.05*(0.4+uWind);
+    float ang = hash21(id*2.7+seed)*6.283 + sway;
+    float size = 0.44 + 0.32*h.y;
+    vec2 q = rot(ang)*(fp-c)/size;
+    float a = leaf(q, soft/size);
+    if(a < 0.003) continue;
+    vec3 col = mix(vec3(0.10,0.30,0.09), vec3(0.50,0.68,0.20), h.x);
+    col = mix(col, vec3(0.80,0.74,0.24), step(0.86, hash21(id+7.7))*0.75);
+    col *= 0.72 + 0.50*smoothstep(-0.35, 0.35, q.y);
+    col = mix(col, col*1.38, smoothstep(0.05+soft, 0.0, abs(q.y))*0.45);
+    float sun = fbm(wp*2.1 + vec2(uTime*0.035, 0.0));
+    col *= 0.66 + 0.85*smoothstep(0.30, 0.70, sun);
+    vec3 night = col*vec3(0.34,0.56,0.56) + vec3(0.03,0.10,0.11)*smoothstep(0.05,0.35,q.y);
+    col = mix(col, night, uDark);
+    vec3 haze = mix(vec3(0.62,0.74,0.60), vec3(0.05,0.13,0.13), uDark);
+    col = mix(col, haze, depth*0.55);
+    acc += (1.0-acc.a)*vec4(col*a, a);
+  }
+  return acc;
+}
+vec4 garden(vec2 p){
+  float glow = smoothstep(1.35, 0.0, length((p - vec2(0.36*uAspect, 1.02))*vec2(0.55,1.0)));
+  float dn = density(p);
+  vec3 day = mix(vec3(0.34,0.47,0.30), vec3(0.97,0.98,0.94), glow); day = mix(day, vec3(0.07,0.17,0.08), dn*0.66);
+  vec3 nite = mix(vec3(0.020,0.055,0.052), vec3(0.34,0.50,0.50), glow*0.9); nite = mix(nite, vec3(0.010,0.030,0.028), dn*0.62);
+  vec3 col = mix(day, nite, uDark); float dep = 1.0; vec4 L;
+  L = leaves(p + uPointer*0.004, 0.95, 1.0, 19.0); col = col*(1.0-L.a) + L.rgb; dep = mix(dep, 0.95, L.a);
+  L = leaves(p + uPointer*0.010, 0.66, 2.0, 15.0);  col = col*(1.0-L.a) + L.rgb; dep = mix(dep, 0.66, L.a);
+  L = leaves(p + uPointer*0.018, 0.40, 3.0, 12.0);  col = col*(1.0-L.a) + L.rgb; dep = mix(dep, 0.40, L.a);
+  L = leaves(p + uPointer*0.028, 0.18, 4.0, 9.5);  col = col*(1.0-L.a) + L.rgb; dep = mix(dep, 0.18, L.a);
+  L = leaves(p + uPointer*0.040, 0.02, 5.0, 7.6);  col = col*(1.0-L.a*0.96) + L.rgb*0.96; dep = mix(dep, 0.02, L.a);
+  return vec4(col, dep);
+}
+void main(){
+  vec2 p = vec2(vUv.x*uAspect, vUv.y);
+  gl_FragColor = garden(p);
+}`;
+
+export const MERCURY = COMMON + `
+varying vec2 vUv; uniform float uTime, uAspect, uMix, uDark, uWind, uPhoto, uPhotoAspect, uLum; uniform vec2 uPointer; uniform sampler2D tPhoto;
+vec3 studio(vec3 r){
+  float y = r.y;
+  vec3 dC = mix(vec3(0.36,0.39,0.44), vec3(0.70,0.73,0.78), smoothstep(0.25, 0.90, y));
+  vec3 dF = mix(vec3(0.30,0.32,0.36), vec3(0.82,0.84,0.86), smoothstep(-0.20, -0.90, y));
+  vec3 day = mix(vec3(0.085,0.095,0.115), dC, smoothstep(0.02, 0.26, y));
+  day = mix(day, dF, smoothstep(-0.02, -0.24, y));
+  day += vec3(1.1)*smoothstep(0.16, 0.02, abs(y-0.56))*smoothstep(0.38, 0.12, abs(r.x+0.34));
+  vec3 nC = mix(vec3(0.26,0.29,0.35), vec3(0.96,0.98,1.0), smoothstep(0.28, 0.82, y));
+  vec3 nF = mix(vec3(0.045,0.05,0.06), vec3(0.22,0.24,0.29), smoothstep(-0.35, -0.95, y));
+  vec3 nite = mix(vec3(0.022,0.025,0.032), nC, smoothstep(0.03, 0.32, y));
+  nite = mix(nite, nF, smoothstep(-0.03, -0.35, y));
+  nite += vec3(0.6,0.66,0.8)*smoothstep(0.10, 0.0, abs(y-0.62))*smoothstep(0.55, 0.15, abs(r.x+0.25));
+  return mix(day, nite, uDark);
+}
+vec4 blobs(vec2 p, float depth, float seed){
+  float f = 0.0; vec2 gr = vec2(0.0);
+  for(int k=0;k<4;k++){
+    float fk = float(k) + seed*10.0;
+    vec2 c = vec2(uAspect*(0.55 + 0.42*sin(uTime*0.10*(0.6+hash11(fk)) + fk*2.1)), 0.50 + 0.44*cos(uTime*0.085*(0.6+hash11(fk+3.0)) + fk*1.3));
+    float r = (0.058 + 0.050*hash11(fk+7.0))*(1.50-0.80*depth);
+    vec2 d = p-c; float d2 = dot(d,d)+1e-4; f += r*r/d2; gr += -2.0*r*r*d/(d2*d2);
+  }
+  float s = 0.03 + depth*0.50;
+  float a = smoothstep(1.0-s, 1.0+s, f);
+  if(a < 0.003) return vec4(0.0);
+  float inv = clamp(1.0/f, 0.0, 1.0);
+  vec3 n = vec3(-normalize(gr+1e-6)*sqrt(inv), sqrt(1.0-inv));
+  vec3 col = studio(reflect(vec3(0.0,0.0,-1.0), n));
+  float rim = pow(1.0-n.z, 4.0);
+  col = mix(col, mix(vec3(0.30,0.32,0.36), vec3(0.55,0.62,0.78), uDark), rim*mix(0.35, 0.40, uDark));
+  col = mix(col, mix(vec3(0.70,0.72,0.75), vec3(0.09,0.10,0.12), uDark), depth*mix(0.34, 0.62, uDark));
+  return vec4(col*a, a);
+}
+vec4 mercury(vec2 p){
+  float glow = smoothstep(1.3, 0.0, length((p - vec2(0.2*uAspect, 0.95))*vec2(0.6,1.0)));
+  vec3 col = mix(mix(vec3(0.66,0.68,0.71), vec3(0.92,0.93,0.94), glow), mix(vec3(0.030,0.034,0.042), vec3(0.15,0.16,0.19), glow), uDark);
+  float dep = 1.0; vec4 L;
+  L = blobs(p + uPointer*0.006, 0.85, 1.0); col = col*(1.0-L.a) + L.rgb; dep = mix(dep, 0.85, L.a);
+  L = blobs(p + uPointer*0.018, 0.42, 2.0); col = col*(1.0-L.a) + L.rgb; dep = mix(dep, 0.42, L.a);
+  vec4 S = blobs(p + uPointer*0.036 + vec2(0.006,0.012), 0.34, 3.0); col *= 1.0 - 0.42*S.a*(1.0-uDark*0.4);
+  L = blobs(p + uPointer*0.036, 0.03, 3.0); col = col*(1.0-L.a) + L.rgb; dep = mix(dep, 0.03, L.a);
+  return vec4(col, dep);
+}
+void main(){
+  vec2 p = vec2(vUv.x*uAspect, vUv.y);
+  gl_FragColor = mercury(p);
+}`;
+
+export const PHOTO = COMMON + `
+varying vec2 vUv; uniform float uTime, uAspect, uMix, uDark, uWind, uPhoto, uPhotoAspect, uLum; uniform vec2 uPointer; uniform sampler2D tPhoto;
+vec4 photo(vec2 p){
+  vec2 uv = vUv - 0.5;
+  if(uAspect > uPhotoAspect) uv.y *= uPhotoAspect/uAspect; else uv.x *= uAspect/uPhotoAspect;
+  uv = uv*0.94 + uPointer*0.010 + vec2(sin(uTime*0.05), cos(uTime*0.04))*0.006;
+  vec3 c = texture2D(tPhoto, uv + 0.5).rgb;
+  c = mix(c, vec3(0.96), clamp((0.60-uLum)*1.0, 0.0, 0.45)*(1.0-uDark));
+  c *= mix(1.0, clamp(0.20/max(uLum, 0.05), 0.32, 0.90), uDark);
+  float d = mix(0.22, 0.62, fbm(p*1.3 + vec2(uTime*0.02, 0.0)));
+  return vec4(c, d);
+}
+void main(){
+  vec2 p = vec2(vUv.x*uAspect, vUv.y);
+  gl_FragColor = photo(p);
+}`;
+
+export const GLASS = `precision highp float;
+varying vec2 vUv; uniform sampler2D tScene, tPebble; uniform vec2 uRes; uniform float uTile, uDark, uPx, uFog;
+void main(){
+  vec2 px = vUv*uRes;
+  vec4 pb = texture2D(tPebble, px/uTile);
+  vec2 n = pb.xy*2.0-1.0;
+  float d0 = texture2D(tScene, vUv).a;
+  vec2 off = n*(1.5 + 30.0*d0)*uPx/uRes;
+  vec4 a = texture2D(tScene, vUv + off);
+  vec4 b = texture2D(tScene, vUv - off*0.55 + vec2(n.y,-n.x)*(10.0*d0)*uPx/uRes);
+  vec3 col = mix(a.rgb, b.rgb, 0.40*smoothstep(0.05, 0.6, d0));
+  float lum = dot(col, vec3(0.3,0.59,0.11));
+  vec3 veil = mix(vec3(0.97,0.99,0.96), vec3(0.30,0.40,0.40), uDark);
+  col = mix(col, veil, mix(0.17, 0.06, uDark) + 0.05*pb.z);
+  vec3 N = normalize(vec3(n*1.5, 1.0)); vec3 L = normalize(vec3(-0.50, 0.62, 0.60)); vec3 H = normalize(L + vec3(0.0,0.0,1.0));
+  col *= 0.955 + 0.075*dot(N, L);
+  float spec = pow(max(dot(N,H),0.0), 110.0);
+  col += spec*mix(0.60, 0.25, uDark)*(0.25 + lum);
+  col = mix(col, mix(vec3(0.93,0.95,0.93), vec3(0.05,0.07,0.07), uDark), uFog);
+  gl_FragColor = vec4(col, 1.0);
+}`;

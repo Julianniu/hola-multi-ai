@@ -52,6 +52,11 @@ export async function handleGet(req: any, res: any, url: URL, json: (o: any, cod
     // 老的聊天页（4.x）：换到新页面以后再留一个版本，出问题时还能打开
     if (url.pathname === '/classic' || url.pathname === '/classic/') return sendFile(res, path.join(ROOT, 'public', 'index.html'), false, true);
     if (url.pathname === '/api/ping') return done({ ok: true, app: 'hola', data: DATA_DIR });
+    if (url.pathname === '/api/look/photo') {
+      const f = ['png', 'jpg', 'webp'].map((e) => path.join(DATA_DIR, 'look', 'photo.' + e)).find((x) => fs.existsSync(x));
+      if (!f) { res.writeHead(404); return res.end(); }
+      return sendFile(res, f, false, true);
+    }
     if (url.pathname === '/avatar') { const f = avatarFile(); if (!f) { res.writeHead(404); return res.end(); } return sendFile(res, f, false, true); }
     if (/^\/(logo\.svg|favicon\.png|icon-192\.png|i18n\.js|app\.js|app\.css|mercury\.js)$/.test(url.pathname)) return sendFile(res, path.join(ROOT, 'public', url.pathname.slice(1)), false, true);
     // 界面字体：思源黑体（Noto Sans SC，OFL）裁成常用字，可以缓存

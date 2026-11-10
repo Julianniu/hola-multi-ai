@@ -60,6 +60,8 @@
     '只有 SKILL.md': 'SKILL.md only', '技能库里已有同名的，导入会换成这一份': 'A skill with this name is already in the library; importing replaces it',
     '正在导入…': 'Importing…', '没导进来的：': 'Not imported:',
     '技能文件夹的完整路径（里面有 SKILL.md；也可以是装着好几个技能的文件夹）': 'Full path of the skill folder (it holds a SKILL.md, or several skill folders)',
+    '外观': 'Appearance', '浅色': 'Light', '深色': 'Dark', '绿植': 'Garden', '我的图片': 'My picture',
+    '这张图片打不开，换一张 JPG 或 PNG 试试': "This picture won't open; try a JPG or PNG", '图片没存上：': 'The picture was not saved: ',
     '已导入技能': 'Skill imported', '技能已保存': 'Skill saved', '请填写技能名称': 'Please enter a skill name', '整理技能中': 'Writing a skill',
     '从对话整理': 'From a chat', '手写': 'Written by hand', '还没用过': 'Not used yet', '技能库还是空的。': 'The skill library is empty.',
     '在团队结论旁点"存为技能"，或者点下面的"从当前对话整理"，让队友把这次的做法沉淀下来；也可以自己新建，或导入现成的 SKILL.md。': 'Click "Save as skill" next to a team conclusion, or "From this chat" below, and a teammate will write up how the team did it. You can also write one yourself or import an existing SKILL.md.',

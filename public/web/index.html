@@ -6,16 +6,16 @@
 <title>HolaBot</title>
 <link rel="icon" href="data:,">
 <!-- 5.2.3 样式还没下载完时先给底色（和液态银背景同色），切换聊天 / 编程 / 创作重开页面时不闪白 -->
-<style>html{--lightningcss-light:initial;--lightningcss-dark: ;color-scheme:light;background:#d7dadf}@media (prefers-color-scheme:dark){html:not([data-theme=light]){--lightningcss-light: ;--lightningcss-dark:initial;color-scheme:dark;background:#0b0c0e}}html[data-theme=dark]{--lightningcss-light: ;--lightningcss-dark:initial;color-scheme:dark;background:#0b0c0e}</style>
-<script>try{var th=localStorage.getItem('hola.theme');if(th)document.documentElement.dataset.theme=th}catch(e){}</script>
+<style>html{--lightningcss-light:initial;--lightningcss-dark: ;color-scheme:light;background:#dfe7dc}html[data-scene=mercury]{background:#e4e7ea}html[data-scene=photo]{background:#e3e5e6}@media (prefers-color-scheme:dark){html:not([data-theme=light]){--lightningcss-light: ;--lightningcss-dark:initial;color-scheme:dark;background:#0a1210}html:not([data-theme=light]):is([data-scene=mercury],[data-scene=photo]){background:#0d0f12}}html[data-theme=dark]{--lightningcss-light: ;--lightningcss-dark:initial;color-scheme:dark;background:#0a1210}html[data-theme=dark]:is([data-scene=mercury],[data-scene=photo]){background:#0d0f12}</style>
+<script>try{var de=document.documentElement,th=localStorage.getItem('hola.theme'),lk=localStorage.getItem('hola.look');if(lk==='light'||lk==='dark')th=lk;if(th)de.dataset.theme=th;if(!lk)lk=(th?th==='dark':matchMedia('(prefers-color-scheme: dark)').matches)?'dark':'garden';de.dataset.scene=lk==='garden'?'garden':lk==='photo'?'photo':'mercury'}catch(e){}</script>
 <!-- 5.2.3 老页面那几份文件和打包的脚本同时下载（以前要等脚本跑起来才去要，白等几百毫秒） -->
 <link rel="preload" href="/app.css" as="style">
 <link rel="preload" href="/mercury.js" as="script">
 <link rel="preload" href="/i18n.js" as="script">
 <link rel="preload" href="/fonts/HolaSansSC.woff2" as="font" type="font/woff2" crossorigin>
-  <script type="module" crossorigin src="/web/assets/index-D8iJUwi-.js"></script>
+  <script type="module" crossorigin src="/web/assets/index-BFTVZ3Z2.js"></script>
   <link rel="modulepreload" crossorigin href="/web/assets/api-DuHDjmaI.js">
-  <link rel="stylesheet" crossorigin href="/web/assets/index-ngdsoY36.css">
+  <link rel="stylesheet" crossorigin href="/web/assets/index-7PwXIYN0.css">
 </head>
 <body>
 <canvas id="wall" aria-hidden="true"></canvas>

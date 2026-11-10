@@ -9,6 +9,8 @@ import iconsHtml from './ui/hola-icons.html?raw';
 import './styles.css';
 import './polish.css';
 import './settings.css';
+import './glass.css';
+import { bootLook } from './glass/look.ts';
 import { startSelects } from './ui/select.ts';
 import { startPresence } from './presence.ts';
 
@@ -35,6 +37,8 @@ async function boot() {
   if (D && D.win) document.body.classList.add('own-ctl');
   const M = window.Merc;
   if (M) { try { M.wall(document.getElementById('wall')); } catch (_) {} }
+  // 压花玻璃背景（three.js，后到）：起得来就盖在液态银上面，起不来还是原来的底
+  bootLook();
   // 开关里的水银珠只在设置、弹窗里出现：等页面空下来再画（开页面那一下少等一次编译）
   if (M) (window.requestIdleCallback || ((f: () => void) => setTimeout(f, 300)))(() => { try { M.bead(); } catch (_) {} }, { timeout: 3000 });
   const redraw = () => { if (window.Merc) window.Merc.redraw(); syncTitleBar(); };

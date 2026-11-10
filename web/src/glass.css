@@ -1,0 +1,110 @@
+/* 压花玻璃界面（2026-11-10 老板定的方向，原型 https://claude.ai/artifact/DV2c7jx7hxFLNuE4gnQwtQ）。
+   整扇窗口是一块压花玻璃（#glass，three.js 画，web/src/glass/），后面是会动的景：浅色 / 深色（水银）、绿植、或者自己的图片。
+   面板是贴在玻璃上的"奶白磨砂片"（侧栏、顶栏、输入框）；聊天区是敞开的玻璃，气泡和卡片几乎不透明，字永远压在干净的底上。
+   这份样式排在 app.css、styles.css、polish.css、settings.css 之后，只在新页面里有（/classic 不受影响）。
+   颜色照原型的数值来；<html data-scene="mercury|garden|photo"> 决定强调色。 */
+
+/* ---------- 颜色 ---------- */
+:root{
+  --ink:#141a17; --ink2:#44504a; --ink3:#6f7c75;
+  --line:rgba(18,32,24,.10); --wash:rgba(18,32,24,.055); --wash2:rgba(18,32,24,.10);
+  --g-panel:rgba(248,251,247,.56); --g-panel-hi:rgba(255,255,255,.72); --g-bubble:rgba(255,255,255,.86);
+  --g-me:#15201b; --g-me-ink:#f2f6f1; --g-rim:rgba(255,255,255,.78); --g-rim2:rgba(18,32,24,.10);
+  --g-shadow:0 14px 34px rgba(12,34,22,.20),0 2px 6px rgba(12,34,22,.10); --g-lift:0 8px 22px rgba(12,34,22,.16);
+  --mat:var(--g-panel); --paper:#f6f8f5; --surface:var(--g-bubble); --pane:rgba(248,251,247,.72);
+  --float:rgba(250,252,249,.82); --ring:rgba(255,255,255,.55); --hi:var(--g-rim);
+  --panelSh:var(--g-shadow); --floatSh:0 16px 40px rgba(12,34,22,.24),0 2px 6px rgba(12,34,22,.10); --cardSh:var(--g-lift);
+  --wall:#dfe7dc; --wallTop:#dfe7dc; --scrim:rgba(214,224,212,.42); --field:rgba(255,255,255,.7);
+  --accent:#1c7a4c; --btn:#1c7a4c; --btnTx:#ffffff; --link:#1c7a4c; --trackOn:#1c7a4c;
+  --sel:rgba(255,255,255,.72); --selSh:inset 0 0 0 .5px var(--g-rim),0 3px 10px rgba(12,34,22,.08);
+  --warn:#b95a08;
+}
+:root[data-scene="mercury"]{ --accent:#2457d6; --btn:#2457d6; --link:#2457d6; --trackOn:#2457d6; --wall:#e4e7ea; --wallTop:#e4e7ea; --scrim:rgba(222,226,230,.42) }
+:root[data-scene="photo"]{ --accent:hsl(var(--ah,220) 56% 36%); --btn:hsl(var(--ah,220) 56% 36%); --link:hsl(var(--ah,220) 56% 36%); --trackOn:hsl(var(--ah,220) 56% 36%); --wall:#e3e5e6; --wallTop:#e3e5e6 }
+
+:root[data-theme="dark"]{
+  --ink:#edf3ee; --ink2:#b3c0b9; --ink3:#84928b;
+  --line:rgba(255,255,255,.10); --wash:rgba(255,255,255,.06); --wash2:rgba(255,255,255,.10);
+  --g-panel:rgba(14,22,19,.52); --g-panel-hi:rgba(34,46,41,.66); --g-bubble:rgba(22,31,28,.84);
+  --g-me:#e8efe9; --g-me-ink:#0f1714; --g-rim:rgba(255,255,255,.16); --g-rim2:rgba(0,0,0,.4);
+  --g-shadow:0 16px 38px rgba(0,0,0,.55),0 2px 6px rgba(0,0,0,.4); --g-lift:0 8px 22px rgba(0,0,0,.4);
+  --paper:#0f1613; --pane:rgba(14,22,19,.7);
+  --float:rgba(20,29,26,.84); --ring:rgba(255,255,255,.12);
+  --floatSh:0 18px 44px rgba(0,0,0,.6),0 2px 6px rgba(0,0,0,.4);
+  --wall:#0a1210; --wallTop:#0a1210; --scrim:rgba(6,10,9,.5); --field:rgba(255,255,255,.05);
+  --accent:#5ad197; --btn:#5ad197; --btnTx:#07130d; --link:#5ad197; --trackOn:#5ad197;
+  --sel:rgba(34,46,41,.66); --selSh:inset 0 0 0 .5px var(--g-rim),0 3px 10px rgba(0,0,0,.3);
+  --warn:#f0a04b;
+}
+:root[data-theme="dark"][data-scene="mercury"]{ --accent:#7fa6ff; --btn:#7fa6ff; --btnTx:#081022; --link:#7fa6ff; --trackOn:#7fa6ff; --wall:#0d0f12; --wallTop:#0d0f12; --scrim:rgba(6,7,9,.5) }
+:root[data-theme="dark"][data-scene="photo"]{ --accent:hsl(var(--ah,220) 64% 72%); --btn:hsl(var(--ah,220) 64% 72%); --btnTx:#0b0f14; --link:hsl(var(--ah,220) 64% 72%); --trackOn:hsl(var(--ah,220) 64% 72%); --wall:#0d0f12; --wallTop:#0d0f12 }
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --ink:#edf3ee; --ink2:#b3c0b9; --ink3:#84928b;
+    --line:rgba(255,255,255,.10); --wash:rgba(255,255,255,.06); --wash2:rgba(255,255,255,.10);
+    --g-panel:rgba(14,22,19,.52); --g-panel-hi:rgba(34,46,41,.66); --g-bubble:rgba(22,31,28,.84);
+    --g-me:#e8efe9; --g-me-ink:#0f1714; --g-rim:rgba(255,255,255,.16); --g-rim2:rgba(0,0,0,.4);
+    --g-shadow:0 16px 38px rgba(0,0,0,.55),0 2px 6px rgba(0,0,0,.4); --g-lift:0 8px 22px rgba(0,0,0,.4);
+    --paper:#0f1613; --pane:rgba(14,22,19,.7);
+    --float:rgba(20,29,26,.84); --ring:rgba(255,255,255,.12);
+    --floatSh:0 18px 44px rgba(0,0,0,.6),0 2px 6px rgba(0,0,0,.4);
+    --wall:#0a1210; --wallTop:#0a1210; --scrim:rgba(6,10,9,.5); --field:rgba(255,255,255,.05);
+    --accent:#5ad197; --btn:#5ad197; --btnTx:#07130d; --link:#5ad197; --trackOn:#5ad197;
+    --sel:rgba(34,46,41,.66); --selSh:inset 0 0 0 .5px var(--g-rim),0 3px 10px rgba(0,0,0,.3);
+    --warn:#f0a04b;
+  }
+  :root:not([data-theme="light"])[data-scene="mercury"]{ --accent:#7fa6ff; --btn:#7fa6ff; --btnTx:#081022; --link:#7fa6ff; --trackOn:#7fa6ff; --wall:#0d0f12; --wallTop:#0d0f12; --scrim:rgba(6,7,9,.5) }
+  :root:not([data-theme="light"])[data-scene="photo"]{ --accent:hsl(var(--ah,220) 64% 72%); --btn:hsl(var(--ah,220) 64% 72%); --btnTx:#0b0f14; --link:hsl(var(--ah,220) 64% 72%); --trackOn:hsl(var(--ah,220) 64% 72%); --wall:#0d0f12; --wallTop:#0d0f12 }
+}
+
+/* ---------- 玻璃本身 ---------- */
+#glass{position:fixed;inset:0;width:100vw;height:100vh;z-index:-1;pointer-events:none;display:block;opacity:0;transition:opacity .5s ease}
+#glass[data-on]{opacity:1}
+/* 玻璃画出第一张之前，底下还是原来的底色；画出来以后原来那张液态银就不用了 */
+body:has(#glass[data-on]) #wall{visibility:hidden}
+/* 底色放在 html 上，body 透明：body 自己有底色的话会盖住垫在最底下的玻璃（z-index:-1 的画布在 body 的底色下面） */
+html{background:var(--wall)}
+body{background:transparent}
+
+/* 奶白磨砂片：贴在压花玻璃上的一层光滑磨砂 */
+aside{background:var(--g-panel);-webkit-backdrop-filter:blur(26px) saturate(1.35);backdrop-filter:blur(26px) saturate(1.35);
+  box-shadow:inset 0 1px 0 var(--g-rim),inset 0 0 0 .5px var(--g-rim),inset 0 -1px 0 var(--g-rim2),var(--g-shadow)}
+
+/* ---------- 聊天区：敞开的玻璃 ---------- */
+/* 这块不再是一张实心的纸：顶栏和输入框是两条磨砂片，中间直接是玻璃，消息浮在上面 */
+main#main{background:transparent;box-shadow:none;border-radius:0;overflow:visible}
+main#main>header{background:var(--g-panel);-webkit-backdrop-filter:blur(26px) saturate(1.35);backdrop-filter:blur(26px) saturate(1.35);
+  border-radius:18px;position:relative;z-index:6;
+  box-shadow:inset 0 1px 0 var(--g-rim),inset 0 0 0 .5px var(--g-rim),inset 0 -1px 0 var(--g-rim2),var(--g-shadow)}
+main#main .scroll{padding-top:18px}
+/* 输入框：一条浮着的磨砂片；它后面原来那道"渐渐变成纸"的过渡不要了 */
+.composer-wrap{background:none}
+main#main .composer{background:var(--g-panel);-webkit-backdrop-filter:blur(26px) saturate(1.35);backdrop-filter:blur(26px) saturate(1.35);
+  box-shadow:inset 0 1px 0 var(--g-rim),inset 0 0 0 .5px var(--g-rim),inset 0 -1px 0 var(--g-rim2),var(--g-shadow)}
+main#main .composer:focus-within{box-shadow:inset 0 1px 0 var(--g-rim),inset 0 0 0 1px color-mix(in srgb,var(--accent) 55%,transparent),var(--g-shadow)}
+
+/* 消息：几乎不透明的片，字永远压在干净的底上 */
+:is(body[data-kind="hub"],body[data-kind="dm"],body[data-kind="group"]) .row.mem:not(.concl) .bubble>.md{
+  background:var(--g-bubble);padding:10px 14px;box-shadow:inset 0 1px 0 var(--g-rim),inset 0 0 0 .5px var(--g-rim),var(--g-lift)}
+:is(body[data-kind="hub"],body[data-kind="dm"],body[data-kind="group"]) .row.mem:not(.concl) .col>.bline:first-of-type .bubble>.md,
+:is(body[data-kind="hub"],body[data-kind="dm"],body[data-kind="group"]) .row.mem:not(.concl) .col>.meta+.bubble>.md{border-bottom-left-radius:6px}
+:is(body[data-kind="hub"],body[data-kind="dm"],body[data-kind="group"]) .row.boss .bubble{
+  background:var(--g-me);color:var(--g-me-ink);padding:10px 14px;border-bottom-right-radius:6px;box-shadow:0 8px 22px rgba(12,34,22,.28)}
+/* 谁说的、几点：直接写在玻璃上看不清，放进一枚小磨砂签里 */
+#feed .row.mem .meta{display:inline-flex;width:fit-content;max-width:100%;background:var(--g-bubble);border-radius:999px;padding:1px 10px;margin:0 0 6px;
+  color:var(--ink2);box-shadow:inset 0 0 0 .5px var(--g-rim)}
+#feed .row.mem .meta .who{color:var(--ink)}
+main#main .typing{padding:0 0 8px 46px}
+main#main .typing>*{vertical-align:middle}
+main#main #typing{width:fit-content;margin-left:46px;padding:3px 12px;border-radius:999px;background:var(--g-bubble);color:var(--ink2);box-shadow:inset 0 0 0 .5px var(--g-rim)}
+/* 卡片：和气泡一个材质 */
+.remcard,.hcard,.ibrow,.bask.hcard{background:var(--g-bubble);box-shadow:inset 0 1px 0 var(--g-rim),inset 0 0 0 .5px var(--g-rim),var(--g-lift)}
+#feed .mmore{background:var(--g-bubble);box-shadow:inset 0 0 0 .5px var(--g-rim)}
+
+/* 设置 → 通用 → 外观：选中的那个 */
+.seg2 [data-look].on{background:var(--sel);color:var(--ink);box-shadow:var(--selSh)}
+
+/* ---------- 侧栏里的东西 ---------- */
+aside .hubcard{background:var(--g-panel-hi);box-shadow:inset 0 1px 0 var(--g-rim),inset 0 0 0 .5px var(--g-rim),0 6px 16px rgba(12,34,22,.10)}
+aside .modes{background:var(--line)}
+aside .modes button.on{background:var(--g-panel-hi)}
