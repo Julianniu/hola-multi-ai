@@ -108,7 +108,7 @@ function hand(hub: any, body: string) {
   }
   saveConv(t.conv);
   const main = settings.conclusionBy && members[settings.conclusionBy] ? settings.conclusionBy : 'system';
-  const mainName = settings.mainName || (main !== 'system' ? nameOf(main) : 'Hola');
+  const mainName = settings.mainName || 'Hola';   // 主脑在界面上的名字，没改过就叫 Hola
   const note = files.length
     ? T(`${mainName} 把它那边的记忆共享到了这里，并按「${words.join(' ')}」放进来 ${files.length} 个文件（在附件里）。之后在这里干活，都会带着这些记忆。`, `${mainName} now shares its memory with this chat and put in ${files.length} file(s) matching "${words.join(' ')}" (under 附件). Work here will carry that memory from now on.`)
     : T(`${mainName} 把它那边的记忆共享到了这里。之后在这里干活，都会带着这些记忆。${words.length ? `按「${words.join(' ')}」没有找到对得上的文件。` : ''}`, `${mainName} now shares its memory with this chat. Work here will carry that memory from now on.${words.length ? ` No file matched "${words.join(' ')}".` : ''}`);

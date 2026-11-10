@@ -242,3 +242,7 @@ body.own-ctl .splitdock>.split:not(.dock-tr) .sph{padding-right:10px}
 /* 右上角那一格还要让出窗口按钮的位置：把"新窗口打开 / 下载"两个图标收起来，名字才露得出来 */
 body.own-ctl .splitdock:not([data-n="1"])>.split.dock-tr .sph{padding-right:156px}
 body.own-ctl .splitdock:not([data-n="1"])>.split.dock-tr :is(.xopen,.xdown,#spOpen,#spDown){display:none!important}
+/* 经典对话里老板自己那句话（5.6.1，老板 2026-11-10 在 Mac 上看到："你这银色怎么有这种bug"）：原来只垫了一层 5% 的淡色，
+   后面是亮的水银时字看不清。和聊天模式一样用实心的深色气泡。 */
+main#main #feed .row.boss .bubble{background:var(--g-me);color:var(--g-me-ink);padding:10px 14px;border-bottom-right-radius:6px;box-shadow:0 8px 22px rgba(12,34,22,.28)}
+main#main #feed .row.boss .bubble a{color:inherit;text-decoration:underline}
