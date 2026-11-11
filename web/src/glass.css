@@ -291,3 +291,12 @@ main#main #feed .row.boss .bubble a{color:inherit;text-decoration:underline}
    （老板 2026-11-11 截图："这是个什么bug"；加了"玻璃质感"那一块、再加上更新记录，通用这一页就超过一屏了）。
    改成不粘：按钮老老实实排在页面最后。 */
 .setbody .dfoot{position:static}
+/* 设置页右上角的"完成"是浮着不动的，页面往下滚时右边的控件会从它底下穿过去、被盖住一角（老板 2026-11-11："你既然看到了就改呗"）。
+   让滚动区最上面那一条（40 像素以内）里的内容淡出：滚到按钮那一行之前就看不见了，像从一条磨砂边底下滑进去。
+   为了没滚的时候不吃掉标题，上面统一留 56 像素的空（Windows 桌面版本来就留着，给窗口按钮让位置）。
+   只在右上角那一块淡出试过：会切出一个方角，像坏了。 */
+.setbody{
+  padding-top:56px;
+  -webkit-mask-image:linear-gradient(to bottom,transparent 0,transparent 40px,#000 58px);
+  mask-image:linear-gradient(to bottom,transparent 0,transparent 40px,#000 58px);
+}
