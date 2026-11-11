@@ -243,7 +243,9 @@ describe('桌面版', { skip }, () => {
     await page.fill('#bUrl', siteUrl);
     await page.press('#bUrl', 'Enter');
     await page.waitForFunction((u) => document.querySelector('#bUrl').value === u, siteUrl, { timeout: 15000 });
-    await page.waitForTimeout(300);
+    // 地址栏一填上就等于这个网址了，不代表网页已经打开：等网页窗口真的到了这个网址、摆出来了再看
+    // （外壳 9 起网页窗口是第一次开网页时才造的，电脑忙的时候 0.3 秒不够；Mac 整套一起跑时在这里失败过一次）
+    for (let i = 0; i < 100; i++) { const x = await view(); if (x && x.visible && x.url === siteUrl) break; await page.waitForTimeout(100); }
     const v = await view();
     assert.ok(v && v.visible && v.width > 100 && v.height > 100 && v.url === siteUrl, JSON.stringify(v));
     await click('#openSettings');
