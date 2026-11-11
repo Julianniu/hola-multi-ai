@@ -7,12 +7,17 @@
 // - 画得吃力（连续低于每秒 20 张）先把后面的景画小一点，还不行就只在有变化时画。
 // 换景：玻璃先起一层雾（uFog），新的景准备好了再散开。
 import { CanvasTexture, LinearFilter, Mesh, OrthographicCamera, PlaneGeometry, RepeatWrapping, Scene, ShaderMaterial, Vector2, WebGLRenderer, WebGLRenderTarget } from 'three';
-import { GARDEN, GLASS, MERCURY, PEBBLE, PHOTO, VERT } from './shaders.ts';
+import { GARDEN, MERCURY, PEBBLE, PHOTO, VERT } from './shaders.ts';
 import { PLAIN } from './plain.ts';
+import { PANE } from './pane.ts';
+import { FROST_GRAIN, PEBBLE_TILE, type Texture } from './texture.ts';
 
 export type SceneName = 'mercury' | 'garden' | 'photo' | 'plain';
 export type Glass = {
-  setScene(s: SceneName): void;
+  // tex：换成这款外观以后玻璃用什么质感（在起雾换景的那一刻一起换上，不会先跳一下）
+  setScene(s: SceneName, tex?: Texture): void;
+  // 还是这款外观，只是调了质感（拖滑杆）：马上生效
+  setTexture(tex: Texture): void;
   setBusy(on: boolean): void;
   setPhoto(img: HTMLImageElement | HTMLCanvasElement | null): { hue: number; lum: number } | null;
   kick(): void;
@@ -44,7 +49,9 @@ export function pictureTone(src: CanvasImageSource): { hue: number; lum: number 
 
 const FRAG: Record<SceneName, string> = { garden: GARDEN, mercury: MERCURY, photo: PHOTO, plain: PLAIN };
 
-export function createGlass(canvas: HTMLCanvasElement, first: SceneName, resume?: { clock: number } | null): Glass | null {
+const PEBBLED: Texture = { tex: 'pebble', relief: 100, grain: 'mid', blur: 50 };
+
+export function createGlass(canvas: HTMLCanvasElement, first: SceneName, resume?: { clock: number } | null, firstTex?: Texture): Glass | null {
   let renderer: WebGLRenderer;
   try { renderer = new WebGLRenderer({ canvas, antialias: false, alpha: false, powerPreference: 'high-performance' }); } catch (_) { return null; }
   const cam = new OrthographicCamera(-1, 1, 1, -1, 0, 1), quad = new Mesh(new PlaneGeometry(2, 2)), stage = new Scene();
@@ -64,7 +71,16 @@ export function createGlass(canvas: HTMLCanvasElement, first: SceneName, resume?
     uPointer: { value: new Vector2() }, uPhoto: { value: 1 }, uPhotoAspect: { value: 1.5 }, uLum: { value: 0.5 }, tPhoto: { value: null as CanvasTexture | null },
   };
   const mats: Partial<Record<SceneName, ShaderMaterial>> = {}, ready: Partial<Record<SceneName, boolean>> = {};
-  const glassMat = mat(GLASS, { tScene: { value: sceneRT.texture }, tPebble: { value: pebbleRT.texture }, uRes: { value: new Vector2(1, 1) }, uTile: { value: 330 }, uDark: { value: U.uDark.value }, uPx: { value: 1 }, uFog: { value: 1 } });
+  const glassMat = mat(PANE, { tScene: { value: sceneRT.texture }, tPebble: { value: pebbleRT.texture }, uRes: { value: new Vector2(1, 1) }, uTile: { value: 330 }, uDark: { value: U.uDark.value }, uPx: { value: 1 }, uFog: { value: 1 },
+    uRelief: { value: 1 }, uFrost: { value: 0 }, uGrain: { value: 0 }, uBlur: { value: 1 } });
+  // 质感：tex = 现在用的；wantTex = 换景时要换上的（等雾满了、新的景上来那一刻再换）
+  let tex: Texture = firstTex || PEBBLED, wantTex: Texture | null = null, tileK = 1;
+  function useTexture(t: Texture) {
+    tex = t;
+    const g = glassMat.uniforms;
+    g.uRelief.value = t.relief / 100; g.uFrost.value = t.tex === 'frost' ? 1 : 0; g.uGrain.value = FROST_GRAIN[t.grain]; g.uBlur.value = t.blur / 50;
+    tileK = PEBBLE_TILE[t.grain]; g.uTile.value = 330 * DPR * tileK;
+  }
   let want: SceneName = first, shown: SceneName | null = null, busy = false, photo: CanvasTexture | null = null, started = false;
   // 同一种景只编译一次；先后来要的人等的是同一件事（不然后来的不等，第一次画的时候显卡现编，页面会卡半秒）
   const pending: Partial<Record<SceneName, Promise<void>>> = {};
@@ -85,7 +101,7 @@ export function createGlass(canvas: HTMLCanvasElement, first: SceneName, resume?
     renderer.setPixelRatio(1); renderer.setSize(W, H, false);
     sizeScene();
     U.uAspect.value = W / H;
-    glassMat.uniforms.uRes.value.set(W, H); glassMat.uniforms.uTile.value = 330 * DPR; glassMat.uniforms.uPx.value = DPR;
+    glassMat.uniforms.uRes.value.set(W, H); glassMat.uniforms.uTile.value = 330 * DPR * tileK; glassMat.uniforms.uPx.value = DPR;
     kick();
   }
 
@@ -106,7 +122,7 @@ export function createGlass(canvas: HTMLCanvasElement, first: SceneName, resume?
     last = now;
     // 换景：先起雾，雾满了（或者还没有任何景）再换上准备好的那个，然后散开
     const changing = shown !== want;
-    if (changing && usable(want) && (fog >= 0.999 || !shown)) { shown = want; }
+    if (changing && usable(want) && (fog >= 0.999 || !shown)) { shown = want; if (wantTex) { useTexture(wantTex); wantTex = null; } }
     const fogTo = shown === want && shown ? 0 : 1;
     fog += (fogTo - fog) * Math.min(1, dt * (fogTo ? 9 : 3.2)); if (Math.abs(fogTo - fog) < 0.004) fog = fogTo;
     const targetDark = isDark() ? 1 : 0;
@@ -148,6 +164,7 @@ export function createGlass(canvas: HTMLCanvasElement, first: SceneName, resume?
   mqDark.addEventListener('change', kick);
   themeWatch.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
   resize();
+  useTexture(tex);
 
   // 开头：烤凹凸图 → 编译玻璃和第一种景 → 从一层雾里散开
   (async () => {
@@ -163,7 +180,11 @@ export function createGlass(canvas: HTMLCanvasElement, first: SceneName, resume?
   })();
 
   return {
-    setScene(s) { want = s; if (s === 'plain') { ptr.tx = 0; ptr.ty = 0; } prepare(s); kick(); },
+    setScene(s, t) {
+      if (t) { if (s === shown && s === want) useTexture(t); else wantTex = t; }
+      want = s; if (s === 'plain') { ptr.tx = 0; ptr.ty = 0; } prepare(s); kick();
+    },
+    setTexture(t) { if (want !== shown && wantTex) wantTex = t; else useTexture(t); kick(); },
     setBusy(on) { if (busy !== on) { busy = on; kick(); } },
     setPhoto(img) {
       const old = photo;

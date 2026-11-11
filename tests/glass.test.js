@@ -45,6 +45,23 @@ describe('压花玻璃界面', () => {
     } finally { try { fs.unlinkSync(tmp); } catch (_) {} }
   });
 
+  // 5.6.1 玻璃质感（毛玻璃 / 压花、深浅、粗细、散开）：加在导出的着色器外面，靠"找到那几行换掉"。
+  // 原型那几行哪天变了，这里就换不上、选项悄悄不起作用，所以核对：每一处都正好找得到一次；深浅 = 1 时和原来的式子是同一个
+  it('玻璃质感：四处改动都接得上原型导出的着色器；纯白纯黑的景没有时间和鼠标', () => {
+    const read = (f) => fs.readFileSync(path.join(ROOT, 'web', 'src', 'glass', f), 'utf8');
+    const glass = read('shaders.ts').split('export const GLASS = `')[1].split('`;')[0];
+    const pane = read('pane.ts');
+    const steps = [...pane.matchAll(/^  \['([^'\n]+)',/gm)].map((m) => m[1]);
+    assert.equal(steps.length, 4, '四处改动：' + JSON.stringify(steps));
+    for (const a of steps) assert.equal(glass.split(a).length, 2, '导出的着色器里应该正好有一处：' + a);
+    assert.match(pane, /\(pb\.xy\*2\.0-1\.0\)\*uRelief/, '深浅是乘在凹凸上的（1 = 原样）');
+    assert.match(pane, /if \(uFrost > 0\.5\)/, '压花时不走毛玻璃那一段（不多花显卡）');
+    const plain = read('plain.ts');
+    assert.ok(!/uTime|uPointer/.test(plain.split('export const PLAIN')[1]), '纯白 / 纯黑后面那面墙不会动');
+    const look = read('look.ts');
+    for (const l of ['white', 'black', 'garden', 'light', 'dark', 'photo']) assert.match(look, new RegExp(l + ': (FROSTED|PEBBLED)'), l + ' 有默认质感');
+  });
+
   it('页面上：玻璃的样式和代码都打进了新页面；老页面不受影响；水银留了"换人画"的口子', async () => {
     const html = await (await fetch(h.base + '/')).text();
     assert.match(html, /data-scene/, '首屏就按外观定底色');

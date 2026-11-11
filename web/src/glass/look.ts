@@ -7,6 +7,8 @@
 import type { Glass, SceneName } from './engine.ts';
 import { toast, fillStills } from '../chat/util.ts';
 import { tz } from '../chat/i18n.ts';
+import { t, useStore } from '../store.ts';
+import { cleanTexture, type Texture } from './texture.ts';
 
 export type Look = 'light' | 'dark' | 'garden' | 'photo' | 'white' | 'black';
 // 5.6.1 纯白 / 纯黑：有压花玻璃，后面什么都没有，也不动（给不爱看背景的人）；界面跟着是浅色 / 深色，月亮按钮在这两款之间换
@@ -35,7 +37,7 @@ function initial(): Look {
 function remerc() { try { const M = (window as any).Merc; if (M && M.redraw) M.redraw(); fillStills(true); } catch (_) {} }
 function apply() {
   de.dataset.scene = sceneOf(look);
-  if (glass) glass.setScene(sceneOf(look));
+  if (glass) glass.setScene(sceneOf(look), texOf(look));
   remerc();
   for (const f of subs) f();
 }
@@ -46,6 +48,40 @@ export function setLook(l: Look) {
   if (PAIR[l]) setTheme(l === PAIR[l][1] ? 'dark' : 'light');
   apply();
   if (l === 'photo') loadPhoto();
+}
+
+// ---------------------------------------------------------------- 玻璃质感（每款外观各记各的）
+// 老板 2026-11-11："把这些选项开放给用户自己选"，看过原型后："就做成这种感觉吧"。
+// 默认：纯白、纯黑、绿植 = 很细的毛玻璃；浅色、深色（水银）和自己的图片 = 原来的压花。
+const FROSTED: Texture = { tex: 'frost', relief: 30, grain: 'fine', blur: 55 };
+const PEBBLED: Texture = { tex: 'pebble', relief: 100, grain: 'mid', blur: 55 };
+const TEX_DEFAULT: Record<Look, Texture> = { white: FROSTED, black: FROSTED, garden: FROSTED, light: PEBBLED, dark: PEBBLED, photo: PEBBLED };
+const TEX_KEY = 'hola.lookTex';
+let texSaved: Record<string, any> = {};
+try { const j = JSON.parse(read(TEX_KEY) || '{}'); if (j && typeof j === 'object') texSaved = j; } catch (_) {}
+function texOf(l: Look): Texture { return cleanTexture(texSaved[l], TEX_DEFAULT[l]); }
+export const getTexture = () => texOf(look);
+export function setTexture(patch: Partial<Texture>) {
+  const next = cleanTexture({ ...texOf(look), ...patch }, TEX_DEFAULT[look]);
+  texSaved[look] = next; write(TEX_KEY, JSON.stringify(texSaved));
+  if (glass) glass.setTexture(next);
+}
+export function resetTexture() {
+  delete texSaved[look]; write(TEX_KEY, JSON.stringify(texSaved));
+  if (glass) glass.setTexture(texOf(look));
+}
+// 设置 → 通用 → 玻璃质感 那一块（#glassBox，islands.tsx 放的空壳）。字按当前语言写，所以语言到了 / 换了外观都重画
+function paintGlassBox() {
+  const box = document.getElementById('glassBox');
+  if (!box) return;
+  const x = texOf(look), plain = sceneOf(look) === 'plain';
+  const seg = (attr: string, cur: string, items: [string, string][]) => `<div class="seg2">${items.map(([v, label]) => `<button type="button" data-${attr}="${v}"${v === cur ? ' class="on"' : ''}>${label}</button>`).join('')}</div>`;
+  const range = (id: string, v: number, label: string) => `<span class="grange"><input type="range" id="${id}" min="0" max="100" step="1" value="${v}" aria-label="${label}"><output for="${id}">${v}</output></span>`;
+  box.innerHTML = `<div class="grow"><span>${t('质感', 'Finish')}</span>${seg('gtex', x.tex, [['frost', t('毛玻璃', 'Frosted')], ['pebble', t('压花', 'Hammered')]])}</div>`
+    + `<div class="grow"><span>${t('纹理深浅', 'Texture strength')}</span>${range('gRelief', x.relief, t('纹理深浅', 'Texture strength'))}</div>`
+    + (x.tex === 'frost' && !plain ? `<div class="grow"><span>${t('散开多少', 'Diffusion')}</span>${range('gBlur', x.blur, t('散开多少', 'Diffusion'))}</div>` : '')
+    + `<div class="grow"><span>${t('颗粒粗细', 'Grain size')}</span>${seg('ggrain', x.grain, [['fine', t('细', 'Fine')], ['mid', t('中', 'Medium')], ['coarse', t('粗', 'Coarse')]])}</div>`
+    + `<div class="grow"><span></span><button type="button" class="btn small" data-greset>${t('恢复这款外观的默认', 'Reset for this look')}</button></div>`;
 }
 
 // ---------------------------------------------------------------- 我的图片
@@ -87,6 +123,25 @@ export async function choosePhoto(file: File): Promise<string | null> {
 function paintButtons() { document.querySelectorAll<HTMLElement>('[data-look]').forEach((b) => b.classList.toggle('on', b.dataset.look === look)); }
 function startLookUI() {
   onLook(paintButtons);
+  onLook(paintGlassBox);
+  useStore.subscribe((s, p) => { if (s.lang !== p.lang) paintGlassBox(); });
+  // 玻璃质感：点一档马上生效；拖滑杆时只改数字和玻璃，松手再整块重画（拖的时候重画会把滑杆弄丢）
+  document.addEventListener('click', (e) => {
+    const b = (e.target as Element).closest && (e.target as Element).closest<HTMLElement>('[data-gtex],[data-ggrain],[data-greset]');
+    if (!b) return;
+    if (b.dataset.greset !== undefined) resetTexture();
+    // 换质感时深浅和粗细跟着换成那种质感的常用值（压花 = 原来的样子；毛玻璃 = 很细的一层），不然换过去是一个不上不下的样子
+    else if (b.dataset.gtex) { const d = b.dataset.gtex === 'frost' ? FROSTED : PEBBLED; if (b.dataset.gtex !== texOf(look).tex) setTexture({ tex: d.tex, relief: d.relief, grain: d.grain }); }
+    else if (b.dataset.ggrain) setTexture({ grain: b.dataset.ggrain as Texture['grain'] });
+    paintGlassBox();
+  });
+  document.addEventListener('input', (e) => {
+    const el = e.target as HTMLInputElement;
+    if (!el || (el.id !== 'gRelief' && el.id !== 'gBlur')) return;
+    const v = Number(el.value);
+    setTexture(el.id === 'gRelief' ? { relief: v } : { blur: v });
+    const out = el.parentElement && el.parentElement.querySelector('output'); if (out) out.textContent = String(v);
+  });
   document.addEventListener('click', (e) => {
     const b = (e.target as Element).closest && (e.target as Element).closest<HTMLElement>('[data-look]');
     if (!b) return;
@@ -104,7 +159,10 @@ function startLookUI() {
     if (err) toast(err === 'bad image' ? tz('这张图片打不开，换一张 JPG 或 PNG 试试') : tz('图片没存上：') + err);
   });
   // 设置页是后放进页面的：它一出现就把当前选的那个标出来
-  new MutationObserver(() => { if (document.querySelector('[data-look]') && !document.querySelector('[data-look].on')) paintButtons(); }).observe(document.body, { childList: true, subtree: true });
+  new MutationObserver(() => {
+    if (document.querySelector('[data-look]') && !document.querySelector('[data-look].on')) paintButtons();
+    const gb = document.getElementById('glassBox'); if (gb && !gb.firstChild) paintGlassBox();
+  }).observe(document.body, { childList: true, subtree: true });
 }
 
 // ---------------------------------------------------------------- 开始
@@ -128,7 +186,7 @@ export function bootLook() {
       const wall = document.getElementById('wall');
       (wall && wall.parentNode ? wall.parentNode : document.body).insertBefore(canvas, wall ? wall.nextSibling : document.body.firstChild);
       const sw = (window as any).__holaSwap;
-      const g = createGlass(canvas, sceneOf(look), sw && sw.scene === sceneOf(look) && sw.theme === themeNow() && typeof sw.clock === 'number' ? { clock: sw.clock } : null);
+      const g = createGlass(canvas, sceneOf(look), sw && sw.scene === sceneOf(look) && sw.theme === themeNow() && typeof sw.clock === 'number' ? { clock: sw.clock } : null, texOf(look));
       if (!g) { canvas.remove(); return; }
       glass = g;
       de.dataset.glass = '1';

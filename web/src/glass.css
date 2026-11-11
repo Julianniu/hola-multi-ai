@@ -275,3 +275,14 @@ main#main #feed .row.boss .bubble a{color:inherit;text-decoration:underline}
 /* 外观现在六个：排成三列两行 */
 .seg2.look4{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;height:auto}
 .seg2.look4 button{min-height:32px}
+
+/* 设置 → 通用 → 玻璃质感（5.6.1）：一行一项，名字在左、控件在右 */
+#glassBox{display:flex;flex-direction:column;gap:10px;margin-top:10px}
+#glassBox .grow{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:34px}
+#glassBox .grow>span:first-child{font-size:13.5px;color:var(--ink2);flex:none}
+#glassBox .seg2{flex:none}
+#glassBox .seg2 button.on{background:var(--sel);color:var(--ink);box-shadow:var(--selSh)}
+#glassBox .grange{display:flex;align-items:center;gap:10px;width:300px;max-width:62%}
+#glassBox .grange input{flex:1;min-width:0;accent-color:var(--accent)}
+#glassBox .grange output{min-width:2.2em;text-align:right;font-variant-numeric:tabular-nums;font-size:13px;font-weight:600;color:var(--ink)}
+#glassBox .btn.small{margin-top:0}
