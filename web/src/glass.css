@@ -286,3 +286,8 @@ main#main #feed .row.boss .bubble a{color:inherit;text-decoration:underline}
 #glassBox .grange input{flex:1;min-width:0;accent-color:var(--accent)}
 #glassBox .grange output{min-width:2.2em;text-align:right;font-variant-numeric:tabular-nums;font-size:13px;font-weight:600;color:var(--ink)}
 #glassBox .btn.small{margin-top:0}
+/* 设置 → 通用 最下面那两个按钮（重新检查队友 / 退出 Hola）：原来是"粘在底边"的，靠一条纸色渐变盖住下面滚过去的字；
+   换成玻璃以后那条渐变去掉了（上面 .setbody .dfoot{background:none}），页面一长，字就从按钮底下透出来叠在一起
+   （老板 2026-11-11 截图："这是个什么bug"；加了"玻璃质感"那一块、再加上更新记录，通用这一页就超过一屏了）。
+   改成不粘：按钮老老实实排在页面最后。 */
+.setbody .dfoot{position:static}
