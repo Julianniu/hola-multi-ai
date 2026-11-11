@@ -209,13 +209,16 @@ function openBrowser(){
 }
 function webState(s){
   if(!s) return;
-  webHasPage=!!s.url&&s.url!=='about:blank';
+  // 每个对话各开各的（panes.ts）：这个网页是别的对话里开的，在这个对话里就当作还没打开
+  const foreign=!!(window.__holaPanes&&window.__holaPanes.note&&window.__holaPanes.note(s));
+  webHasPage=!!s.url&&s.url!=='about:blank'&&!foreign;
   if(document.activeElement!==$('#bUrl')) $('#bUrl').value=webHasPage?s.url:'';
-  $('#bBack').disabled=!s.canBack; $('#bFwd').disabled=!s.canForward;
-  $('#spBar').classList.toggle('loading',!!s.loading);
-  if(s.error==='blocked') toast('内置浏览器不打开本机地址和本地文件');
+  $('#bBack').disabled=foreign||!s.canBack; $('#bFwd').disabled=foreign||!s.canForward; $('#bReload').disabled=foreign;
+  $('#spBar').classList.toggle('loading',!!s.loading&&!foreign);
+  if(foreign){}
+  else if(s.error==='blocked') toast('内置浏览器不打开本机地址和本地文件');
   else if(s.error) toast('打不开这个网页');
-  if(s.reveal&&!webOn) openBrowser(); else syncWeb();
+  if(s.reveal&&!webOn&&(!window.__holaPanes||window.__holaPanes.here(((S.browser||{}).driver||{}).conv))) openBrowser(); else syncWeb();
 }
 // 谁正在用浏览器、谁在等你点头
 function renderBrowser(){
@@ -230,7 +233,7 @@ function renderBrowser(){
   $('#bAsks').innerHTML=asksElsewhere().map(a=>`<div class="bask" data-id="${esc(a.id)}"><div class="bq"><b data-raw>${esc(a.name)}</b> <span>${a.kind==='mcp'?t('想用外部工具'):a.kind==='cli'?t('想用飞书 / 钉钉命令改东西'):t('想在内置浏览器里操作')}</span></div><div class="bd" data-raw>${esc(a.detail)}</div>${a.convTitle?`<div class="bc"><span>来自对话</span> <span data-raw>${esc(a.convTitle)}</span></div>`:''}<div class="bb"><button class="btn pri" data-bans="once">允许</button><button class="btn" data-bans="conv">这个对话都允许</button><button class="btn" data-bans="no">不允许</button></div></div>`).join('');
   $('#bAsks').querySelectorAll('[data-bans]').forEach(btn=>btn.onclick=()=>{ btn.closest('.bask').classList.add('done'); api('browser/answer',{id:btn.closest('.bask').dataset.id,answer:btn.dataset.bans}) });
   // 队友要点网页了：把浏览器打开，让你看到它要点的是哪个网页
-  if(asks.some(a=>a.kind!=='mcp'&&a.kind!=='cli')&&!webOn) openBrowser();
+  if(asks.some(a=>a.kind!=='mcp'&&a.kind!=='cli'&&(!window.__holaPanes||window.__holaPanes.here(a.conv)))&&!webOn) openBrowser();
 }
 // 1.2 起直接发送由主脑回答：第一次打开时提示一下新用法
 /* 新页面："新的用法"提示条由 React 画 */
@@ -353,10 +356,11 @@ if(BR){
   $('#browserBtn').hidden=false; $('#sBrowserField').hidden=false;
   $('#browserBtn').onclick=()=>webOn&&!$('#split').hidden?closePreview():openBrowser();
   $('#bClose').onclick=closePreview;
-  $('#bBack').onclick=()=>BR.back().then(webState);
-  $('#bFwd').onclick=()=>BR.forward().then(webState);
-  $('#bReload').onclick=()=>BR.reload().then(webState);
-  $('#bUrl').onkeydown=e=>{ if(e.key==='Enter'&&e.target.value.trim()){ e.preventDefault(); BR.open(e.target.value.trim()).then(webState); e.target.blur() } };
+  const mine=()=>{ if(window.__holaPanes&&window.__holaPanes.claim) window.__holaPanes.claim() };   // 老板自己开的网页归当前对话
+  $('#bBack').onclick=()=>{ mine(); BR.back().then(webState) };
+  $('#bFwd').onclick=()=>{ mine(); BR.forward().then(webState) };
+  $('#bReload').onclick=()=>{ mine(); BR.reload().then(webState) };
+  $('#bUrl').onkeydown=e=>{ if(e.key==='Enter'&&e.target.value.trim()){ e.preventDefault(); mine(); BR.open(e.target.value.trim()).then(webState); e.target.blur() } };
   $('#bUrl').onfocus=e=>e.target.select();
   BR.onState(webState);
   BR.state().then(webState);
