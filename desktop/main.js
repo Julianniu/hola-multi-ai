@@ -116,7 +116,9 @@ if (!app.requestSingleInstanceLock()) {
   }
 
   app.on('window-all-closed', () => app.quit());
-  app.on('before-quit', () => { quitting = true; try { if (browser && browser.flush) browser.flush(); } catch (_) {} });
+  // 页面记在 localStorage 里的东西（各个对话右边开着什么等）平时隔几秒才写硬盘：退出前写一次
+  const flushPage = () => { try { if (win && !win.isDestroyed()) win.webContents.session.flushStorageData(); } catch (_) {} };
+  app.on('before-quit', () => { quitting = true; flushPage(); try { if (browser && browser.flush) browser.flush(); } catch (_) {} });
   // 设置里点"退出 Hola"时后台直接结束进程：顺手把托盘图标收掉，免得右下角留个点不动的空图标
   process.on('exit', () => { try { if (tray) tray.destroy(); } catch (_) {} });
 
@@ -194,6 +196,7 @@ span{font-size:12px;letter-spacing:.2em;color:${c.ink3}}
     quitting = true;
     if (tray) { tray.destroy(); tray = null; }
     try { if (browser && browser.flush) await browser.flush(); } catch (_) {}   // 内置浏览器的登录先落盘
+    flushPage();
     try { if (baseUrl) await fetch(baseUrl + '/api/quit', { method: 'POST', headers: { 'X-Hola': '1', 'Content-Type': 'application/json' }, body: '{}', signal: AbortSignal.timeout(2000) }); } catch (_) {}
     setTimeout(() => app.exit(0), 1500);
   }
@@ -306,18 +309,21 @@ span{font-size:12px;letter-spacing:.2em;color:${c.ink3}}
   });
   ipcMain.handle('hola:browser', async (e, a) => {
     if (!browser || !fromMain(e) || !a) return null;
+    // 外壳 9：每个对话一间浏览器。页面换对话时说一声（room），之后老板的操作都落在这一间上
+    if (a.op === 'room') return browser.show(String(a.key || ''));
+    const b = browser.room(browser.current());   // 开网页要等一会儿：等的时候老板换了对话，回的还是原来那一间的状态
     if (a.op === 'open') {
       // 老板在地址栏里输的：像网址就打开，不像就用必应搜一下
       let u = String(a.url || '').trim();
-      if (!u) return browser.state();
+      if (!u) return b.state();
       if (!/^https?:\/\//i.test(u)) u = /^[^\s/]+\.[a-z]{2,}(\/|$|:)/i.test(u) ? 'https://' + u : 'https://www.bing.com/search?q=' + encodeURIComponent(u);
-      const r = await browser.navigate(u);
-      return { ...browser.state(), error: r.error };
+      const r = await b.navigate(u);
+      return { ...b.state(), error: r.error };
     }
-    if (a.op === 'back') browser.back();
-    else if (a.op === 'forward') browser.forward();
-    else if (a.op === 'reload') browser.reload();
-    return browser.state();
+    if (a.op === 'back') b.back();
+    else if (a.op === 'forward') b.forward();
+    else if (a.op === 'reload') b.reload();
+    return b.state();
   });
 
   app.whenReady().then(async () => {

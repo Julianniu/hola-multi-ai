@@ -4,7 +4,7 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('holaDesktop', {
-  shell: 8, // 8 起分屏能多开浏览器（browser.tab）；7 起有密码保存器（vault）、透明底的托盘图标； 6.0 起编程模式有完整终端（node-pty）； 外壳能力的版本：1.1 起有标题栏和内置浏览器；2.0 起有托盘和页面画的更新提示；3.0 起设置里能手动检查更新；3.2 起能弹出选文件夹的窗口
+  shell: 9, // 9 起每个对话一间自己的内置浏览器（browser.room），换对话时多开的格子不关； 8 起分屏能多开浏览器（browser.tab）；7 起有密码保存器（vault）、透明底的托盘图标； 6.0 起编程模式有完整终端（node-pty）； 外壳能力的版本：1.1 起有标题栏和内置浏览器；2.0 起有托盘和页面画的更新提示；3.0 起设置里能手动检查更新；3.2 起能弹出选文件夹的窗口
   pickFolder: (start) => ipcRenderer.invoke('hola:pick-folder', start ? String(start) : ''),
   // 外壳 3.0 起：设置里的"检查更新"。check() 返回最后的结果；检查、下载的过程通过 onProgress 推过来
   // 外壳 3.0 起（Windows）：窗口按钮由页面自己画（右上角的玻璃胶囊），通过这里最小化 / 最大化 / 关闭（关闭 = 缩到托盘）
@@ -51,6 +51,8 @@ contextBridge.exposeInMainWorld('holaDesktop', {
     },
     // 告诉外壳浏览器区域在窗口里的位置（外壳把真正的网页摆在那儿）；null = 收起
     setBounds: (rect) => ipcRenderer.send('hola:browser-bounds', rect),
+    // 外壳 9：换对话了，现在看的是这一间（key = 对话的编号）；返回这一间现在的状态
+    room: (key) => ipcRenderer.invoke('hola:browser', { op: 'room', key: String(key || '') }),
     open: (url) => ipcRenderer.invoke('hola:browser', { op: 'open', url: String(url) }),
     back: () => ipcRenderer.invoke('hola:browser', { op: 'back' }),
     forward: () => ipcRenderer.invoke('hola:browser', { op: 'forward' }),

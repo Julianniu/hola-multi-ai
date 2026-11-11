@@ -46,15 +46,25 @@ function createBrowser(getWin, vault) {
     ses.cookies.set(d).catch(() => {});
   });
 
-  let view = null, shown = false;
-  const state = () => {
-    if (!view) return { url: '', title: '', loading: false, canBack: false, canForward: false };
-    const wc = view.webContents, h = wc.navigationHistory;
-    return { url: wc.getURL(), title: wc.getTitle(), loading: wc.isLoading(), canBack: h.canGoBack(), canForward: h.canGoForward() };
-  };
-  const send = (extra) => { const w = getWin(); if (w && !w.isDestroyed()) w.webContents.send('hola:browser-state', { ...state(), ...extra }); };
+  // ---- 每个对话一间（外壳 9，老板 2026-11-11："当前打开的内置浏览器，文件什么的，只能继承在当前对话。新对话打开的窗户，也不能影响之前对话的框"）：
+  // 第一格的浏览器不再是全应用共用一个网页窗口，而是每个对话各有一个（用到时才造）：各有各的网页、前进后退、滚到哪、填了什么。
+  // 页面换对话时告诉外壳现在看的是哪一间（show）；队友用的是它那个对话的那一间（room(key)），老板在别的对话里看不到、也不受影响。
+  // 没换过间的老程序一直在 '' 这一间里，和以前一样。
+  // 所有网页窗口（各间 + 多开的格子）加起来最多 MAX_VIEWS 个：再要新的，就把最久没用、这会儿没摆出来的那个关掉
+  // （页面记着它的网址，回来时重新打开）。
+  const rooms = new Map();   // key → { view, used }
+  const tabs = new Map();    // 多开的格子：id → { view, used }
+  const MAX_VIEWS = 8;
+  let cur = '', shown = false;   // 现在摆出来的是哪一间；它摆出来了没有
+  const okKey = (k) => (typeof k === 'string' && /^[\w.-]{0,80}$/.test(k) ? k : '');
+  const alive = (v) => { try { return !!v && !!v.webContents && !v.webContents.isDestroyed(); } catch (_) { return false; } };
+  const EMPTY = { url: '', title: '', loading: false, canBack: false, canForward: false };
+  const stateOf = (v) => { const wc = v.webContents, h = wc.navigationHistory; return { url: wc.getURL(), title: wc.getTitle(), loading: wc.isLoading(), canBack: h.canGoBack(), canForward: h.canGoForward() }; };
+  const roomView = (key) => { const r = rooms.get(key); return r && alive(r.view) ? r.view : null; };
+  const state = (key) => { const v = roomView(key); return { ...(v ? stateOf(v) : EMPTY), room: key }; };
+  const send = (key, extra) => { const w = getWin(); if (w && !w.isDestroyed()) w.webContents.send('hola:browser-state', { ...state(key), ...extra }); };
 
-  // 造一个网页窗口（第一个和多开的都用它）：onChange = 网页有变化时告诉 Hola 的页面
+  // 造一个网页窗口（各间和多开的都用它）：onChange = 网页有变化时告诉 Hola 的页面
   function makeView(onChange) {
     const v = new WebContentsView({ webPreferences: { partition: 'persist:hola-browser', preload: path.join(__dirname, 'browser-preload.js'), sandbox: true, contextIsolation: true, nodeIntegration: false, spellcheck: false, backgroundThrottling: false } });
     v.setBackgroundColor('#ffffff');
@@ -71,30 +81,48 @@ function createBrowser(getWin, vault) {
     if (w) w.contentView.addChildView(v);
     return v;
   }
-  function ensure() {
-    if (view && !view.webContents.isDestroyed()) return view;
-    view = makeView(() => send());
-    return view;
+  function destroy(v) {
+    try { const w = getWin(); if (w && !w.isDestroyed()) w.contentView.removeChildView(v); } catch (_) {}
+    try { v.webContents.close(); } catch (_) {}
+  }
+  // 要造新的网页窗口之前：满了就关掉最久没用、没摆出来的那个。腾不出来返回 false
+  function makeRoomFor() {
+    const live = [];
+    for (const [k, r] of rooms) { if (alive(r.view)) live.push({ map: rooms, k, r }); else rooms.delete(k); }
+    for (const [k, r] of tabs) { if (alive(r.view)) live.push({ map: tabs, k, r }); else tabs.delete(k); }
+    if (live.length < MAX_VIEWS) return true;
+    const cand = live.filter((x) => !(x.map === rooms && x.k === cur) && !x.r.view.getVisible()).sort((a, b) => a.r.used - b.r.used)[0];
+    if (!cand) return false;
+    cand.map.delete(cand.k);
+    destroy(cand.r.view);
+    return true;
+  }
+  function ensure(key) {
+    const old = rooms.get(key);
+    if (old && alive(old.view)) { old.used = Date.now(); return old.view; }
+    makeRoomFor();   // 腾不出来也照样造：正要用的这一间不能没有
+    const r = { view: makeView(() => send(key)), used: Date.now() };
+    rooms.set(key, r);
+    return r.view;
   }
 
   // ---- 多开（外壳 8，老板 2026-11-10："内置浏览器，还有文件，是不是可以双开……三开四开都是有可能的"）：
-  // 分屏里多出来的浏览器格子，每格一个自己的网页窗口，和第一个共用同一份登录。队友用的始终是第一个。
-  const tabs = new Map();
-  const TAB_MAX = 3;
-  const stateOf = (v) => { const wc = v.webContents, h = wc.navigationHistory; return { url: wc.getURL(), title: wc.getTitle(), loading: wc.isLoading(), canBack: h.canGoBack(), canForward: h.canGoForward() }; };
-  const tabState = (id) => { const v = tabs.get(id); return v && !v.webContents.isDestroyed() ? stateOf(v) : { url: '', title: '', loading: false, canBack: false, canForward: false }; };
+  // 分屏里多出来的浏览器格子，每格一个自己的网页窗口，和各间共用同一份登录。队友用的始终是对话的那一间。
+  // 外壳 9 起：换对话时页面只把它们收起（setBounds null），不关；回来还是原来那个网页窗口。
+  const tabView = (id) => { const t = tabs.get(id); return t && alive(t.view) ? t.view : null; };
+  const tabState = (id) => { const v = tabView(id); return v ? stateOf(v) : { ...EMPTY }; };
   const tabSend = (id) => { const w = getWin(); if (w && !w.isDestroyed()) w.webContents.send('hola:browser-tab-state', { id, ...tabState(id) }); };
   function tabEnsure(id) {
     id = String(id || '');
     if (!/^[a-z0-9]{1,16}$/i.test(id)) return null;
     const old = tabs.get(id);
-    if (old && !old.webContents.isDestroyed()) return old;
-    if (tabs.size >= TAB_MAX) return null;
-    const v = makeView(() => tabSend(id));
-    tabs.set(id, v);
-    return v;
+    if (old && alive(old.view)) { old.used = Date.now(); return old.view; }
+    if (!makeRoomFor()) return null;
+    const t = { view: makeView(() => tabSend(id)), used: Date.now() };
+    tabs.set(id, t);
+    return t.view;
   }
-  const ours = (wc) => (!!view && !view.webContents.isDestroyed() && wc === view.webContents) || [...tabs.values()].some((v) => !v.webContents.isDestroyed() && v.webContents === wc);
+  const ours = (wc) => [...rooms.values(), ...tabs.values()].some((r) => alive(r.view) && r.view.webContents === wc);
 
   // ---- 密码保存器：只认内置浏览器最外层网页发来的话，网站是哪个看它的真实地址
   const WANT = app.isPackaged ? '' : ALLOW;
@@ -126,18 +154,78 @@ function createBrowser(getWin, vault) {
     ipcMain.on('hola:vault-gone', (e) => { if (fromPage(e)) offer(); });
   }
 
-  // 等网页加载完（最多 ms 毫秒）
-  async function waitIdle(ms) {
-    const wc = ensure().webContents;
-    const end = Date.now() + (ms || 10000);
-    await new Promise((r) => setTimeout(r, 150));
-    while (wc.isLoading() && Date.now() < end) await new Promise((r) => setTimeout(r, 100));
+  // 一间浏览器的全部动作（老板的地址栏和队友的工具都走这里）
+  function api(key) {
+    const wc = () => ensure(key).webContents;
+    return {
+      key,
+      state: () => state(key),
+      // 让 Hola 页面把浏览器分屏打开（队友打开网页时，老板能看到它在干什么）；老板这会儿看的不是这一间，页面不会理
+      reveal() { if (!(shown && cur === key)) send(key, { reveal: true }); },
+      async navigate(url) {
+        if (!allowed(url) || !/^https?:/i.test(url)) return { error: 'blocked' };
+        const w = wc();
+        try { await Promise.race([w.loadURL(url), new Promise((r) => setTimeout(r, 20000))]); }
+        catch (e) { if (!/ERR_ABORTED/.test(String(e && e.message))) return { error: String(e && e.message || e) }; }
+        return {};
+      },
+      back() { const h = wc().navigationHistory; if (h.canGoBack()) h.goBack(); },
+      forward() { const h = wc().navigationHistory; if (h.canGoForward()) h.goForward(); },
+      reload() { wc().reload(); },
+      // 等网页加载完（最多 ms 毫秒）
+      async waitIdle(ms) {
+        const w = wc();
+        const end = Date.now() + (ms || 10000);
+        await new Promise((r) => setTimeout(r, 150));
+        while (!w.isDestroyed() && w.isLoading() && Date.now() < end) await new Promise((r) => setTimeout(r, 100));
+      },
+      exec(js) { return wc().executeJavaScript(js, true); },
+      // 用真实的鼠标事件点一下（坐标是网页里的位置）
+      click(x, y) {
+        const w = wc();
+        x = Math.round(x); y = Math.round(y);
+        w.sendInputEvent({ type: 'mouseMove', x, y });
+        w.sendInputEvent({ type: 'mouseDown', x, y, button: 'left', clickCount: 1 });
+        w.sendInputEvent({ type: 'mouseUp', x, y, button: 'left', clickCount: 1 });
+      },
+      insertText(t) { return wc().insertText(String(t)); },
+      pressEnter() {
+        const w = wc();
+        w.sendInputEvent({ type: 'keyDown', keyCode: 'Enter' });
+        w.sendInputEvent({ type: 'char', keyCode: '\r' });
+        w.sendInputEvent({ type: 'keyUp', keyCode: 'Enter' });
+      },
+      // 截图：太宽的缩到 1280，存成 JPEG，省得发给队友时太大
+      async capture() {
+        const img = await wc().capturePage(undefined, { stayHidden: true });
+        if (img.isEmpty()) return null;
+        const s = img.getSize();
+        const out = s.width > 1280 ? img.resize({ width: 1280 }) : img;
+        return { data: out.toJPEG(75).toString('base64'), mimeType: 'image/jpeg', width: out.getSize().width, height: out.getSize().height };
+      },
+    };
   }
+  const now = () => api(cur);   // 不说哪一间的（老程序、老板的地址栏）：就是现在摆出来的这一间
 
   return {
     v: 1,
     allowed,
-    state,
+    state: () => state(cur),
+    // 外壳 9：每个对话一间
+    room: (key) => api(okKey(key)),
+    current: () => cur,
+    // 页面换对话了：把原来那间收起，之后的摆放和老板的操作都落在新的这一间上
+    show(key) {
+      key = okKey(key);
+      if (key !== cur) {
+        const old = roomView(cur);
+        if (old) old.setVisible(false);
+        cur = key; shown = false;
+        const r = rooms.get(key);
+        if (r) r.used = Date.now();
+      }
+      return state(key);
+    },
     // 多开的浏览器格子（外壳 8）
     tab: {
       state: tabState,
@@ -149,23 +237,23 @@ function createBrowser(getWin, vault) {
         catch (e) { if (!/ERR_ABORTED/.test(String(e && e.message))) return { error: String(e && e.message || e) }; }
         return {};
       },
-      back(id) { const v = tabs.get(id); if (v && v.webContents.navigationHistory.canGoBack()) v.webContents.navigationHistory.goBack(); },
-      forward(id) { const v = tabs.get(id); if (v && v.webContents.navigationHistory.canGoForward()) v.webContents.navigationHistory.goForward(); },
-      reload(id) { const v = tabs.get(id); if (v) v.webContents.reload(); },
+      back(id) { const v = tabView(id); if (v && v.webContents.navigationHistory.canGoBack()) v.webContents.navigationHistory.goBack(); },
+      forward(id) { const v = tabView(id); if (v && v.webContents.navigationHistory.canGoForward()) v.webContents.navigationHistory.goForward(); },
+      reload(id) { const v = tabView(id); if (v) v.webContents.reload(); },
       setBounds(id, rect, zoom) {
-        const v = tabs.get(id);
-        if (!v || v.webContents.isDestroyed()) return;
+        const v = tabView(id);
+        if (!v) return;
         if (!rect) { v.setVisible(false); return; }
         const z = zoom || 1, n = (x) => Math.max(0, Math.round(Number(x) * z || 0));
         v.setBounds({ x: n(rect.x), y: n(rect.y), width: Math.max(1, n(rect.width)), height: Math.max(1, n(rect.height)) });
         v.setVisible(true);
+        tabs.get(id).used = Date.now();
       },
       close(id) {
-        const v = tabs.get(id);
-        if (!v) return;
+        const t = tabs.get(id);
+        if (!t) return;
         tabs.delete(id);
-        try { const w = getWin(); if (w && !w.isDestroyed()) w.contentView.removeChildView(v); } catch (_) {}
-        try { v.webContents.close(); } catch (_) {}
+        destroy(t.view);
       },
     },
     // 退出前把 Cookie 写进硬盘
@@ -178,52 +266,26 @@ function createBrowser(getWin, vault) {
       if (a === 'never') return vault.never(p.origin);
       return { ok: true };
     },
-    // 分屏里浏览器区域的位置（页面坐标）；null = 收起。zoom：Hola 页面自己的缩放
+    // 分屏里浏览器区域的位置（页面坐标）；null = 收起。zoom：Hola 页面自己的缩放。落在现在这一间上；这一间还没开过网页就没有东西可摆
     setBounds(rect, zoom) {
-      const v = ensure();
-      if (!rect) { shown = false; v.setVisible(false); return; }
+      const v = roomView(cur);
+      if (!rect || !v) { shown = false; if (v) v.setVisible(false); return; }
       const z = zoom || 1, n = (x) => Math.max(0, Math.round(Number(x) * z || 0));
       v.setBounds({ x: n(rect.x), y: n(rect.y), width: Math.max(1, n(rect.width)), height: Math.max(1, n(rect.height)) });
       shown = true;
       v.setVisible(true);
     },
-    // 让 Hola 页面把浏览器分屏打开（队友打开网页时，老板能看到它在干什么）
-    reveal() { if (!shown) send({ reveal: true }); },
-    async navigate(url) {
-      if (!allowed(url) || !/^https?:/i.test(url)) return { error: 'blocked' };
-      const wc = ensure().webContents;
-      try { await Promise.race([wc.loadURL(url), new Promise((r) => setTimeout(r, 20000))]); }
-      catch (e) { if (!/ERR_ABORTED/.test(String(e && e.message))) return { error: String(e && e.message || e) }; }
-      return {};
-    },
-    back() { const h = ensure().webContents.navigationHistory; if (h.canGoBack()) h.goBack(); },
-    forward() { const h = ensure().webContents.navigationHistory; if (h.canGoForward()) h.goForward(); },
-    reload() { ensure().webContents.reload(); },
-    waitIdle,
-    exec(js) { return ensure().webContents.executeJavaScript(js, true); },
-    // 用真实的鼠标事件点一下（坐标是网页里的位置）
-    click(x, y) {
-      const wc = ensure().webContents;
-      x = Math.round(x); y = Math.round(y);
-      wc.sendInputEvent({ type: 'mouseMove', x, y });
-      wc.sendInputEvent({ type: 'mouseDown', x, y, button: 'left', clickCount: 1 });
-      wc.sendInputEvent({ type: 'mouseUp', x, y, button: 'left', clickCount: 1 });
-    },
-    insertText(t) { return ensure().webContents.insertText(String(t)); },
-    pressEnter() {
-      const wc = ensure().webContents;
-      wc.sendInputEvent({ type: 'keyDown', keyCode: 'Enter' });
-      wc.sendInputEvent({ type: 'char', keyCode: '\r' });
-      wc.sendInputEvent({ type: 'keyUp', keyCode: 'Enter' });
-    },
-    // 截图：太宽的缩到 1280，存成 JPEG，省得发给队友时太大
-    async capture() {
-      const img = await ensure().webContents.capturePage(undefined, { stayHidden: true });
-      if (img.isEmpty()) return null;
-      const s = img.getSize();
-      const out = s.width > 1280 ? img.resize({ width: 1280 }) : img;
-      return { data: out.toJPEG(75).toString('base64'), mimeType: 'image/jpeg', width: out.getSize().width, height: out.getSize().height };
-    },
+    reveal: () => now().reveal(),
+    navigate: (url) => now().navigate(url),
+    back: () => now().back(),
+    forward: () => now().forward(),
+    reload: () => now().reload(),
+    waitIdle: (ms) => now().waitIdle(ms),
+    exec: (js) => now().exec(js),
+    click: (x, y) => now().click(x, y),
+    insertText: (t) => now().insertText(t),
+    pressEnter: () => now().pressEnter(),
+    capture: () => now().capture(),
   };
 }
 

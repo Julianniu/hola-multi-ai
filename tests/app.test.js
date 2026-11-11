@@ -264,6 +264,9 @@ describe('桌面版', { skip }, () => {
   it('内置浏览器给队友用：打开、读、截图；点击和输入先问老板；一次只给一位队友用；运行结束通行证作废', async () => {
     const siteUrl = `http://127.0.0.1:${site.address().port}/`;
     const conv = await page.evaluate(async () => (await api('conv/new', {})).id);
+    // 外壳 9 起每个对话一间浏览器：老板看着这个对话，才看得到队友在它那一间里干什么
+    await page.evaluate((c) => openConv(c), conv);
+    await page.waitForFunction((c) => S.cur === c && !!S.conv, conv);
     // 在 Hola 后台里给队友发一张通行证（跟真的运行时一样）。lib 用后台自己加载的那份（安装版在 resources\\app 里）
     const issue = (memberId, name) => app.evaluate((_, a) => {
       const req = process.mainModule.require;

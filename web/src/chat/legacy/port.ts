@@ -210,7 +210,10 @@ function openBrowser(){
 function webState(s){
   if(!s) return;
   // 每个对话各开各的（panes.ts）：这个网页是别的对话里开的，在这个对话里就当作还没打开
-  const foreign=!!(window.__holaPanes&&window.__holaPanes.note&&window.__holaPanes.note(s));
+  // 外壳 9 起每个对话一间浏览器：别的对话那一间的动静（队友在那边用）这里不用管
+  const noted=window.__holaPanes&&window.__holaPanes.note?window.__holaPanes.note(s):false;
+  if(noted==='skip') return;
+  const foreign=noted===true;
   webHasPage=!!s.url&&s.url!=='about:blank'&&!foreign;
   if(document.activeElement!==$('#bUrl')) $('#bUrl').value=webHasPage?s.url:'';
   $('#bBack').disabled=foreign||!s.canBack; $('#bFwd').disabled=foreign||!s.canForward; $('#bReload').disabled=foreign;
@@ -218,13 +221,14 @@ function webState(s){
   if(foreign){}
   else if(s.error==='blocked') toast('内置浏览器不打开本机地址和本地文件');
   else if(s.error) toast('打不开这个网页');
-  if(s.reveal&&!webOn&&(!window.__holaPanes||window.__holaPanes.here(((S.browser||{}).driver||{}).conv))) openBrowser(); else syncWeb();
+  if(s.reveal&&!webOn&&(!window.__holaPanes||window.__holaPanes.rooms()||window.__holaPanes.here(((S.browser||{}).driver||{}).conv))) openBrowser(); else syncWeb();
 }
 // 谁正在用浏览器、谁在等你点头
 function renderBrowser(){
   const b=S.browser||{};
-  const d=b.driver;
-  $('#bDriver').hidden=!d;
+  // 每个对话一间浏览器时（外壳 9）：只写当前对话这一间谁正在用，队友在别的对话里用它那一间不算
+  const d=window.__holaPanes&&window.__holaPanes.driverNow?window.__holaPanes.driverNow():b.driver;
+  $('#bDriver').hidden=!d||!!(window.__holaPanes&&!window.__holaPanes.driverHere());
   if(d) $('#bDriver').textContent=window.HOLA_LANG==='en'?`${d.name} is using it`:`${d.name} 正在用`;
   const asks=b.asks||[];
   if(asks.length>webAsks&&!document.hasFocus()&&window.holaDesktop&&window.holaDesktop.attention) window.holaDesktop.attention();
