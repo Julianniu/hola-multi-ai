@@ -178,3 +178,5 @@ export function toast(text: string) {
   e.textContent = tz(text); e.classList.add('show');
   clearTimeout((e as any)._t); (e as any)._t = setTimeout(() => e!.classList.remove('show'), 2200);
 }
+// 5.7.2 飞书助手 / 钉钉助手：放外部消息的那两个对话的名字
+export const assistName = (ch: string) => tz(ch === 'feishu' ? '飞书助手' : '钉钉助手');

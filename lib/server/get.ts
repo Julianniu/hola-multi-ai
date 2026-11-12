@@ -126,7 +126,7 @@ export async function handleGet(req: any, res: any, url: URL, json: (o: any, cod
     if (url.pathname === '/api/search') {
       const hits = searchDb.search(url.searchParams.get('q') || '', +(url.searchParams.get('limit') || 30));
       if (hits === null) return done({ available: false, results: [] });
-      return done({ available: true, results: hits.map((h) => { const c = convs.get(h.conv); return c ? { ...h, title: c.title, kind: c.kind || '', parent: c.parent || '', peer: c.peer || '' } : null; }).filter(Boolean) });
+      return done({ available: true, results: hits.map((h) => { const c = convs.get(h.conv); return c ? { ...h, title: c.title, kind: c.kind || '', parent: c.parent || '', peer: c.peer || '', channel: c.channel || '' } : null; }).filter(Boolean) });
     }
     // 5.1.12 设置 → 用量：每天每位队友用了多少 token、花了多少钱（从所有对话的消息里现算，含派出去的活和会议）
     if (url.pathname === '/api/usage') {

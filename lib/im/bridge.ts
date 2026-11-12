@@ -1,5 +1,5 @@
 // Hola · 飞书桥：让 Hola 住进老板的飞书。老板不在电脑前，也能在手机上找 Hola 办事。
-// - 老板在飞书里私聊 Hola 机器人 = 在主脑私聊里说话（同一套规矩：开工确认、拍板、插话改计划都照旧）
+// - 老板在飞书里私聊 Hola 机器人 = 在"飞书助手"里说话（5.7.2 起；以前是主脑私聊。同一套规矩：开工确认、拍板、插话改计划都照旧）
 //   回"开工" / "先不做"就是点开工卡的两个按钮；有分歧等拍板时回"A" / "方案B"就是点那个方案
 // - 主脑私聊里的回复、开工确认卡、等拍板的结论、事项结果、到点的提醒，按老板选的时机发到飞书：
 //   away（默认）= 从飞书问的就在飞书答；老板不在电脑前（页面没开 / 5 分钟没动）时，要他处理的事也发过去
@@ -17,7 +17,7 @@ import * as remind from './remind.ts';
 import * as inbox from './inbox.ts';
 
 const { DATA_DIR, T, broadcast, tapBroadcast, clients, DEMO } = core;
-const { convs, ensureHub, newMsg, update, nameOf, clip } = convsMod;
+const { convs, ensureHub, ensureAssist, newMsg, update, nameOf, clip } = convsMod;
 
 const FILE = path.join(DATA_DIR, 'feishu.json');
 type State = { on: boolean; push: 'away' | 'always' | 'reply'; boss: { openId: string; at: number } | null; pair: string; tries: number };
@@ -69,7 +69,7 @@ export function onEvent(e: any) {
       st.tries = 0;
       save();
       reply(T('绑定好了。以后在这里跟我说话，就和在 HolaBot 主脑私聊里一样。要我做的事我会先给你看分工，回"开工"就开始。', "Linked. Talking to me here is the same as the main chat in HolaBot. When I hand out work I'll show you the plan first; reply \"go\" to start."));
-      newMsg(ensureHub(), 'system', T('飞书已绑定：以后可以在飞书里找 Hola。', 'Feishu linked: you can now talk to Hola from Feishu.'));
+      newMsg(ensureAssist('feishu'), 'system', T('飞书已绑定：以后可以在飞书里找 Hola。', 'Feishu linked: you can now talk to Hola from Feishu.'));
       pushState();
     } else if (code) {
       if (++st.tries >= 5) { st.pair = newPair(); st.tries = 0; }
@@ -89,13 +89,16 @@ export function onEvent(e: any) {
 const GO = /^(开工|开始|开始吧|开工吧|好|好的|可以|行|go|ok|yes|start)[!！。.]?$/i;
 const NOGO = /^(先不做|不做|不做了|取消|算了|先放着|no|cancel|stop)[!！。.]?$/i;
 export function bossSays(text: string) {
-  const hub = ensureHub();
-  const plan = engine.pendingPlan(hub);
+  // 老板在飞书里说的话放进飞书助手（老板 2026-11-12 选的）。回"开工 / A"时，等他回的卡片可能在飞书助手，也可能在主脑私聊（会议的结论、别处派的活）
+  const box = ensureAssist('feishu'), main = ensureHub();
+  const planIn = engine.pendingPlan(box) ? box : engine.pendingPlan(main) ? main : null;
+  const plan = planIn && engine.pendingPlan(planIn);
   if (plan && (GO.test(text) || NOGO.test(text))) {
-    const err = engine.answerPlan(hub, plan.id, GO.test(text));
+    const err = engine.answerPlan(planIn, plan.id, GO.test(text));
     if (err) reply(err);
     return;
   }
+  const hub = engine.pendingDecision(box) ? box : engine.pendingDecision(main) ? main : box;
   const concl = engine.pendingDecision(hub);
   const pick = concl && text.replace(/\s+/g, '').match(/^(?:选|就|按|用)?(?:方案)?([A-Za-z])(?:方案|吧|。|！|!)?$/);
   const opt = pick && (concl.options || []).find((o: any) => o.key.toUpperCase() === pick[1].toUpperCase());
@@ -105,9 +108,9 @@ export function bossSays(text: string) {
     engine.decide(hub, concl, opt.key);
     return;
   }
-  const before = hub.messages.length;
-  engine.onBossMessage(hub, text, [], '');
-  tagLast(hub, before);
+  const before = box.messages.length;
+  engine.onBossMessage(box, text, [], '');
+  tagLast(box, before);
 }
 // 标上"从飞书来的"（页面上显示一个小标记，回复也按这个发回飞书）
 function tagLast(hub: any, before: number) {
@@ -123,7 +126,8 @@ const NOISE = new Set(['memory', 'skill', 'describe']);
 function onBroadcast(evt: any) {
   if (!st.on || !st.boss || evt.type !== 'msg' || !evt.msg) return;
   const hub = convs.get(evt.conv);
-  if (!hub || hub.kind !== 'hub') return;
+  // 主脑私聊和飞书助手里的都看（飞书里说的话 5.7.2 起在飞书助手；钉钉助手的不往飞书发，除了要老板处理的草稿 / 等批，见 important）
+  if (!hub || hub.kind !== 'hub' || (hub.channel && hub.channel !== 'feishu' && !(evt.msg && important(evt.msg)))) return;
   const m = evt.msg;
   if (m.from === 'boss' || m.status === 'running' || m.quiet || NOISE.has(m.reason) || sent.has(m.id)) return;
   clearTimeout(timers.get(m.id));

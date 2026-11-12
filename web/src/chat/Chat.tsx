@@ -16,7 +16,7 @@ import { L } from './legacy/port.ts';
 import { LibHost, DrawerHost, AsksHost } from './islands.tsx';
 import {
   enabledMembers, member, mainId, mainName, isMain, nameOf, vendorOf, badgeBg, modelOf, timeOf, unread, previewOf, busyOf, busyWord, gmem, groupWho,
-  activeFor, toast, dur, colorOf, esc, fileUrl,
+  activeFor, toast, dur, colorOf, esc, fileUrl, assistName,
 } from './util.ts';
 
 const T = ({ children }: { children: string }) => <>{tz(children)}</>;
@@ -66,7 +66,7 @@ export function ChatSide({ modes }: { modes: ReactNode }) {
     document.addEventListener('keydown', esc);
     return () => { document.removeEventListener('click', close); document.removeEventListener('keydown', esc); };
   }, []);
-  const hc = convs.find((c) => c.kind === 'hub');
+  const hc = convs.find((c) => c.kind === 'hub' && !c.channel);
   // 顶栏的"在线"胶囊去掉了：主脑不在线时 Hola 卡片变灰，鼠标放上去看原因（队友不在线，列表里那一行本来就写着）
   const mainOff = !!(members.length && mainId() && !member(mainId()).online);
   const wait = convs.reduce((n, c) => n + (c.kind ? (c.waiting || 0) : 0), 0);
@@ -74,11 +74,22 @@ export function ChatSide({ modes }: { modes: ReactNode }) {
   const mates = members.filter((m) => m.enabled && m.id !== mainId());
   const lastTs = (c: Json | undefined) => (c ? (c.last && c.last.ts) || 0 : 0);
   const rows = [
-    ...convs.filter((c) => c.kind === 'group' || !c.kind).map((c) => ({ key: 'g' + c.id, ts: lastTs(c) || c.updated || 0, c: c as Json | undefined, m: null as Json | null })),
+    // 飞书助手 / 钉钉助手（5.7.2）：和群聊、队友排在一起，按最后一条消息排
+    ...convs.filter((c) => c.kind === 'group' || !c.kind || (c.kind === 'hub' && c.channel)).map((c) => ({ key: 'g' + c.id, ts: lastTs(c) || c.updated || 0, c: c as Json | undefined, m: null as Json | null })),
     ...mates.map((m) => { const c = dms.get(m.id); return { key: 'm' + m.id, ts: lastTs(c), c, m: m as Json | null }; }),
   ].sort((x, y) => y.ts - x.ts);
   const go = (fn: () => void) => { fn(); document.getElementById('side')!.classList.remove('show'); };
-  const groupRow = (c: Json) => (
+  const assistRow = (c: Json) => (
+    <div key={'g' + c.id} className={'conv grp assist' + (c.id === cur ? ' on' : '')} data-id={c.id} data-channel={c.channel} role="button" tabIndex={0}
+      onClick={() => go(() => A.openConv(c.id))} onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) A.openConv(c.id); }}>
+      <span className="av appav" style={{ width: 40, height: 40 }}><img src={'/apps/' + c.channel + '.png'} alt="" aria-hidden="true" /></span>
+      <span className="cm">
+        <span className="cl"><span className="t">{assistName(c.channel)}</span>{(c.waiting || 0) > 0 ? <em className="chip warn">{tz(c.waiting + ' 件等你处理')}</em> : null}<span className="tm">{timeOf((c.last && c.last.ts) || c.updated)}</span></span>
+        <span className="cl"><span className={'pv' + (c.running ? ' busy' : '')} data-raw>{c.running ? tz(previewOf(c)) : previewOf(c)}</span>{unread(c) ? <i className="udot" /> : null}</span>
+      </span>
+    </div>
+  );
+  const groupRow = (c: Json) => c.kind === 'hub' ? assistRow(c) : (
     <div key={'g' + c.id} className={'conv grp' + (c.id === cur ? ' on' : '')} data-id={c.id} role="button" tabIndex={0}
       onClick={(e) => { if ((e.target as Element).closest('[data-menu]')) return; go(() => A.openConv(c.id)); }} onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) A.openConv(c.id); }}>
       <Av size={40} n={grpN(c)} busy={!!c.running} />
@@ -306,7 +317,8 @@ export function ChatMain() {
   const running = !!(cs && cs.running);
   // 顶部和输入框：跟着对话种类变（5.1.12 去掉了标题下面那行说明，输入框只留「跟谁说…」）
   let title = cv ? cv.title : 'HolaBot', ph = '说点什么…', head: ReactNode = null;
-  if (k === 'hub') { title = mainName(); head = <Av id={mainId()} size={36} busy={busyOf(mainId())} />; ph = '跟 ' + mainName() + ' 说…'; }
+  if (k === 'hub' && cv!.channel) { title = assistName(cv!.channel); head = <span className="av appav" style={{ width: 36, height: 36 }}><img src={'/apps/' + cv!.channel + '.png'} alt="" aria-hidden="true" /></span>; ph = '跟 ' + mainName() + ' 说' + (cv!.channel === 'feishu' ? '飞书' : '钉钉') + '的事…'; }
+  else if (k === 'hub') { title = mainName(); head = <Av id={mainId()} size={36} busy={busyOf(mainId())} />; ph = '跟 ' + mainName() + ' 说…'; }
   else if (k === 'dm') { const m = member(cv!.peer); title = m.name; head = <Av id={cv!.peer} size={36} busy={busyOf(cv!.peer)} />; ph = '跟 ' + m.name + ' 说…'; }
   else if (k === 'group') { head = <HeadLights conv={cv!} />; ph = '在群里说…'; }
   else if (conv && !lib) head = <HeadLights conv={conv} />;
@@ -327,7 +339,7 @@ export function ChatMain() {
       <header>
         <button className="ibtn menu" id="menuBtn" aria-label={tz('收起 / 展开对话列表')} title={tz('收起 / 展开对话列表')} onClick={() => { if (matchMedia('(max-width:760px)').matches) { document.getElementById('side')!.classList.toggle('show'); return; } store.set('hola.sideOff', document.body.classList.toggle('side-off') ? '1' : ''); }}><Ic id="i-menu" /></button>
         <span className="hav" id="headAv">{head}</span>
-        <div className="ttl"><div className={'title' + (k === 'hub' && !lib ? ' mname' : '')} id="title" data-raw>{lib ? tz(lib === 'images' ? '图片库' : '文件库') : title}</div></div>
+        <div className="ttl"><div className={'title' + (k === 'hub' && !cv!.channel && !lib ? ' mname' : '')} id="title" data-raw>{lib ? tz(lib === 'images' ? '图片库' : '文件库') : title}</div></div>
         {/* 老代码还给这两个按钮挂了点击：改名挪到侧栏 ⋯ 和设置里，技能库挪到"我"的菜单，按钮留着但不显示 */}
         <span style={{ display: 'none' }}><button id="editThread" type="button" /><button id="skillsBtn" type="button" /></span>
         <button className="hbtn" id="memBtn" title={tz('对话记忆')} aria-label={tz('对话记忆')}><Ic id="i-brain" /></button>

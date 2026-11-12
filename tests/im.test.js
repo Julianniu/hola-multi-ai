@@ -27,7 +27,7 @@ describe('聊天模式', () => {
     assert.equal((await h.init()).convs.length, 0, '启动时不多建对话');
     const { hub, group } = await h.post('hub');
     assert.ok(hub && group);
-    assert.deepEqual(await h.post('hub'), { status: 200, hub, group }, '再打开还是同一个');
+    assert.deepEqual(await h.post('hub'), { status: 200, hub, group, assist: { dingtalk: '', feishu: '' } }, '再打开还是同一个；没连钉钉飞书就没有两个助手');
     const { conv } = await h.ask(hub, '你好');
     assert.deepEqual(said(conv), ['claude:main']);
     const list = (await h.init()).convs;

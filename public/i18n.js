@@ -6,6 +6,8 @@
   const LANG = store.get('hola.lang') || guess;
 
   const D = {
+    // 5.7.2 飞书助手 / 钉钉助手
+    "飞书助手": "Feishu assistant", "钉钉助手": "DingTalk assistant",
     // 5.1 创作画布
     "画布里看": "See it on the canvas", "已开画布": "Canvas opened", "Hola 在那边写提示词、出图，你可以过去接着改": "Hola writes the prompts and generates there; go over to keep refining", "在画布上继续改、换模型、出视频": "Keep refining on the canvas, switch models, make a video", "去画布": "Open canvas",
     // 5.1 外部消息
@@ -477,6 +479,8 @@
     [/^授权 (\d+) 天$/, (m, n) => `${n}-day auth`],
     [/^授权还剩 (\d+) 天$/, (m, n) => `Auth: ${n} days left`],
     [/^(\d+) 件等你处理$/, (m, n) => `${n} waiting for you`],
+    [/^(飞书|钉钉)里有人 @你、私聊你的消息会在这里，(.+) 帮你整理、起草回复。$/, (m, a, n) => `Messages that @ you or DM you in ${a === '飞书' ? 'Feishu' : 'DingTalk'} land here; ${n} sorts them and drafts replies.`],
+    [/^跟 (.+) 说(飞书|钉钉)的事…$/, (m, n, a) => `Talk to ${n} about ${a === '飞书' ? 'Feishu' : 'DingTalk'}…`],
     [/^(\d+) 条消息往来：$/, (m, n) => `${n} messages with `],
     [/^跟 (.+) 说…（不用 @，有事都找我）$/, (m, n) => `Talk to ${n}… (no @ needed)`],
     [/^直接找 (.+)（(.+) 也看得到）$/, (m, n, h) => `Message ${n} directly (${h} can see it too)`],

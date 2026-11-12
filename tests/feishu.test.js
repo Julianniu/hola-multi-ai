@@ -1,5 +1,5 @@
 // 5.1 飞书桥和主动提醒：用假的飞书命令行（tests/fixtures/fake-lark.js）走一遍老板的路：
-// 填钥匙 / 扫码建机器人 → 配对绑定 → 飞书里说话 = 主脑私聊里说话 → 回复、开工卡、拍板、提醒发回飞书；别人发的不理；密钥不上命令行
+// 填钥匙 / 扫码建机器人 → 配对绑定 → 飞书里说话 = 飞书助手里说话（5.7.2 起；以前是主脑私聊）→ 回复、开工卡、拍板、提醒发回飞书；别人发的不理；密钥不上命令行
 'use strict';
 const { describe, it, after } = require('node:test');
 const assert = require('node:assert/strict');
@@ -28,8 +28,11 @@ describe('飞书桥（5.1）', () => {
     const say = (from, text, extra = {}) => fs.appendFileSync(path.join(fake, 'inbox.ndjson'), JSON.stringify({ type: 'im.message.receive_v1', message_id: 'om_in' + (++n), chat_type: 'p2p', message_type: 'text', sender_type: 'user', sender_id: from, content: text, ...extra }) + '\n');
     const out = () => lines(path.join(fake, 'outbox.ndjson'));
     const fsState = async () => (await fetch(h.base + '/api/feishu')).json();
-    return { h, fake, say, out, fsState };
+    // 飞书助手（5.7.2）：老板在飞书里说的话放这里；第一次有飞书的事才建
+    const box = () => until(async () => (await t2(h)).feishu, 20000, '飞书助手建好了');
+    return { h, fake, say, out, fsState, box };
   }
+  const t2 = async (h) => (await h.post('hub')).assist || {};
   // 填钥匙 → 连上 → 配对
   async function linked(settings) {
     const t = await start(settings);
@@ -68,10 +71,12 @@ describe('飞书桥（5.1）', () => {
     await until(() => t.out().some((m) => m.to === 'ou_boss' && /绑定好了/.test(m.text)), 5000, '绑定回话');
 
     const { hub } = await t.h.post('hub');
-    const before = (await t.h.conv(hub)).messages.filter((m) => m.from === 'boss').length;
+    const hub2 = await t.box();
+    const bossN = async () => (await t.h.conv(hub)).messages.filter((m) => m.from === 'boss').length + (await t.h.conv(hub2)).messages.filter((m) => m.from === 'boss').length;
+    const before = await bossN();
     t.say('ou_stranger', '你好，帮我做点事');
     await sleep(800);
-    assert.equal((await t.h.conv(hub)).messages.filter((m) => m.from === 'boss').length, before, '不是老板发的，不进主脑私聊');
+    assert.equal(await bossN(), before, '不是老板发的，不进主脑私聊也不进飞书助手');
     assert.ok(!t.out().some((m) => m.to === 'ou_stranger'), '也不回别人');
   });
 
@@ -87,8 +92,8 @@ describe('飞书桥（5.1）', () => {
     const s = await until(async () => { const s = await (await fetch(h.base + '/api/feishu')).json(); return s.listen.ready && s.cards && s.cards.ready && s; }, 10000, '两条连接都连上');
     say('绑定 ' + s.pair);
     await until(async () => (await (await fetch(h.base + '/api/feishu')).json()).bound, 10000, '绑定');
-    const { hub } = await h.post('hub');
     say('起草一下');
+    const hub = await until(async () => (await t2(h)).feishu, 20000, '飞书助手建好了');
     const sentCards = await until(() => { const l = lines(path.join(fake, 'cardsout.ndjson')); return l.length && l; }, 20000, '飞书里的草稿卡片');
     const card = sentCards[0].card;
     assert.equal(sentCards[0].to, 'ou_boss');
@@ -129,9 +134,11 @@ describe('飞书桥（5.1）', () => {
     assert.ok((await h.conv(hub)).messages.find((x) => x.id === m.id).toFeishu);
   });
 
-  it('飞书里说话 = 主脑私聊里说话：标"来自飞书"、点个收到、回复发回飞书；电脑上问的、不要紧的不发', async () => {
+  it('飞书里说话 = 飞书助手里说话（不进主脑私聊）：标"来自飞书"、点个收到、回复发回飞书；电脑上问的、不要紧的不发', async () => {
     const t = await linked();
-    const { hub } = await t.h.post('hub');
+    const main = (await t.h.post('hub')).hub;
+    const mainBoss = (await t.h.conv(main)).messages.filter((m) => m.from === 'boss').length;
+    const hub = await t.box();
     t.say('ou_boss', '你好');
     let c = await until(async () => { const c = await t.h.conv(hub); return c.messages.some((m) => m.from === 'claude' && m.reason === 'main' && m.status === 'done') && c; }, 20000, '主脑回答');
     const boss = c.messages.find((m) => m.from === 'boss' && m.text === '你好');
@@ -139,6 +146,8 @@ describe('飞书桥（5.1）', () => {
     await until(() => t.out().some((m) => /在线/.test(m.text)), 5000, '回复发到飞书');
     assert.ok(lines(path.join(t.fake, 'reactions.ndjson')).some((r) => r.data.reaction_type.emoji_type === 'OnIt'), '给老板的消息点了个"收到"');
 
+    assert.equal((await t.h.conv(main)).messages.filter((m) => m.from === 'boss').length, mainBoss, '主脑私聊里没有飞书来的话');
+    assert.equal(c.channel, 'feishu');
     const k = t.out().length;
     await t.h.ask(hub, '你好');
     await sleep(500);
@@ -147,7 +156,7 @@ describe('飞书桥（5.1）', () => {
 
   it('（先确认模式）开工卡发到飞书，回"开工"就开工；事项结果也发过去', async () => {
     const t = await linked({ ...HELPER, workMode: 'confirm' });
-    const { hub } = await t.h.post('hub');
+    const hub = await t.box();
     t.say('ou_boss', '帮我把推广要点做成表格');
     await until(() => t.out().some((m) => /分工方案/.test(m.text) && /开工/.test(m.text)), 20000, '开工卡发到飞书');
     let c = await t.h.conv(hub);
@@ -160,7 +169,7 @@ describe('飞书桥（5.1）', () => {
 
   it('直接干：飞书里交代一件事，不用确认就开工，做完结果发回飞书', async () => {
     const t = await linked();
-    const { hub } = await t.h.post('hub');
+    const hub = await t.box();
     t.say('ou_boss', '帮我把推广要点做成表格');
     const c = await until(async () => { const c = await t.h.conv(hub); return c.messages.some((m) => m.reason === 'report') && c; }, 30000, '事项结果');
     assert.ok(!c.messages.some((m) => m.plan), '没有开工卡');
@@ -170,7 +179,7 @@ describe('飞书桥（5.1）', () => {
 
   it('在飞书里叫大家开会；没谈拢的拍板卡发到飞书，回"B"就是选方案 B', async () => {
     const t = await linked({ autoMemory: false });
-    const { hub } = await t.h.post('hub');
+    const hub = await t.box();
     t.say('ou_boss', '@大家 下个月的分歧怎么拍板');
     await until(() => t.out().some((m) => /等你拍板/.test(m.text) && /方案/.test(m.text)), 30000, '拍板卡发到飞书');
     t.say('ou_boss', 'B');

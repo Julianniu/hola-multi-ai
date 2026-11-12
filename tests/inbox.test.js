@@ -28,9 +28,12 @@ describe('外部消息（5.1）', () => {
     hs.push(h);
     const state = async () => (await fetch(h.base + '/api/inbox')).json();
     const { hub } = await h.post('hub');
-    const inboxMsgs = async () => (await h.conv(hub)).messages.filter((m) => m.inbox);
+    // 5.7.2：钉钉来的在"钉钉助手"、飞书来的在"飞书助手"，不再进主脑私聊
+    const box = async (src) => ((await h.post('hub')).assist || {})[src] || '';
+    const inboxMsgs = async () => { const out = []; for (const src of ['dingtalk', 'feishu']) { const id = await box(src); if (id) out.push(...(await h.conv(id)).messages.filter((m) => m.inbox)); } return out.sort((a, b) => a.ts - b.ts); };
     const items = async () => (await inboxMsgs()).flatMap((m) => m.inbox);
-    return { h, dd, ld, state, hub, inboxMsgs, items };
+    const mainInbox = async () => (await h.conv(hub)).messages.filter((m) => m.inbox || m.reason === 'inbox').length;
+    return { h, dd, ld, state, hub, box, inboxMsgs, items, mainInbox };
   }
   const ding = (t, kind, o) => fs.appendFileSync(path.join(t.dd, kind + '.ndjson'), JSON.stringify({ type: 'im', event_id: 'e' + Math.random(), message_id: 'dm' + Math.random().toString(36).slice(2), create_time: Date.now(), ...o }) + '\n');
   async function dingLinked(settings) {
@@ -67,13 +70,18 @@ describe('外部消息（5.1）', () => {
     assert.deepEqual(sent[1], { as: 'user', group: 'cid_prod', text: '周三前给你' }, '群里的回到原来的群');
     assert.equal((await t.items()).find((x) => x.id === zhang.id).status, 'replied');
     assert.equal((await t.h.post('inbox/act', { id: zhang.id, act: 'send' })).status, 400, '不会重复发');
+    assert.equal(await t.mainInbox(), 0, '主脑私聊里没有钉钉的消息');
+    const c = await t.h.conv(await t.box('dingtalk'));
+    assert.equal(c.channel, 'dingtalk');
+    assert.equal(c.title, '钉钉助手');
   });
 
-  it('在主脑私聊里说"第 N 条就这么回 / 不用回"；未读 DING 马上整理并标成急事；要数据的交给队友', async () => {
+  it('在钉钉助手里说"第 N 条就这么回 / 不用回"；未读 DING 马上整理并标成急事；要数据的交给队友', async () => {
     const t = await dingLinked();
     ding(t, 'at-me', { conversation_id: 'cid_prod', conversation_title: '产品群', sender: '王五', sender_open_dingtalk_id: 'od_wang', content: '新版本什么时候上线？' });
     const it = await until(async () => (await t.items()).find((x) => x.fromName === '王五' && x.status === 'draft'), 20000, '起草');
-    await t.h.ask(t.hub, `第 ${it.n} 条就这么回`);
+    const box = await t.box('dingtalk');
+    await t.h.ask(box, `第 ${it.n} 条就这么回`);
     await until(() => lines(path.join(t.dd, 'sent.ndjson')).some((x) => x.group === 'cid_prod' && x.text === '周三前给你'), 10000, '老板同意后发出');
     // 假钉钉先记下"发出去了"，Hola 稍后才把状态改成"已回复"：等它改完再看（以前直接看，偶尔还是"草稿"）
     await until(async () => (await t.items()).filter((x) => x.id === it.id).pop().status === 'replied', 10000, '标成已回复');
@@ -86,19 +94,19 @@ describe('外部消息（5.1）', () => {
     ding(t, 'all-direct', { conversation_id: 'cid_sun', sender: '孙六', sender_open_dingtalk_id: 'od_sun', content: '把上周的销售数据发我一份' });
     const w = await until(async () => (await t.items()).find((x) => x.fromName === '孙六' && x.status === 'draft'), 20000, '交办');
     assert.equal(w.draft, '在弄了，做好发你');
-    const c = await until(async () => { const c = await t.h.conv(t.hub); return (c.children || []).some((x) => x.kind === 'task') && c; }, 20000, '开了事项');
+    const c = await until(async () => { const c = await t.h.conv(box); return (c.children || []).some((x) => x.kind === 'task') && c; }, 20000, '开了事项');
     assert.ok(!c.messages.some((m) => m.plan), '直接干，不出开工卡');
     // 活做完：Hola 带着结果重新起草给孙六的回复
     await until(async () => (await t.items()).filter((x) => x.fromName === '孙六').some((x) => /^做好了/.test(x.draft || '')), 30000, '做完后重新起草');
-    const task = (await t.h.conv(t.hub)).children.find((x) => x.kind === 'task');
+    const task = (await t.h.conv(box)).children.find((x) => x.kind === 'task');
     assert.match(task.title, /孙六要的数据/, '事项标题是那件活');
     // 不用回
     const it2 = (await t.items()).find((x) => x.fromName === '孙六');
-    await t.h.ask(t.hub, `第 ${it2.n} 条不用回了`);
+    await t.h.ask(box, `第 ${it2.n} 条不用回了`);
     await until(async () => (await t.items()).filter((x) => x.id === it2.id).pop().status === 'skipped', 10000, '不用回');
   });
 
-  it('钉钉图片消息：下载进主脑对话的附件里直接显示，不再露出 mediaId；老板自己在私聊里发的不算有人找（2026-11-09）', async () => {
+  it('钉钉图片消息：下载进钉钉助手的附件里直接显示，不再露出 mediaId；老板自己在私聊里发的不算有人找（2026-11-09）', async () => {
     const t = await dingLinked();
     ding(t, 'all-direct', { conversation_id: 'cid_nie', sender: '聂姜媛', sender_open_dingtalk_id: 'od_nie', content: '[图片消息](mediaId=$iwEdAqTest) 注意：如需下载使用dws chat message download-media命令下载' });
     // 老板自己早先发的一句（比图片早：要是在图片之后回的，就算他自己处理了，见下一个测试）
@@ -111,7 +119,7 @@ describe('外部消息（5.1）', () => {
     assert.equal(dl.media, '$iwEdAqTest');
     assert.equal(dl.chat, 'cid_nie', '用会话 ID 和消息 ID 下载');
     assert.match(dl.msg, /^dm/);
-    const img = await fetch(`${t.h.base}/files/${t.hub}/${pic.file.path.split('/').map(encodeURIComponent).join('/')}`);
+    const img = await fetch(`${t.h.base}/files/${await t.box('dingtalk')}/${pic.file.path.split('/').map(encodeURIComponent).join('/')}`);
     assert.equal(img.status, 200, '页面能打开这张图');
     await sleep(800);
     assert.ok(!(await t.items()).some((x) => /我都准备好了/.test(x.text)), '自己发的不算');
@@ -125,7 +133,7 @@ describe('外部消息（5.1）', () => {
     assert.ok(f.file, '带着文件');
     assert.equal(f.file.path, '附件/新媒体推广 合同.pdf', '用消息里的文件名');
     assert.deepEqual(lines(path.join(t.dd, 'downloads.ndjson')).map((x) => x.node), ['DnRL6jTestNode0001']);
-    const got = await fetch(`${t.h.base}/files/${t.hub}/${f.file.path.split('/').map(encodeURIComponent).join('/')}`);
+    const got = await fetch(`${t.h.base}/files/${await t.box('dingtalk')}/${f.file.path.split('/').map(encodeURIComponent).join('/')}`);
     assert.equal(got.status, 200, '页面能打开这个文件');
   });
 
@@ -187,6 +195,9 @@ describe('外部消息（5.1）', () => {
     const zhou = got.find((x) => x.fromName === '周八');
     assert.equal(zhou.status, 'draft');
     assert.equal(zhou.src, 'feishu');
+    assert.equal(await t.mainInbox(), 0, '主脑私聊里没有飞书的消息');
+    assert.ok(await t.box('feishu'), '在飞书助手里');
+    assert.equal(await t.box('dingtalk'), '', '没有钉钉的消息就不建钉钉助手');
   });
 
   it('飞书：短票到点（needs_refresh）不算授权过期，照样查消息；长票也没了才算过期（2026-11-10）', async () => {
@@ -201,5 +212,62 @@ describe('外部消息（5.1）', () => {
     fs.writeFileSync(path.join(t.ld, 'usergone'), '1');
     fs.rmSync(path.join(t.ld, 'userstale'));
     assert.equal((await t.state()).feishu.me, null, '长票也没了：才是真的过期');
+  });
+
+  it('搬家（5.7.2）：以前在主脑私聊里的钉钉 / 飞书消息和飞书里说的话，启动时搬进各自的助手；文件跟着过去；只搬一次', async () => {
+    const { startHola } = require('./helpers');
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hola-move-'));
+    const data = path.join(dir, 'data'), ws = path.join(dir, 'workspace');
+    // 先起一次：建好主脑私聊，停掉后往里塞"以前的"消息
+    const envOf = { HOLA_DATA_DIR: data, HOLA_WORKSPACE: ws };
+    let h = await startHola({ settings: HELPER, env: envOf });
+    const { hub } = await h.post('hub');
+    await h.stop();
+    const file = path.join(ws, hub, '.hola', 'chat.json');
+    const c = JSON.parse(fs.readFileSync(file, 'utf8'));
+    fs.mkdirSync(path.join(ws, hub, '附件'), { recursive: true });
+    fs.writeFileSync(path.join(ws, hub, '附件', '钉钉-张三-1.png'), 'png');
+    const t0 = Date.now() - 3600e3;
+    const row = (n, src, extra = {}) => ({ id: 'ib' + n, n, src, kind: 'dm', chat: '', fromName: src === 'feishu' ? '陈七' : '张三', text: 'x' + n, ts: t0, status: 'fyi', draft: '', sent: '', auto: false, urgent: false, note: '', ...extra });
+    c.messages = [
+      { id: 'm-1', from: 'boss', text: '帮我写个周报', ts: t0, status: 'done', process: [] },
+      { id: 'm-2', from: 'claude', text: '写好了', ts: t0 + 1, status: 'done', process: [], reason: 'main' },
+      { id: 'm-3', from: 'claude', text: '钉钉这批', ts: t0 + 2, status: 'done', process: [], reason: 'inbox', inbox: [row(1, 'dingtalk', { file: { path: '附件/钉钉-张三-1.png', name: '钉钉-张三-1.png', image: true } })] },
+      { id: 'm-4', from: 'claude', text: '飞书这批', ts: t0 + 3, status: 'done', process: [], reason: 'inbox', inbox: [row(2, 'feishu')] },
+      { id: 'm-5', from: 'boss', text: '从飞书问的', ts: t0 + 4, status: 'done', process: [], via: 'feishu' },
+      { id: 'm-6', from: 'claude', text: '飞书里答的', ts: t0 + 5, status: 'done', process: [], reason: 'main' },
+      { id: 'm-7', from: 'me38e0b', text: '记忆', ts: t0 + 6, status: 'done', process: [], reason: 'memory' },
+      { id: 'm-8', from: 'boss', text: '电脑上又问一句', ts: t0 + 7, status: 'done', process: [] },
+    ];
+    fs.writeFileSync(file, JSON.stringify(c));
+    fs.writeFileSync(path.join(data, 'inbox.json'), JSON.stringify({ seq: 2, items: [
+      { ...row(1, 'dingtalk'), chatId: 'cid', chatType: 'p2p', fromId: 'od', msgId: 'a', shown: ['m-3'], file: '附件/钉钉-张三-1.png' },
+      { ...row(2, 'feishu'), chatId: 'oc', chatType: 'p2p', fromId: 'ou', msgId: 'b', shown: ['m-4'] },
+    ], seen: [], cfg: { feishu: false, dingtalk: false, ding: true, autoReply: false, feishuSince: 0 }, autoLog: [] }));
+    h = await startHola({ settings: HELPER, env: envOf });
+    hs.push(h);
+    const a = await until(async () => { const j = await h.post('hub'); return j.assist && j.assist.feishu && j.assist.dingtalk && j.assist; }, 15000, '两个助手');
+    const main = await h.conv(hub);
+    assert.deepEqual(main.messages.map((m) => m.text), ['帮我写个周报', '写好了', '记忆', '电脑上又问一句'], '主脑私聊里只剩老板自己在电脑上的话和回答（后台记忆不动）');
+    const dt = await h.conv(a.dingtalk), fsb = await h.conv(a.feishu);
+    assert.deepEqual(dt.messages.map((m) => m.text), ['钉钉这批']);
+    assert.deepEqual(fsb.messages.map((m) => m.text), ['飞书这批', '从飞书问的', '飞书里答的']);
+    assert.equal(fsb.messages[1].via, 'feishu');
+    assert.ok(fs.existsSync(path.join(ws, a.dingtalk, '附件', '钉钉-张三-1.png')), '图片复制到钉钉助手');
+    assert.equal((await fetch(`${h.base}/files/${a.dingtalk}/${encodeURIComponent('附件')}/${encodeURIComponent('钉钉-张三-1.png')}`)).status, 200);
+    assert.ok(fs.existsSync(path.join(ws, hub, '.hola', 'chat.before-assistants.json')), '搬之前的聊天记录留了一份');
+    const ib = await until(() => { const j = JSON.parse(fs.readFileSync(path.join(data, 'inbox.json'), 'utf8')); return j.moved && j; }, 5000, '记下搬过了');
+    assert.equal(ib.items[0].conv, a.dingtalk);
+    assert.deepEqual(ib.items[0].shown, [dt.messages[0].id], '显示在哪条跟着改');
+    // 点"不用回"：改的是钉钉助手里那条
+    assert.equal((await h.post('inbox/act', { id: 'ib1', act: 'skip' })).status, 200);
+    await until(async () => (await h.conv(a.dingtalk)).messages[0].inbox[0].status === 'skipped', 5000, '状态改在钉钉助手里');
+    // 再启动一次：不会再搬（主脑私聊后来的话留在原地）
+    await h.stop();
+    h = await startHola({ settings: HELPER, env: envOf });
+    hs.push(h);
+    await sleep(500);
+    assert.equal((await h.conv(hub)).messages.length, 4);
+    assert.equal((await h.conv(a.feishu)).messages.length, 3);
   });
 });

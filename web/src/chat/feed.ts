@@ -7,7 +7,7 @@ import { C, bump } from './cstore.ts';
 import { tz, translateIn } from './i18n.ts';
 import {
   $, esc, EN, colorOf, nameOf, member, mainId, mainName, isMain, stillImg, avStillHTML, LOGO, fmtTime, timeOf, dur, size, fileUrl,
-  usageLine, md, enabledMembers, orbHTML, groupWho, markSeen, toast,
+  usageLine, md, enabledMembers, orbHTML, groupWho, markSeen, toast, assistName,
 } from './util.ts';
 
 const nodes = new Map<string, HTMLElement>();
@@ -506,6 +506,13 @@ export function refreshTaskCards() { const st = C(); if (!st.conv) return; for (
 // ---------------------------------------------------------------- 整个对话重画
 function renderEmpty() {
   const st = C(), k = st.conv && st.conv.kind, pf = st.profile, f = feedEl();
+  if (k === 'hub' && st.conv!.channel) {
+    // 5.7.2 飞书助手 / 钉钉助手还没有消息：说一句这里放什么
+    const ch = st.conv!.channel, app = ch === 'feishu' ? '飞书' : '钉钉';
+    f.innerHTML = '<div class="empty"><img class="appglow" src="/apps/' + esc(ch) + '.png" alt="" aria-hidden="true"><h2>' + esc(assistName(ch)) + '</h2><p>' + esc(tz(app + '里有人 @你、私聊你的消息会在这里，' + mainName() + ' 帮你整理、起草回复。')) + '</p></div>';
+    translateIn(f.firstElementChild);
+    return;
+  }
   if (k === 'dm' || k === 'hub') {
     const who = k === 'hub' ? mainName() : member(st.conv!.peer).name;
     f.innerHTML = '<div class="empty"><svg class="glow" viewBox="0 0 256 256" aria-hidden="true"><use href="#hola-logo"/></svg><h2>' + esc((pf.callMe ? pf.callMe + '，' : '') + (k === 'hub' ? '今天要做什么？' : '找 ' + who + ' 做什么？')) + '</h2></div>';

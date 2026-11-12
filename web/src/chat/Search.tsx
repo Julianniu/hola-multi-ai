@@ -5,13 +5,13 @@ import { useEffect, useRef, useState } from 'react';
 import type { Json } from '../api.ts';
 import { C } from './cstore.ts';
 import { tz } from './i18n.ts';
-import { esc, timeOf, mainName, member, nameOf } from './util.ts';
+import { esc, timeOf, mainName, member, nameOf, assistName } from './util.ts';
 import * as A from './actions.ts';
 import { revealMsg } from './feed.ts';
 
 const KIND: Record<string, string> = { dm: '私聊', group: '群聊里', meeting: '群里的讨论', task: '派出去的活' };
 function where(r: Json) {
-  if (r.kind === 'hub') return mainName();
+  if (r.kind === 'hub') return r.channel ? assistName(r.channel) : mainName();
   if (r.kind === 'dm') return tz('私聊') + ' · ' + member(r.peer).name;
   if (!r.kind) return tz('经典');
   return tz(KIND[r.kind] || '');
@@ -72,7 +72,7 @@ export function SearchResults({ q, done }: { q: string; done: () => void }) {
       {res && !res.length ? <div className="phint">{tz('没找到')}</div> : null}
       {(res || []).map((r) => (
         <button key={r.conv + ':' + r.msg} type="button" className="shit" onClick={() => { go(r); done(); }}>
-          <span className="sl"><b data-raw className={r.kind === 'hub' ? 'mname' : undefined}>{r.kind === 'hub' ? mainName() : r.title}</b><span className="tm">{timeOf(r.ts)}</span></span>
+          <span className="sl"><b data-raw className={r.kind === 'hub' && !r.channel ? 'mname' : undefined}>{r.kind === 'hub' ? (r.channel ? assistName(r.channel) : mainName()) : r.title}</b><span className="tm">{timeOf(r.ts)}</span></span>
           <span className="sw"><em>{where(r)}</em><span data-raw>{r.from === 'boss' ? tz('你') : nameOf(r.from)}</span></span>
           <span className="sn" data-raw dangerouslySetInnerHTML={{ __html: marked(r.snippet, terms) }} />
         </button>

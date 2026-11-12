@@ -64,7 +64,7 @@ export async function handle(req: any, res: any, url: URL, json: (o: any, code?:
       case '/api/account/revoke': return done(await account.revoke(String(body.id || '')));
       case '/api/conv/new': return done({ id: createConv(null, body.project).id });
       // 聊天模式（4.0）：主脑私聊和全员讨论组（第一次打开新界面时才建）、队友私聊、自己拉的群
-      case '/api/hub': return done({ hub: ensureHub().id, group: ensureAllGroup().id });
+      case '/api/hub': return done({ hub: ensureHub().id, group: ensureAllGroup().id, assist: Object.fromEntries(m51.CHANNELS.map((ch: string) => [ch, (m51.findAssist(ch) || {}).id || ''])) });
       case '/api/dm/open': {
         const id = String(body.member || '');
         if (!members[id]) return done({ error: 'no member' }, 404);

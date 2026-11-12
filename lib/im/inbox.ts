@@ -4,6 +4,8 @@
 //   【知会】#n 说明 / 【回复】#n｜直接发｜内容（只限"收到、好的"这类）/ 【回复】#n｜等老板批｜草稿 / 【不用回】#n；要干活的照常 @ 队友（#n）
 // 老板处理：点"发送 / 不用回"，或者在主脑私聊里说"第 13 条就这么回"（主脑写【回复】#13｜直接发｜…）；飞书里跟 Hola 说也一样。
 // 回复以老板本人的身份发回原来的群或私聊。存 data/inbox.json。
+// 5.7.2（老板 2026-11-12："连了钉钉、飞书后，对话全部挤在主脑那个对话里，太乱了"）：钉钉来的放进"钉钉助手"、飞书来的放进"飞书助手"
+// （和主脑私聊同一种对话，还是主脑来整理、起草、派活），不再进主脑私聊；以前在主脑私聊里的搬过去一次（moveOld）。
 import fs from 'node:fs';
 import path from 'node:path';
 import core from '../core.js';
@@ -15,13 +17,13 @@ import * as lark from './lark.ts';
 import * as dws from './dws.ts';
 
 const { DATA_DIR, T, broadcast, DEMO } = core;
-const { convs, ensureHub, update, clip } = convsMod;
+const { convs, ensureHub, ensureAssist, update, clip } = convsMod;
 
 export type Item = { id: string; n: number; src: 'feishu' | 'dingtalk'; kind: 'at' | 'dm' | 'ding'; chat: string; chatId: string; chatType: string; fromName: string; fromId: string; text: string; ts: number; msgId: string;
   status: 'new' | 'sorting' | 'fyi' | 'draft' | 'replied' | 'assigned' | 'skipped' | 'failed'; draft?: string; work?: string; done?: boolean; sent?: string; auto?: boolean; urgent?: boolean; note?: string; shown?: string[];
-  media?: { kind: string; id: string; err?: string; node?: boolean; name?: string }; file?: string };
+  media?: { kind: string; id: string; err?: string; node?: boolean; name?: string }; file?: string; conv?: string };
 const FILE = path.join(DATA_DIR, 'inbox.json');
-type Store = { seq: number; items: Item[]; seen: string[]; cfg: { feishu: boolean; dingtalk: boolean; ding: boolean; autoReply: boolean; feishuSince: number; feishuFrom?: number }; autoLog: number[] };
+type Store = { seq: number; items: Item[]; seen: string[]; cfg: { feishu: boolean; dingtalk: boolean; ding: boolean; autoReply: boolean; feishuSince: number; feishuFrom?: number }; autoLog: number[]; moved?: number };
 let db: Store = { seq: 0, items: [], seen: [], cfg: { feishu: false, dingtalk: false, ding: true, autoReply: true, feishuSince: 0 }, autoLog: [] };
 try { const j = JSON.parse(fs.readFileSync(FILE, 'utf8')); db = { ...db, ...j, cfg: { ...db.cfg, ...(j.cfg || {}) } }; } catch (_) {}
 let saveT: any = null;
@@ -30,7 +32,9 @@ export const cfg = () => db.cfg;
 export const pending = () => db.items.filter((x) => x.status === 'draft');
 const pub = (x: Item) => ({ id: x.id, n: x.n, src: x.src, kind: x.kind, chat: x.chat, fromName: x.fromName, text: clip(x.text, 400), ts: x.ts, status: x.status, draft: x.draft || '', sent: x.sent || '', auto: !!x.auto, urgent: !!x.urgent, note: x.note || '',
   ...(x.file ? { file: fileOf(x) } : x.media ? { media: x.media.err ? 'failed' : 'loading' } : {}) });
-const fileOf = (x: Item) => { const hub = ensureHub(); return convsMod.fileInfo(hub, x.file); };
+// 这条消息所在的对话：钉钉助手 / 飞书助手
+const boxOf = (x: Item) => ensureAssist(x.src);
+const fileOf = (x: Item) => convsMod.fileInfo(boxOf(x), x.file);
 const SRC = (x: Item) => (x.src === 'feishu' ? T('飞书', 'Feishu') : T('钉钉', 'DingTalk'));
 const WHERE = (x: Item) => (x.kind === 'ding' ? 'DING' : x.chatType === 'p2p' || x.kind === 'dm' ? T('私聊', 'Direct') : T(`群「${x.chat || '?'}」`, `group "${x.chat || '?'}"`));
 
@@ -45,7 +49,7 @@ function ingest(o: Omit<Item, 'id' | 'n' | 'status'>) {
   db.items.push(it);
   takeMedia(it);
   save();
-  if (it.urgent) broadcast({ type: 'notify', conv: ensureHub().id, title: `${SRC(it)} DING · ${it.fromName}`, body: clip(it.text, 120) });
+  if (it.urgent) broadcast({ type: 'notify', conv: boxOf(it).id, title: `${SRC(it)} DING · ${it.fromName}`, body: clip(it.text, 120) });
   // 带图片的先下载好再整理，主脑整理时就能打开看
   if (it.media) fetchMedia(it).finally(() => soon(it.urgent ? 0 : BATCH_MS()));
   else soon(it.urgent ? 0 : BATCH_MS());
@@ -80,8 +84,7 @@ async function fetchMedia(it: Item) {
     const tmp = path.join(DATA_DIR, 'dingtalk', 'media', it.id);
     const r = it.media.node ? await dws.downloadFile({ node: it.media.id, dir: tmp }) : await dws.downloadMedia({ mediaId: it.media.id, msgId: it.msgId, chatId: it.chatId, dir: tmp });
     if (!r.file) { it.media.err = clip(String(r.error || 'error'), 200); return; }
-    const hub = ensureHub();
-    const dir = path.join(convsMod.convDir(hub), '附件');
+    const dir = path.join(convsMod.convDir(boxOf(it)), '附件');
     fs.mkdirSync(dir, { recursive: true });
     const keep = it.media.node ? safeName(it.media.name || path.basename(r.file)) : '';
     const name = convsMod.uniqueName(dir, keep || `钉钉-${it.fromName || it.media.kind}-${it.n}${path.extname(r.file) || ''}`);
@@ -108,7 +111,7 @@ function lineOf(x: Item) {
   return `#${x.n} [${SRC(x)} · ${WHERE(x)}] ${x.fromName || T('有人', 'Someone')}${x.kind === 'at' ? ' @老板' : ''}（${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}）：${clip(x.text.replace(/\s+/g, ' '), 300)}${mediaNote(x)}${x.urgent ? '（DING，算急事）' : ''}`;
 }
 function mediaNote(x: Item) {
-  if (x.file) return `（${x.media ? x.media.kind : '附件'}已存到 ${path.join(convsMod.convDir(ensureHub()), x.file)}，要知道内容就打开看）`;
+  if (x.file) return `（${x.media ? x.media.kind : '附件'}已存到 ${path.join(convsMod.convDir(boxOf(x)), x.file)}，要知道内容就打开看）`;
   if (x.media) return `（${x.media.kind}没下载下来，看不到内容）`;
   return '';
 }
@@ -125,16 +128,19 @@ ${items.map(lineOf).join('\n')}
 回复内容用老板的口吻（第一人称），简短自然，像他自己在钉钉 / 飞书里回的；不要替老板答应他没说过的事。标签保持中文。`;
 }
 export function sortNew() {
-  const items = db.items.filter((x) => x.status === 'new');
-  if (!items.length) return;
-  const hub = ensureHub();
-  const who = engine.mainBrain(hub);
-  if (!who) return;
-  for (const x of items) x.status = 'sorting';
-  save();
-  engine.enqueue(hub, { type: 'turn', member: who, reason: 'inbox', guide: guide(items), inbox: items.map((x) => x.id) });
-  const r = convsMod.rt(hub);
-  if (!r.running) engine.pump(hub); else convsMod.broadcastState(hub);
+  // 钉钉的交给钉钉助手、飞书的交给飞书助手，各整理各的
+  for (const src of ['dingtalk', 'feishu'] as const) {
+    const items = db.items.filter((x) => x.status === 'new' && x.src === src);
+    if (!items.length) continue;
+    const box = ensureAssist(src);
+    const who = engine.mainBrain(box);
+    if (!who) continue;
+    for (const x of items) x.status = 'sorting';
+    save();
+    engine.enqueue(box, { type: 'turn', member: who, reason: 'inbox', guide: guide(items), inbox: items.map((x) => x.id) });
+    const r = convsMod.rt(box);
+    if (!r.running) engine.pump(box); else convsMod.broadcastState(box);
+  }
 }
 
 // ---------------------------------------------------------------- 主脑回复里的标签
@@ -177,7 +183,8 @@ export function takeTags(hub: any, msg: any, job: any) {
   if (!touched.size) return;
   // 整理的这会儿老板自己已经在钉钉里回了：草稿和"直接发"都不要了
   if (isSort) for (const it of touched) if (answered(it) && (it.status === 'draft' || sends.some(([x]) => x === it))) { it.status = 'skipped'; it.note = SELF(); }
-  for (const it of touched) it.shown = [...new Set([...(it.shown || []), msg.id])];
+  // 记下显示在哪个对话的哪几条消息里（状态变了要回去改那几条）。消息编号是每个对话自己数的，所以对话也要记
+  for (const it of touched) { if (it.conv && it.conv !== hub.id) it.shown = []; it.conv = hub.id; it.shown = [...new Set([...(it.shown || []), msg.id])]; }
   msg.inbox = [...touched].sort((a, b) => a.n - b.n).map(pub);
   update(hub, msg);
   save();
@@ -204,8 +211,9 @@ export async function send(it: Item, text: string, auto?: boolean) {
 }
 function refresh(it: Item) {
   save();
+  // 没记对话的是 5.7.2 以前的：那时都在主脑私聊里（搬家时会补上）
+  const hub = convs.get(it.conv || '') || ensureHub();
   for (const id of it.shown || []) {
-    const hub = convs.get(ensureHub().id);
     const m = hub && hub.messages.find((x: any) => x.id === id);
     if (!m || !m.inbox) continue;
     m.inbox = m.inbox.map((x: any) => (x.id === it.id ? pub(it) : x));
@@ -226,10 +234,10 @@ export async function act(id: string, what: string, text?: string) {
   return 'bad action';
 }
 
-// 主脑私聊里老板说话时：等他批的回复列在后面，老板说"第 13 条就这么回"主脑就知道是哪条
+// 钉钉助手 / 飞书助手里老板说话时：这边等他批的回复列在后面，老板说"第 13 条就这么回"主脑就知道是哪条（主脑私聊里不再列）
 prompts.addTailHook((c: any, _m: any, turn: any) => {
-  if (c.kind !== 'hub' || turn.reason !== 'main') return '';
-  const list = pending();
+  if (c.kind !== 'hub' || !c.channel || turn.reason !== 'main') return '';
+  const list = pending().filter((x) => x.src === c.channel);
   if (!list.length) return '';
   return `
 
@@ -346,6 +354,64 @@ ${items.map(lineOf).join('\n')}
   if (!r.running) engine.pump(hub); else convsMod.broadcastState(hub);
 }
 
+// ---------------------------------------------------------------- 搬家（5.7.2，一次）
+// 主脑私聊里以前的钉钉 / 飞书消息搬进各自的助手（老板选的"搬进各自的助手"）：
+//   整理外部消息的那些段（reason inbox，按它们那批消息的来源分；没有消息行的——多半是整理失败的那几段——跟着收到最多的那一边）
+//   老板以前从飞书发来的话（via feishu）和紧跟着的回答（到老板下一句话为止，记忆整理那种后台消息不算）
+// 消息在新对话里重新编号，文件复制过去（原件不删），外部消息记下的"显示在哪几条"跟着改。
+// 搬之前把主脑私聊的聊天记录原样存一份 .hola/chat.before-assistants.json。不会再搬第二次（inbox.json 里 moved）。
+function copyRel(from: any, to: any, rel: string) {
+  if (!rel || path.isAbsolute(rel) || rel.split(/[\\/]/).includes('..')) return;
+  const src = path.join(convsMod.convDir(from), rel), dst = path.join(convsMod.convDir(to), rel);
+  try { if (fs.existsSync(src) && !fs.existsSync(dst)) { fs.mkdirSync(path.dirname(dst), { recursive: true }); fs.copyFileSync(src, dst); } } catch (_) {}
+}
+export function moveOld() {
+  if (db.moved) return { moved: 0 };
+  const hub = convsMod.findKind('hub', (x: any) => !x.channel);
+  const done = (n: number) => { db.moved = Date.now(); save(); return { moved: n }; };
+  if (!hub) return done(0);
+  const ms: any[] = hub.messages;
+  const most: 'feishu' | 'dingtalk' = db.items.filter((x) => x.src === 'feishu').length > db.items.filter((x) => x.src === 'dingtalk').length ? 'feishu' : 'dingtalk';
+  const to = new Map<string, 'feishu' | 'dingtalk'>();
+  for (const m of ms) if (m.reason === 'inbox') to.set(m.id, ((m.inbox || [])[0] || {}).src === 'feishu' ? 'feishu' : (m.inbox || []).length ? 'dingtalk' : most);
+  for (let i = 0; i < ms.length; i++) {
+    if (!(ms[i].from === 'boss' && ms[i].via === 'feishu')) continue;
+    to.set(ms[i].id, 'feishu');
+    for (let k = i + 1; k < ms.length && ms[k].from !== 'boss'; k++) if (!to.has(ms[k].id) && ms[k].reason !== 'memory') to.set(ms[k].id, 'feishu');
+  }
+  // 以前收到的文件都在主脑私聊的"附件"里：复制到各自助手的"附件"（搬过去的消息、以后状态变化都按新地方找）
+  const anyItems = db.items.some((x) => x.file);
+  if (!to.size && !anyItems) return done(0);
+  try { fs.writeFileSync(path.join(convsMod.homeDir(hub), '.hola', 'chat.before-assistants.json'), JSON.stringify({ ...hub, rt: undefined })); } catch (_) {}
+  const ids = new Map<string, { ch: string; id: string }>();
+  for (const ch of ['dingtalk', 'feishu'] as const) {
+    const list = ms.filter((m) => to.get(m.id) === ch);
+    if (!list.length) continue;
+    const box = ensureAssist(ch);
+    for (const m of list) {
+      const id = `m-${++box.seq}`;
+      ids.set(m.id, { ch, id });
+      for (const f of m.files || []) if (!f.conv) copyRel(hub, box, f.path);
+      for (const f of m.attachments || []) copyRel(hub, box, f.path || f);
+      for (const x of m.inbox || []) if (x.file && x.file.path) copyRel(hub, box, x.file.path);
+      box.messages.push({ ...m, id, movedFrom: { conv: hub.id, msg: m.id } });
+    }
+    box.messages.sort((a: any, b: any) => (a.ts || 0) - (b.ts || 0));
+    box.updated = Math.max(box.updated || 0, ...list.map((m) => m.ts || 0));
+    convsMod.saveConv(box, true);
+  }
+  for (const it of db.items) {
+    if (it.file) copyRel(hub, ensureAssist(it.src), it.file);
+    if (it.conv && it.conv !== hub.id) continue;
+    const moved = (it.shown || []).map((s) => ids.get(s)).filter(Boolean) as { ch: string; id: string }[];
+    if (moved.length) { it.conv = ensureAssist(moved[0].ch).id; it.shown = moved.map((x) => x.id); }
+    else if ((it.shown || []).length) it.conv = hub.id;
+  }
+  if (to.size) { hub.messages = ms.filter((m) => !to.has(m.id)); convsMod.saveConv(hub, true); }
+  convsMod.broadcastConvList();
+  return done(to.size);
+}
+
 let started = false;
 export function startInbox(stateCb: () => void) {
   if (started) return;
@@ -353,6 +419,7 @@ export function startInbox(stateCb: () => void) {
   onState = stateCb;
   engine.hubHooks.push(takeTags);
   engine.reportHooks.push(afterReport);
+  try { moveOld(); } catch (e: any) { console.error('外部消息搬家失败', e && e.message); }
   officeCli.setAtElsewhere(() => db.cfg.dingtalk);
   if (db.cfg.dingtalk) officeCli.refreshAlerts();
   if (DEMO && !process.env.HOLA_LARK_CLI && !process.env.HOLA_DWS_CLI) return;
