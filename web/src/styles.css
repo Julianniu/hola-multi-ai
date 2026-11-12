@@ -303,6 +303,7 @@ select.hsel-native{position:absolute!important;width:1px!important;height:1px!im
 .field .hsel{width:100%}
 .hselmenu{position:fixed;z-index:2147483000;max-height:320px;overflow:auto;padding:5px;border-radius:14px;background:var(--float);-webkit-backdrop-filter:blur(24px) saturate(150%);backdrop-filter:blur(24px) saturate(150%);box-shadow:var(--floatSh),0 0 0 .5px var(--ring);font-size:13.5px;color:var(--ink)}
 .hselmenu[hidden]{display:none}
+.hselmenu[popover]{inset:auto;margin:0;border:0;width:auto;height:auto}
 .hselmenu .hso{padding:8px 30px 8px 10px;border-radius:9px;cursor:pointer;white-space:nowrap;position:relative}
 .hselmenu .hso:hover,.hselmenu .hso.hot{background:var(--wash)}
 .hselmenu .hso.on{color:var(--btn,#2563EB);font-weight:600}

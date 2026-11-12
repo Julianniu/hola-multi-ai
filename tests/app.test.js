@@ -486,6 +486,32 @@ describe('桌面版', { skip }, () => {
     await page.click('#setBack');
   });
 
+  // 老板 2026-11-12："现在点击读取可用模型选不到，下拉栏在背后一层"：弹窗（showModal）在浏览器最顶层，
+  // 下拉菜单挂在页面底下就会被它挡住；而且弹窗里的内容区会冒出不动的"滚动"，菜单不能因此收起
+  it('弹窗里的下拉栏：菜单在弹窗上面，能点中选项', { skip: !WEB && '老页面用系统自带的下拉栏' }, async () => {
+    await click('#openTeam');
+    await page.click('#addMember');
+    await page.waitForSelector('#memberDlg[open]');
+    await page.evaluate(() => { const s = document.querySelector('#mModelPick'); s.innerHTML = '<option value="">— 从列表里选一个 —</option><option>model-a</option><option>model-b</option>'; s.hidden = false; });
+    for (const [sel, want, check] of [['#mModelPick', 'model-b', '#mModel'], ['#mApiEffort', '高', null]]) {
+      await page.locator(sel + ' + .hsel').click();
+      await page.waitForSelector('#hselMenu:not([hidden])');
+      const at = await page.evaluate((w) => {
+        const m = document.querySelector('#hselMenu');
+        const it = [...m.querySelectorAll('.hso')].find((x) => x.textContent.trim() === w);
+        const r = it.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
+        return { x, y, onTop: m.contains(document.elementFromPoint(x, y)) };
+      }, want);
+      assert.ok(at.onTop, sel + '：菜单被弹窗挡住了');
+      await page.mouse.move(at.x, at.y); await page.mouse.down(); await page.mouse.up();
+      await page.waitForFunction(([s, w]) => { const e = document.querySelector(s); return e.options[e.selectedIndex].textContent.trim() === w; }, [sel, want], { timeout: 5000 });
+      if (check) assert.equal(await page.inputValue(check), want, '选中的模型填进了模型名');
+    }
+    await page.click('#mCancel');
+    await page.waitForSelector('#memberDlg:not([open])', { state: 'attached', timeout: 5000 });
+    await page.click('#setBack');
+  });
+
   it('设置里的"检查更新"：外壳 4 起有这个按钮；这份不能自动更新时说清楚原因，不卡住', async () => {
     assert.ok(await page.evaluate(() => window.holaDesktop.shell) >= 4);
     await click('#openSettings');

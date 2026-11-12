@@ -5,6 +5,7 @@
 const MARK = 'hselDone';
 let menu: HTMLDivElement | null = null;
 let openFor: HTMLSelectElement | null = null;
+let openAt = { x: 0, y: 0 };   // 打开时按钮在哪：滚动以后按钮真的挪了位置才收起菜单
 
 const btnOf = new WeakMap<HTMLSelectElement, HTMLButtonElement>();
 const all = new Set<HTMLSelectElement>();
@@ -27,8 +28,19 @@ export function syncSelect(sel: HTMLSelectElement) {
   if (al) b.setAttribute('aria-label', al.trim());
 }
 
+// 弹窗（showModal 打开的 dialog）在浏览器的最顶层，挂在 body 上的菜单 z-index 再高也压不过它，而且弹窗外面的东西点不动
+// （老板 2026-11-12：队友编辑窗口里"读取可用模型"的下拉栏在背后一层）。
+// 所以菜单打开时搬进按钮所在的那个弹窗里，再用 popover 放到最顶层（比弹窗还上面，位置按整个窗口算）。
+const canPop = () => !!menu && typeof (menu as any).showPopover === 'function';
+function popHide() { try { if (canPop() && menu!.matches(':popover-open')) (menu as any).hidePopover(); } catch (_) {} }
+function popShow(host: Element) {
+  popHide();
+  if (menu!.parentElement !== host) host.appendChild(menu!);
+  try { if (canPop()) (menu as any).showPopover(); } catch (_) {}
+}
 function close() {
   if (!menu) return;
+  popHide();
   menu.hidden = true;
   const b = openFor && btnOf.get(openFor);
   if (b) b.setAttribute('aria-expanded', 'false');
@@ -51,6 +63,7 @@ function open(sel: HTMLSelectElement) {
     menu.id = 'hselMenu';
     menu.className = 'hselmenu';
     menu.setAttribute('role', 'listbox');
+    menu.setAttribute('popover', 'manual');
     document.body.appendChild(menu);
     menu.addEventListener('mousedown', (e) => e.preventDefault());
     menu.addEventListener('click', (e) => {
@@ -76,9 +89,11 @@ function open(sel: HTMLSelectElement) {
   });
   // 跟着页面语言：菜单是新画的，交给页面的翻译（老网页那几块会自己翻；这里的字就是 <option> 里已经翻好的）
   menu.hidden = false;
+  popShow(b.closest('dialog[open]') || document.body);
   openFor = sel;
   b.setAttribute('aria-expanded', 'true');
   const r = b.getBoundingClientRect();
+  openAt = { x: r.left, y: r.top };
   menu.style.minWidth = Math.max(160, r.width) + 'px';
   const mh = Math.min(menu.scrollHeight, 320), mw = menu.offsetWidth;
   menu.style.left = Math.max(8, Math.min(r.left, innerWidth - mw - 8)) + 'px';
@@ -152,5 +167,11 @@ export function startSelects() {
   document.addEventListener('mousedown', (e) => { if (menu && !menu.hidden && !menu.contains(e.target as Node) && !(e.target as Element).closest?.('.hsel')) close(); }, true);
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && menu && !menu.hidden) { e.stopPropagation(); close(); } }, true);
   addEventListener('resize', close);
-  document.addEventListener('scroll', (e) => { if (menu && !menu.hidden && !menu.contains(e.target as Node)) close(); }, true);
+  // 外面滚动了就收起菜单——但弹窗里的内容区有时会发出一个"滚动"而其实没动（菜单搬进弹窗以后鼠标一移上去就会这样），
+  // 那样菜单会在点到之前就没了。所以只在按钮真的挪了位置时才收起。
+  document.addEventListener('scroll', (e) => {
+    if (!menu || menu.hidden || menu.contains(e.target as Node)) return;
+    const b = openFor && btnOf.get(openFor), r = b && b.getBoundingClientRect();
+    if (!r || Math.abs(r.left - openAt.x) > 1 || Math.abs(r.top - openAt.y) > 1) close();
+  }, true);
 }
