@@ -89,7 +89,12 @@ export async function pump(c) {
         continue;
       }
       r.phase = job.reason;
-      if (c.kind === 'hub' && job.reason === 'main') job.hubTasks = hubRunning(c).map((t) => t.id);
+      if (c.kind === 'hub' && job.reason === 'main') {
+        job.hubTasks = hubRunning(c).map((t) => t.id);
+        // 老板这条消息引用了一件事项（哪怕已经交付，5.7.4）：也列进去，他要改就能转回那件事里
+        const qb = lastBossBefore(c, null), qt = qb && qb.quote && qb.quote.task;
+        if (qt && m203.convs.get(qt)) { job.quotedTask = qt; if (!job.hubTasks.includes(qt)) job.hubTasks.push(qt); }
+      }
       boardSet(c, job.id, { status: 'running', start: Date.now() });
       const before = listFiles(c);
       const msg = await agentTurn(c, m, job, myGen);

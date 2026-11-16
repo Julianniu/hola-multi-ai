@@ -462,6 +462,46 @@ describe('桌面版', { skip }, () => {
     assert.deepEqual([v3.claude, v3.codex], [true, true], '头像是 Claude、OpenAI 的标志');
   });
 
+  it('5.7.4 引用：回答旁边的 ⋯ 或右键点"引用"，输入框上方出一条小条；发出去后气泡上方带着引用，点了跳回原消息；自己气泡里的 @名字 看得见', { skip: !WEB && '新页面才有' }, async () => {
+    await newClassic();
+    await ask('@Claude 新品耳机怎么推广');
+    await page.locator('#feed .row.mem [data-mmore]').first().waitFor({ state: 'attached', timeout: 30000 });
+    await waitIdle();
+    // ⋯ → 引用 → 小条；点 × 取消
+    await page.locator('#feed .row.mem [data-mmore]').last().click();
+    await page.click('#msgMenu [data-mm="quote"]');
+    await page.waitForSelector('#quoteBar');
+    assert.match(await $text('#quoteBar b'), /Hola/, '主脑在页面上叫 Hola');
+    assert.equal(await page.evaluate(() => document.activeElement && document.activeElement.id), 'input', '点了引用，光标回到输入框');
+    await page.click('#quoteX');
+    assert.equal(await page.locator('#quoteBar').count(), 0);
+    // 右键 → 引用
+    await page.locator('#feed .row.mem .bubble').last().click({ button: 'right' });
+    await page.click('#msgMenu [data-mm="quote"]');
+    await page.waitForSelector('#quoteBar');
+    await ask('@Claude 这个再展开说说');
+    await page.waitForSelector('#feed .row.boss .qref', { timeout: 15000 });
+    assert.equal(await page.locator('#quoteBar').count(), 0, '发出去，小条就收起');
+    const q = page.locator('#feed .row.boss .qref').last();
+    assert.match(await q.locator('b').innerText(), /Hola/);
+    assert.ok((await q.locator('span').innerText()).length > 5, '引用里有原话');
+    await waitIdle();
+    await q.click();
+    await page.waitForSelector('#feed .row.mem.qhit', { timeout: 5000 });
+    // 换一个对话，小条不跟过去
+    await page.locator('#feed .row.mem .bubble').last().click({ button: 'right' });
+    await page.click('#msgMenu [data-mm="quote"]');
+    await page.waitForSelector('#quoteBar');
+    await newClassic();
+    assert.equal(await page.locator('#quoteBar').count(), 0, '引用只属于选它的那个对话');
+    // 老板气泡里的 @名字：和气泡里别的字一个颜色（以前用页面的字色，气泡底色相反时看不见）
+    await ask('@Claude 帮忙看看');
+    await page.waitForSelector('#feed .row.boss .bubble .mention', { timeout: 15000 });
+    const col = await page.evaluate(() => { const m = [...document.querySelectorAll('#feed .row.boss .bubble .mention')].pop(); return [getComputedStyle(m).color, getComputedStyle(m.closest('.bubble')).color]; });
+    assert.equal(col[0], col[1]);
+    await waitIdle();
+  });
+
   it('聊天模式：侧栏最上面是主脑，下面是群聊和队友；点队友进私聊；"+"里能建群', async () => {
     await page.click('#hubCard');
     await page.waitForFunction(() => document.body.dataset.kind === 'hub');

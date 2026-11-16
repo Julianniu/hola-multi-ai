@@ -148,8 +148,10 @@ export async function handle(req: any, res: any, url: URL, json: (o: any, code?:
         const text = String(body.text || '').trim();
         const atts = (Array.isArray(body.attachments) ? body.attachments : [])
           .filter((a) => a && a.path && safeJoin(convDir(c), a.path)).map((a) => fileInfo(c, a.path));
-        if (text || atts.length) onBossMessage(c, text, atts, body.mode === 'discuss' ? 'discuss' : '');
-        return done({ ok: true });
+        // 引用（5.7.4）：老板点了某条消息的"引用"再说话
+        const quote = body.quote ? m51.quoteOf(c, body.quote) : null;
+        if (text || atts.length) onBossMessage(c, text, atts, body.mode === 'discuss' ? 'discuss' : '', quote ? { quote } : undefined);
+        return done({ ok: true, ...(body.quote && !quote ? { quoteLost: true } : {}) });
       }
       // 在主脑的回答下面点"让大家讨论一下"
       case '/api/discuss': {

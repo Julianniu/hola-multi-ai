@@ -224,6 +224,19 @@ export async function act(id: string, what: string, text?: string) {
   const it = db.items.find((x) => x.id === id);
   if (!it) return T('找不到这条消息了', 'Message not found');
   if (what === 'skip') { it.status = 'skipped'; refresh(it); return null; }
+  if (what === 'draft') {
+    // 5.7.4 老板在那一行的框里直接改了回复：记下来。不通知页面重画——他多半正要点"发送"，重画会吞掉那一下点击
+    const body = String(text || '').trim();
+    if (!body || (it.status !== 'draft' && it.status !== 'failed')) return null;
+    it.draft = clip(body, 2000);
+    save();
+    const hub = convs.get(it.conv || '') || ensureHub();
+    for (const id of it.shown || []) {
+      const m = hub && hub.messages.find((x: any) => x.id === id);
+      if (m && m.inbox) { m.inbox = m.inbox.map((x: any) => (x.id === it.id ? pub(it) : x)); convsMod.saveConv(hub); }
+    }
+    return null;
+  }
   if (what === 'send') {
     const body = String(text || it.draft || '').trim();
     if (!body) return T('还没有要发的内容', 'Nothing to send yet');
@@ -236,10 +249,19 @@ export async function act(id: string, what: string, text?: string) {
 
 // 钉钉助手 / 飞书助手里老板说话时：这边等他批的回复列在后面，老板说"第 13 条就这么回"主脑就知道是哪条（主脑私聊里不再列）
 prompts.addTailHook((c: any, _m: any, turn: any) => {
-  if (c.kind !== 'hub' || !c.channel || turn.reason !== 'main') return '';
-  const list = pending().filter((x) => x.src === c.channel);
-  if (!list.length) return '';
-  return `
+  if (c.kind !== 'hub' || turn.reason !== 'main') return '';
+  // 5.7.4 老板引用了某一条外部消息再说话：不用猜是哪条，直接告诉主脑怎么处理它（这条已经不在等批的清单里也行）
+  const lastBoss = [...c.messages].reverse().find((x: any) => x.from === 'boss');
+  const qi = lastBoss && lastBoss.quote && lastBoss.quote.n ? byN(Number(lastBoss.quote.n)) : null;
+  const quoted = qi ? `
+
+【老板引用的外部消息】
+${lineOf(qi)}${qi.draft && (qi.status === 'draft' || qi.status === 'failed') ? `\n　草稿：${clip(qi.draft, 300)}` : qi.status === 'replied' ? `\n　已经回过：${clip(qi.sent || '', 200)}` : ''}
+老板这条消息说的就是它，不用再猜是哪一条：老板已经说了怎么回（或者说"就这么回""发吧"），单独一行写【回复】#${qi.n}｜直接发｜最终要发的内容；老板只是让你改一改、还要再看一眼，写【回复】#${qi.n}｜等老板批｜新的草稿；说不用回，写【不用回】#${qi.n}。Hola 会以老板的身份发回原来的群或私聊。老板只是在问这条消息的事（没让回），就照常回答。` : '';
+  if (!c.channel) return quoted;
+  const list = pending().filter((x) => x.src === c.channel && x !== qi);
+  if (!list.length) return quoted;
+  return `${quoted}
 
 【等老板批的外部消息回复】
 ${list.slice(-12).map((x) => `${lineOf(x)}\n　草稿：${clip(x.draft || '', 200)}`).join('\n')}

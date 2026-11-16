@@ -192,6 +192,23 @@ describe('飞书桥（5.1）', () => {
     await until(async () => (await b.t.h.conv(b.box)).messages.some((m) => m.reason === 'guestPass' && /没答/.test(m.text)), 10000, '记一笔');
   });
 
+  it('5.7.4 在飞书里"回复"Hola 发来的某条消息 = 引用那一条；回复的是 Hola 不认识的消息就当普通的话', async () => {
+    const t = await linked();
+    const box = await t.box();
+    const msgs = async () => (await t.h.conv(box)).messages;
+    t.say('ou_boss', '新品耳机怎么推广');
+    const a = await until(async () => (await msgs()).find((m) => m.reason === 'main' && m.status === 'done' && m.feishuMsg), 20000, '回复发到飞书并记下那边的编号');
+    assert.match(a.feishuMsg, /^om_out/);
+    t.say('ou_boss', '这个再展开说说', { reply_to: a.feishuMsg });
+    const b = await until(async () => (await msgs()).find((m) => m.from === 'boss' && m.quote), 20000, '带引用的那句');
+    assert.equal(b.text, '这个再展开说说');
+    assert.equal(b.quote.id, a.id);
+    assert.equal(b.via, 'feishu');
+    t.say('ou_boss', '另外一件事', { reply_to: 'om_unknown' });
+    const c = await until(async () => (await msgs()).find((m) => m.from === 'boss' && m.text === '另外一件事'), 20000, '普通的话');
+    assert.equal(c.quote, undefined);
+  });
+
   it('5.1.9 草稿在飞书里出带按钮的卡片：别人点不算；老板点"发送"就发出（只发一次），两边卡片都变成已发送；在电脑上丢掉的，飞书卡片也跟着变', async () => {
     const dd = fs.mkdtempSync(path.join(os.tmpdir(), 'hola-dws-'));
     fs.writeFileSync(path.join(dd, 'login'), '1');

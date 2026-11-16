@@ -6,7 +6,7 @@ import { post, type Json } from '../api.ts';
 import { useStore, S } from '../store.ts';
 import { useChat, C, store } from './cstore.ts';
 import { tz } from './i18n.ts';
-import { renderFeed, onFeedClick, fileKind } from './feed.ts';
+import { renderFeed, onFeedClick, onFeedMenu, onFeedBlur, setQuote, fileKind } from './feed.ts';
 import * as A from './actions.ts';
 import { SideSearch, SearchResults, useSearchOk } from './Search.tsx';
 import { WORD_BOX } from '../ui/wordmark.ts';
@@ -269,6 +269,7 @@ export function ChatMain() {
   const conv = useChat((s) => s.conv);
   const convs = useChat((s) => s.convs);
   const pending = useChat((s) => s.pending);
+  const quote = useChat((s) => s.quote);
   const lib = useChat((s) => s.lib);
   const members = useStore((s) => s.members);
   const [width, setWidth] = useState(() => (WIDTHS.includes(store.get('hola.chatw') || '') ? store.get('hola.chatw')! : 'wide'));
@@ -348,7 +349,7 @@ export function ChatMain() {
         {files && conv ? <FilesPanel close={() => setFiles(false)} hooks={hooks} /> : null}
       </header>
 
-      <div className="scroll" id="scroll"><div className="feed" id="feed" onClick={(e) => onFeedClick(e.nativeEvent, hooks)} /></div>
+      <div className="scroll" id="scroll"><div className="feed" id="feed" onClick={(e) => onFeedClick(e.nativeEvent, hooks)} onContextMenu={(e) => onFeedMenu(e.nativeEvent)} onBlur={(e) => onFeedBlur(e.nativeEvent)} /></div>
       <LibHost />
       <AsksHost />
 
@@ -356,6 +357,12 @@ export function ChatMain() {
         <Board />
         <div className="composer">
           <Mentions text={text} input={input} setText={setText} />
+          {quote && quote.forConv === cur ? (
+            <div className="qbar" id="quoteBar" data-raw>
+              <b>{quote.label}</b><span>{String(quote.text || '').replace(/\s+/g, ' ').slice(0, 160)}</span>
+              <button className="rm" id="quoteX" title={tz('不引用了')} aria-label={tz('不引用了')} onClick={() => setQuote(null)}><Ic id="i-x" style={{ width: 14, height: 14 }} /></button>
+            </div>
+          ) : null}
           <div className="tray" id="tray">
             {pending.map((p, i) => (
               <div key={i} className={'item' + (p.done ? '' : ' up')}>{p.preview ? <img src={p.preview} alt="" /> : <Ic id="i-file" style={{ color: 'var(--ink3)' }} />}<span className="n" data-raw>{p.name}</span><button className="rm" aria-label={tz('移除')} onClick={() => A.removePending(i)}><Ic id="i-x" style={{ width: 14, height: 14 }} /></button></div>

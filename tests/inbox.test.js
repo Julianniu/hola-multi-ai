@@ -76,6 +76,51 @@ describe('外部消息（5.1）', () => {
     assert.equal(c.title, '钉钉助手');
   });
 
+  it('5.7.4 引用外部消息的某一行再说话：不用说"第几条"，Hola 按那一条回到原来的群；引用后说不用回也行', async () => {
+    const t = await dingLinked();
+    ding(t, 'at-me', { conversation_id: 'cid_prod', conversation_title: '产品群', sender: '张三', sender_open_dingtalk_id: 'od_zhang', content: '@老板 明天的方案什么时候能给？' });
+    ding(t, 'at-me', { conversation_id: 'cid_ops', conversation_title: '运营群', sender: '王五', sender_open_dingtalk_id: 'od_wang', content: '@老板 周五的会几点开？' });
+    const m = await until(async () => { const ms = await t.inboxMsgs(); return ms.length && ms[0].inbox.length === 2 && ms[0].inbox.every((x) => x.status === 'draft') && ms[0]; }, 20000, '整理');
+    const box = await t.box('dingtalk');
+    const zhang = m.inbox.find((x) => x.fromName === '张三'), wang = m.inbox.find((x) => x.fromName === '王五');
+    // 引用张三那一行，只说"改成周四给"：没提第几条，Hola 也知道是哪条、回到哪个群
+    await t.h.ask(box, '改成周四给', { quote: { msg: m.id, row: zhang.n } });
+    const z2 = await until(async () => (await t.items()).find((x) => x.id === zhang.id && x.status === 'replied'), 10000, '回了张三');
+    assert.equal(z2.sent, '周四给');
+    assert.deepEqual(lines(path.join(t.dd, 'sent.ndjson')).pop(), { as: 'user', group: 'cid_prod', text: '周四给' });
+    const b = [...(await t.h.conv(box)).messages].reverse().find((x) => x.from === 'boss');
+    assert.equal(b.quote.n, zhang.n);
+    assert.match(b.quote.label, /钉钉 · 张三（产品群）/);
+    assert.match(b.quote.text, /明天的方案/);
+    // 引用王五那一行：不用回
+    await t.h.ask(box, '这条不用回', { quote: { msg: m.id, row: wang.n } });
+    await until(async () => (await t.items()).find((x) => x.id === wang.id && x.status === 'skipped'), 10000, '不用回');
+    assert.equal(lines(path.join(t.dd, 'sent.ndjson')).length, 1, '只发了张三那条');
+    // 行号对不上：不带引用
+    assert.equal((await t.h.post('send', { conv: box, text: '这条呢', quote: { msg: m.id, row: 9999 } })).quoteLost, true);
+  });
+
+  it('5.7.4 回复草稿直接在那一行的框里改：改完没发也记得住；点"发送"发的是框里的字', async () => {
+    const t = await dingLinked();
+    ding(t, 'at-me', { conversation_id: 'cid_c', conversation_title: '客服群', sender: '赵六', sender_open_dingtalk_id: 'od_zhao', content: '@老板 退款什么时候到？' });
+    const zhao = await until(async () => (await t.items()).find((x) => x.fromName === '赵六' && x.status === 'draft'), 20000, '赵六的草稿');
+    assert.equal(zhao.draft, '周三前给你');
+    // 在框里改了，点到别处：记下来
+    assert.equal((await t.h.post('inbox/act', { id: zhao.id, act: 'draft', text: '今天下班前到账' })).status, 200);
+    assert.equal((await t.items()).find((x) => x.id === zhao.id).draft, '今天下班前到账');
+    assert.equal(lines(path.join(t.dd, 'sent.ndjson')).length, 0, '只是改草稿，不发');
+    // 空的不算改
+    await t.h.post('inbox/act', { id: zhao.id, act: 'draft', text: '   ' });
+    assert.equal((await t.items()).find((x) => x.id === zhao.id).draft, '今天下班前到账');
+    // 点"发送"：带着框里现在的字
+    assert.equal((await t.h.post('inbox/act', { id: zhao.id, act: 'send', text: '今天 6 点前到账' })).status, 200);
+    assert.deepEqual(lines(path.join(t.dd, 'sent.ndjson')).pop(), { as: 'user', group: 'cid_c', text: '今天 6 点前到账' });
+    assert.equal((await t.items()).find((x) => x.id === zhao.id).status, 'replied');
+    // 已经回过的不能再改草稿
+    await t.h.post('inbox/act', { id: zhao.id, act: 'draft', text: '再改' });
+    assert.equal((await t.items()).find((x) => x.id === zhao.id).sent, '今天 6 点前到账');
+  });
+
   it('在钉钉助手里说"第 N 条就这么回 / 不用回"；未读 DING 马上整理并标成急事；要数据的交给队友', async () => {
     const t = await dingLinked();
     ding(t, 'at-me', { conversation_id: 'cid_prod', conversation_title: '产品群', sender: '王五', sender_open_dingtalk_id: 'od_wang', content: '新版本什么时候上线？' });

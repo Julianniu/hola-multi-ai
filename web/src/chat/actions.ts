@@ -52,8 +52,13 @@ export async function send(text: string, mode?: 'discuss') {
   if (!text && !atts.length) return false;
   if (st.pending.some((p) => !p.done)) { toast('附件还在上传'); return false; }
   const id = await ensureConv();
-  C().set({ pending: [] });
-  try { await post('send', { conv: id, text, attachments: atts, ...(mode === 'discuss' ? { mode } : {}) }); } catch (_) { toast('发送失败：Hola 后台可能没在运行'); }
+  // 引用（5.7.4）：只带这个对话里选的那一条
+  const q = st.quote && st.quote.forConv === id ? st.quote : null;
+  C().set({ pending: [], quote: null });
+  try {
+    const j = await post('send', { conv: id, text, attachments: atts, ...(mode === 'discuss' ? { mode } : {}), ...(q ? { quote: { msg: q.msg, ...(q.conv ? { conv: q.conv } : {}), ...(q.row != null ? { row: q.row } : {}), ...(q.card != null ? { card: q.card } : {}) } } : {}) });
+    if (j && j.quoteLost) toast('引用的那条消息找不到了，这句话没带引用');
+  } catch (_) { toast('发送失败：Hola 后台可能没在运行'); }
   return true;
 }
 export function stop() { const cur = C().cur; if (cur) post('stop', { conv: cur }); }

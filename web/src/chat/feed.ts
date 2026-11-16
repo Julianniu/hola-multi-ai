@@ -11,6 +11,8 @@ import {
 } from './util.ts';
 
 const nodes = new Map<string, HTMLElement>();
+// 引用的小图标（回复箭头）
+const QICO = '<svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h9a7 7 0 0 1 7 7v3"/></svg>';
 export const showProc = () => !!S().settings.showProcess;
 
 const KIND: Record<string, string> = { think: '思考', tool: '动作', result: '结果', log: '日志', error: '出错', say: '说' };
@@ -89,7 +91,9 @@ function remindHTML(m: Json) {
     return `<div class="remcard${off ? ' off' : ''}"><span class="rmi" aria-hidden="true">⏰</span><span class="rmt"><b><span>${r.cancelled ? '提醒已取消' : r.done ? '已提醒' : '已设提醒'}</span> <span data-raw>${esc(r.text)}</span></b><small>${remAt(r.at)}${r.repeat ? ` · <span>${REPEAT[r.repeat] || ''}</span>` : ''}</small></span>${off ? '' : `<button type="button" class="btn small" data-remcancel="${esc(r.id)}">取消</button>`}</div>`;
   }).join('');
 }
-// 5.1 钉钉 / 飞书里找老板的消息：Hola 整理后一条一行，等你批的带草稿和按钮（发送 / 改一下 / 不用回）
+// 5.1 钉钉 / 飞书里找老板的消息：Hola 整理后一条一行，等你批的带草稿和按钮（发送 / 不用回）。
+// 5.7.4 草稿就在框里直接改（老板 2026-11-16："为啥不能直接在卡片的框里直接改回答呢，多一个改一下的按钮真的是多此一举"），
+// 点"发送"发的就是框里现在的字；改完没发，点到别处时也先记下来（inbox/act draft）
 const IB_ST: Record<string, string> = { fyi: '知会', draft: '等你批', replied: '已回', assigned: '已交办', skipped: '不用回', failed: '没发出去', sorting: '整理中', new: '新消息' };
 function inboxHTML(m: Json) {
   if (!(m.inbox || []).length) return '';
@@ -97,14 +101,15 @@ function inboxHTML(m: Json) {
     const src = x.src === 'feishu' ? '飞书' : '钉钉';
     const where = x.kind === 'ding' ? 'DING' : x.kind === 'dm' ? '私聊' : '';
     const open = x.status === 'draft' || x.status === 'failed';
-    const reply = open ? `<div class="ibdraft"><span data-raw>${esc(x.draft)}</span></div>${x.status === 'failed' && x.note ? `<div class="ibnote" data-raw>${esc(x.note)}</div>` : ''}<div class="ibbtns"><button type="button" class="btn pri small" data-ibsend="${esc(x.id)}">发送</button><button type="button" class="btn small" data-ibedit="${x.n}">改一下</button><button type="button" class="btn small" data-ibskip="${esc(x.id)}">不用回</button></div>`
+    const edRows = String(x.draft || '').split('\n').reduce((n: number, l: string) => n + Math.max(1, Math.ceil(l.length / 34)), 0);
+    const reply = open ? `<textarea class="ibdraft ibed" rows="${Math.max(1, edRows)}" data-ibbody="${esc(x.id)}" aria-label="回复内容，可以直接改" title="可以直接改" data-raw>${esc(x.draft)}</textarea>${x.status === 'failed' && x.note ? `<div class="ibnote" data-raw>${esc(x.note)}</div>` : ''}<div class="ibbtns"><button type="button" class="btn pri small" data-ibsend="${esc(x.id)}">发送</button><button type="button" class="btn small" data-ibskip="${esc(x.id)}">不用回</button></div>`
       : x.status === 'replied' ? `<div class="ibsent"><span>${x.auto ? '已自动回' : '已回'}</span>：<span data-raw>${esc(x.sent)}</span></div>`
       : x.note ? `<div class="ibnote" data-raw>${esc(x.note)}</div>` : '';
     // 钉钉图片 / 文件：下载进主脑对话的"附件"后直接显示（lib/im/inbox.ts fetchMedia）；只有"[图片]"两个字时不再重复写
     const media = x.file ? filesHTML([x.file], false) : x.media ? `<div class="ibnote">${x.media === 'loading' ? '正在下载…' : '没下载下来'}</div>` : '';
     // 文件消息的正文就是"[文件] 文件名"：文件下载好了，下面的文件块已经写着名字，不再重复一行
     const textOnly = ((x.file || x.media) && /^\[[^\]]{1,6}\]$/.test(String(x.text || '').trim())) || (x.file && /^\[文件\][^\n]*$/.test(String(x.text || '').trim()));
-    return `<div class="ibrow s-${x.status}${x.urgent ? ' urgent' : ''}"><div class="ibhead"><b>#${x.n}</b><span class="ibsrc"><img class="via-inl" src="/apps/${x.src === 'feishu' ? 'feishu' : 'dingtalk'}.png" alt="" aria-hidden="true"><span>${src}</span>${where ? ' · <span>' + where + '</span>' : ''}</span><span class="ibwho" data-raw>${esc(x.fromName || '')}${x.kind === 'at' && x.chat ? ' · ' + esc(x.chat) : ''}</span><span class="ibst"><span>${IB_ST[x.status] || ''}</span></span></div>${textOnly ? '' : `<div class="ibtext" data-raw>${esc(x.text)}</div>`}${media}${reply}</div>`;
+    return `<div class="ibrow s-${x.status}${x.urgent ? ' urgent' : ''}" data-ibn="${Number(x.n)}"><div class="ibhead"><b>#${x.n}</b><span class="ibsrc"><img class="via-inl" src="/apps/${x.src === 'feishu' ? 'feishu' : 'dingtalk'}.png" alt="" aria-hidden="true"><span>${src}</span>${where ? ' · <span>' + where + '</span>' : ''}</span><span class="ibwho" data-raw>${esc(x.fromName || '')}${x.kind === 'at' && x.chat ? ' · ' + esc(x.chat) : ''}</span><span class="ibst"><span>${IB_ST[x.status] || ''}</span></span><button type="button" class="ibq" data-ibq="${Number(x.n)}" title="引用" aria-label="引用">${QICO}</button></div>${textOnly ? '' : `<div class="ibtext" data-raw>${esc(x.text)}</div>`}${media}${reply}</div>`;
   }).join('');
   return `<div class="ibox">${rows}</div>`;
 }
@@ -140,7 +145,7 @@ function cardsHTML(m: Json) {
       const rows = String(c.text || '').split('\n').reduce((n: number, l: string) => n + Math.max(1, Math.ceil(l.length / 60)), 0) + 1;
       const body = open ? `<textarea class="hc-ed" rows="${Math.max(4, rows)}" data-hcbody="${esc(m.id)}:${i}" aria-label="消息内容" data-raw>${esc(c.text)}</textarea>${c.status === 'failed' && c.error ? `<div class="hc-err" data-raw>${esc(c.error)}</div>` : ''}<div class="hc-actrow">${canSend ? `<button type="button" class="btn pri small" ${at(i, ' data-hcsend="1"')}>发送</button>` : `<button type="button" class="btn pri small" title="这条 Hola 不能替你发，复制了自己发" ${at(i, ' data-hccopy="1"')}>复制内容</button>`}<button type="button" class="btn small" ${at(i, ' data-hcact="redo"')}>换个说法</button><button type="button" class="btn ghost small" ${at(i, ' data-hcact="discard"')}>丢弃</button><span class="hc-sp"></span></div>`
         : `<div class="hc-sent" data-raw>${esc(c.text)}</div>`;
-      return `<div class="hcard"><div class="hc-head"><b data-raw>${esc(c.channelName || '消息')}</b>${st}</div><div class="hc-pad">${meta}${body}</div></div>`;
+      return `<div class="hcard" data-qcard="${i}"><div class="hc-head"><b data-raw>${esc(c.channelName || '消息')}</b>${st}</div><div class="hc-pad">${meta}${body}</div></div>`;
     }
     if (c.type === 'task') {
       const facts = c.facts || [], shown = facts.slice(0, 3), more = facts.slice(3);
@@ -300,9 +305,14 @@ export function msgHTML(m: Json, conv?: string): string {
   const memb = m.from !== 'boss';
   const pf = C().profile;
   const bossPic = !memb && pf.avatar ? ` pic" style="background-image:url('${pf.avatar}')` : '';
+  // 引用（5.7.4）：这条是对着哪一条说的，画在气泡上方，点一下跳回原消息
+  const q = m.quote;
+  // 队友的名字按页面上的叫法写（主脑叫 Hola / 老板起的名字）；外部消息、卡片、事项用后台写好的说明
+  const qlabel = !q ? '' : q.n ? String(q.label || '') + ' #' + q.n : q.card != null || q.task ? String(q.label || '') : q.from === 'boss' ? tz('你自己说的') : q.from === 'system' ? tz('系统提示') : nameOf(q.from);
+  const qref = q && q.text ? `<button type="button" class="qref" data-qjump="${esc(q.id || '')}" data-qconv="${esc(q.conv || '')}"${q.n ? ` data-qrow="${Number(q.n)}"` : ''} title="跳到原消息"><b data-raw>${esc(qlabel)}</b><span data-raw>${esc(String(q.text).replace(/\s+/g, ' ').slice(0, 200))}</span></button>` : '';
   return `<div class="row ${memb ? 'mem' : 'boss'}${concl ? ' concl' : ''}${quietWait ? ' waiting' : ''}" data-conv="${conv || cur}" data-ts="${m.ts}"${quietWait ? ` data-wait="${esc(m.from)}"` : ''}${memb ? ` style="--mc:${colorOf(m.from)}"` : ''}><span class="av ${memb ? 'mem' : 'boss'}${bossPic}">${memb ? avStillHTML(m.from) : ''}</span><div class="col">
     <div class="meta"><span class="who${isMain(m.from) ? ' mname' : ''}">${esc(nameOf(m.from))}</span>${tag ? `<span>${tag}</span>` : ''}${stance}${reviewTag}${(m.skills || []).map((k: Json) => `<span class="skilltag" data-openskill="${esc(k.id)}" title="用了技能库里的这个技能"><svg class="i"><use href="#i-book"/></svg><span data-raw>${esc(k.name)}</span></span>`).join('')}<span>${fmtTime(m.ts) + state}</span></div>
-    ${files}${pre}${showBubble ? `<div class="bline"><div class="bubble${m.status === 'error' ? ' err' : ''}${!memb0 && viaIco ? ' has-via' : ''}">${body}${latest}${!memb0 ? viaIco : ''}</div>${more}</div>` : ''}${out}${proc}</div></div>`;
+    ${files}${pre}${qref}${showBubble ? `<div class="bline"><div class="bubble${m.status === 'error' ? ' err' : ''}${!memb0 && viaIco ? ' has-via' : ''}">${body}${latest}${!memb0 ? viaIco : ''}</div>${more}</div>` : ''}${out}${proc}</div></div>`;
 }
 
 // ---------------------------------------------------------------- 往 #feed 里放消息
@@ -409,7 +419,18 @@ export function putMsg(m: Json, stick?: boolean, conv?: string) {
     const od = old.querySelector('details.proc') as HTMLDetailsElement | null, nd = el.querySelector('details.proc') as HTMLDetailsElement | null;
     if (od && nd) { nd.open = od.open; (nd.querySelector('.steps') as HTMLElement).scrollTop = (od.querySelector('.steps') as HTMLElement).scrollTop; }
     markEnter(old, el);
+    // 老板正在框里改的草稿（外部消息那一行、草稿卡片）：整条重画时把他打的字和光标带过去，别被旧内容盖掉
+    let refocus: (() => void) | null = null;
+    for (const ta of old.querySelectorAll<HTMLTextAreaElement>('textarea[data-ibbody],textarea[data-hcbody]')) {
+      const active = document.activeElement === ta;
+      if (ta.value === ta.defaultValue && !active) continue;
+      const nt = el.querySelector<HTMLTextAreaElement>(ta.dataset.ibbody ? `textarea[data-ibbody="${ta.dataset.ibbody}"]` : `textarea[data-hcbody="${ta.dataset.hcbody}"]`);
+      if (!nt) continue;
+      nt.value = ta.value;
+      if (active) { const a = ta.selectionStart, b = ta.selectionEnd; refocus = () => { try { nt.focus({ preventScroll: true }); nt.setSelectionRange(a, b); } catch (_) {} }; }
+    }
     old.replaceWith(el);
+    if (refocus) refocus();
   } else { if (!el.hidden) el.classList.add('enter'); const box = feedFor(conv); box.insertBefore(el, tailOf(box)); }
   nodes.set(key, el);
   scan(el);
@@ -604,40 +625,131 @@ setInterval(() => {
 // ---------------------------------------------------------------- 消息里的按钮（一个监听管全部）
 export type FeedHooks = { openConv: (id: string) => void; openMate: (id: string) => void; openFile: (rel: string, conv: string) => void; openPreview: (rel: string, conv: string) => void; setInput: (text: string) => void; openMemory: () => void; openSkill: (k: Json) => void; distillSkill: (msg: string) => void };
 const convAt = (b: Element) => { const r = b.closest('[data-conv]') as HTMLElement | null; return (r && r.dataset.conv) || C().cur || ''; };
-// 每条回复右边的 ⋯：复制；主脑的回答还能「让大家讨论一下」（其他大脑先各自独立作答，再和主脑一起讨论出团队结论）
-function msgMenu(btn: HTMLElement) {
+// 每条回复右边的 ⋯：引用、复制；主脑的回答还能「让大家讨论一下」（其他大脑先各自独立作答，再和主脑一起讨论出团队结论）
+// 5.7.4 同一个菜单也用在右键上：任何一条消息、外部消息的某一行、草稿卡片，右键 → 引用 / 复制
+function showMenu(html: string, at: HTMLElement | { x: number; y: number }, pick: (k: string) => void) {
   let m = document.getElementById('msgMenu');
   if (!m) { m = document.createElement('div'); m.id = 'msgMenu'; m.className = 'popmenu msgmenu'; m.setAttribute('role', 'menu'); document.body.appendChild(m); }
   const box = m;
-  const id = btn.dataset.mmore || '', conv = convAt(btn);
-  const msg = (convMsgs(conv) || []).find((x) => x.id === id);
-  box.innerHTML = (btn.dataset.meet ? `<button type="button" role="menuitem" data-mm="meet"><svg class="i"><use href="#i-meet"/></svg><span>${tz('让大家讨论一下')}</span></button>` : '')
-    + `<button type="button" role="menuitem" data-mm="copy"><svg class="i"><use href="#p-copy"/></svg><span>${tz('复制')}</span></button>`;
+  box.innerHTML = html;
   box.hidden = false; box.classList.add('show');
-  const r = btn.getBoundingClientRect();
   const w = box.offsetWidth, hh = box.offsetHeight;
-  box.style.left = Math.max(8, Math.min(r.left, innerWidth - w - 8)) + 'px';
-  box.style.top = (r.bottom + 4 + hh > innerHeight ? Math.max(8, r.top - hh - 4) : r.bottom + 4) + 'px';
+  if (at instanceof HTMLElement) {
+    const r = at.getBoundingClientRect();
+    box.style.left = Math.max(8, Math.min(r.left, innerWidth - w - 8)) + 'px';
+    box.style.top = (r.bottom + 4 + hh > innerHeight ? Math.max(8, r.top - hh - 4) : r.bottom + 4) + 'px';
+  } else {
+    box.style.left = Math.max(8, Math.min(at.x, innerWidth - w - 8)) + 'px';
+    box.style.top = (at.y + hh + 8 > innerHeight ? Math.max(8, at.y - hh) : at.y) + 'px';
+  }
   const shut = () => { box.hidden = true; box.classList.remove('show'); document.removeEventListener('mousedown', off, true); document.removeEventListener('keydown', key, true); };
   const off = (e: Event) => { if (!box.contains(e.target as Node)) shut(); };
   const key = (e: KeyboardEvent) => { if (e.key === 'Escape') shut(); };
   setTimeout(() => { document.addEventListener('mousedown', off, true); document.addEventListener('keydown', key, true); }, 0);
-  box.onclick = (e) => {
-    const b = (e.target as Element).closest<HTMLElement>('[data-mm]'); if (!b) return;
-    shut();
-    if (b.dataset.mm === 'copy') { navigator.clipboard.writeText(String((msg && msg.text) || '')).then(() => toast('已复制'), () => toast('复制不了')); return; }
+  box.onclick = (e) => { const b = (e.target as Element).closest<HTMLElement>('[data-mm]'); if (!b) return; shut(); pick(b.dataset.mm || ''); };
+}
+const mi = (k: string, ico: string, label: string) => `<button type="button" role="menuitem" data-mm="${k}">${ico}<span>${tz(label)}</span></button>`;
+const MI_QUOTE = () => mi('quote', QICO, '引用');
+const MI_COPY = () => mi('copy', '<svg class="i"><use href="#p-copy"/></svg>', '复制');
+const copyOut = (s: string) => navigator.clipboard.writeText(s).then(() => toast('已复制'), () => toast('复制不了'));
+function msgMenu(btn: HTMLElement) {
+  const id = btn.dataset.mmore || '', conv = convAt(btn);
+  const msg = (convMsgs(conv) || []).find((x) => x.id === id);
+  const q = msg ? quotePreview(conv, msg) : null;
+  showMenu((btn.dataset.meet ? mi('meet', '<svg class="i"><use href="#i-meet"/></svg>', '让大家讨论一下') : '') + (q ? MI_QUOTE() : '') + MI_COPY(), btn, (k) => {
+    if (k === 'copy') { copyOut(String((msg && msg.text) || '')); return; }
+    if (k === 'quote') { setQuote(q); return; }
     btn.dataset.meet = '';
     post('discuss', { conv, msg: id }).then((j) => { if (j.error) { toast(j.error); btn.dataset.meet = '1'; } });
-  };
+  });
 }
 
+// ---------------------------------------------------------------- 引用（5.7.4）
+// 老板 2026-11-12："我要回复的内容可能需要指定一下我是对哪一句进行的回答，类似微信的引用"。
+// 选好的那一条放在聊天数据里（quote），输入框上方出一条小条（Chat.tsx），发出去时带上编号，后台按编号取原文。
+// 这个元素属于哪条消息（#feed 里每条消息一个节点，记在 nodes 里）
+function msgOf(el: Element): { conv: string; msg: Json } | null {
+  for (const [key, node] of nodes) {
+    if (node !== el && !node.contains(el)) continue;
+    const i = key.indexOf(':'), conv = key.slice(0, i), id = key.slice(i + 1);
+    const msg = (convMsgs(conv) || []).find((x) => x.id === id);
+    return msg ? { conv, msg } : null;
+  }
+  return null;
+}
+// 小条上先显示的"引用了什么"（发出去以后以后台取到的为准）。row = 外部消息的编号，card = 第几张卡片
+function quotePreview(conv: string, m: Json, row?: number, card?: number): Json | null {
+  if (m.status === 'running') return null;
+  const cur = C().cur || '';
+  const base: Json = { forConv: cur, msg: m.id, ...(conv && conv !== cur ? { conv } : {}) };
+  if (row != null) {
+    const x = (m.inbox || []).find((r: Json) => Number(r.n) === Number(row));
+    return x ? { ...base, row: x.n, label: `${tz(x.src === 'feishu' ? '飞书' : '钉钉')} · ${x.fromName || ''} #${x.n}`, text: String(x.text || '') } : null;
+  }
+  if (card != null) {
+    const k = (m.cards || [])[card];
+    return k && (k.text || k.title) ? { ...base, card, label: k.type === 'draft' ? `${tz('草稿')} · ${k.to || k.channelName || ''}` : tz('卡片'), text: String(k.text || k.title) } : null;
+  }
+  const files = [...(m.files || []), ...(m.attachments || [])].map((f: Json) => f.name).filter(Boolean);
+  const text = String(m.text || '').trim() || (files.length ? files.slice(0, 3).join('、') : (m.taskRef && m.taskRef.title) || '');
+  if (!text) return null;
+  const label = m.taskRef ? `${tz('事项')}「${m.taskRef.title || ''}」` : m.from === 'boss' ? tz('你自己说的') : m.from === 'system' ? tz('系统提示') : nameOf(m.from);
+  return { ...base, label, text };
+}
+export function setQuote(q: Json | null) {
+  C().set({ quote: q });
+  if (q) setTimeout(() => { try { (document.getElementById('input') as HTMLTextAreaElement).focus(); } catch (_) {} }, 0);
+}
+// 右键：点在哪条消息（哪一行外部消息、哪张草稿）上，就引用 / 复制哪一条。输入框和链接上不拦，留给系统自己的菜单
+export function onFeedMenu(e: MouseEvent) {
+  const t = e.target as Element;
+  if (!t || !t.closest || t.closest('textarea,input,[contenteditable="true"],a[href]')) return;
+  const hit = msgOf(t);
+  if (!hit) return;
+  const rowEl = t.closest('.ibrow[data-ibn]') as HTMLElement | null, cardEl = t.closest('[data-qcard]') as HTMLElement | null;
+  const row = rowEl ? Number(rowEl.dataset.ibn) : undefined, card = !rowEl && cardEl ? Number(cardEl.dataset.qcard) : undefined;
+  const q = quotePreview(hit.conv, hit.msg, row, card);
+  const picked = String(window.getSelection ? window.getSelection() : '').trim();
+  const text = picked || (q ? String(q.text || '') : String(hit.msg.text || ''));
+  if (!q && !text) return;
+  e.preventDefault();
+  showMenu((q ? MI_QUOTE() : '') + (text ? MI_COPY() : ''), { x: e.clientX, y: e.clientY }, (k) => { if (k === 'quote') setQuote(q); else if (k === 'copy') copyOut(text); });
+}
+// 点气泡上方的那块引用：跳回原消息（还没画出来的老消息先往上补），亮一下
+function jumpToQuote(conv: string, id: string, row?: string) {
+  const key = conv + ':' + id;
+  const node = () => { const n = nodes.get(key); return n && n.isConnected ? n : null; };
+  while (!node() && older.length) loadOlder(MORE * 4);
+  const el = node();
+  if (!el) { toast('原消息不在这个对话里'); return; }
+  const target = (row && (el.querySelector(`.ibrow[data-ibn="${Number(row)}"]`) as HTMLElement | null)) || el;
+  target.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  target.classList.add('qhit');
+  setTimeout(() => target.classList.remove('qhit'), 2000);
+}
+
+// 在草稿框里改完、点到别处：先把改过的字记到后台（不重画；老板可能正要点"发送"）
+export function onFeedBlur(e: FocusEvent) {
+  const ta = e.target as HTMLTextAreaElement | null;
+  if (!ta || !ta.dataset || !ta.dataset.ibbody || ta.value === ta.defaultValue || !ta.value.trim()) return;
+  const v = ta.value.trim();
+  ta.defaultValue = ta.value;
+  const hit = msgOf(ta);
+  const row = hit && (hit.msg.inbox || []).find((x: Json) => x.id === ta.dataset.ibbody);
+  if (row) row.draft = v;
+  post('inbox/act', { id: ta.dataset.ibbody, act: 'draft', text: v }).catch(() => {});
+}
 export function onFeedClick(e: MouseEvent, h: FeedHooks) {
   const t = e.target as Element;
   const ban = t.closest('#askCards [data-bans]') as HTMLElement | null;
   if (ban) { const card = ban.closest('.bask') as HTMLElement; card.classList.add('done'); post('browser/answer', { id: card.dataset.id, answer: ban.dataset.bans }); return; }
   const mm = t.closest('[data-mmore]') as HTMLElement | null;
   if (mm) { msgMenu(mm); return; }
-  const b = t.closest('[data-try],[data-escalate],[data-decide],[data-plan],[data-openmem],[data-img],a.flink,[data-reveal],[data-preview],[data-openmeet],[data-gomate],[data-openskill],[data-saveskill],[data-remcancel],[data-ibsend],[data-ibskip],[data-ibedit],[data-opencanvas],[data-hcmsg],[data-rtid],[data-openskills],[data-hoconv]') as HTMLElement | null;
+  const qj = t.closest('[data-qjump]') as HTMLElement | null;
+  if (qj) { jumpToQuote(qj.dataset.qconv || convAt(qj), qj.dataset.qjump || '', qj.dataset.qrow); return; }
+  const ibq = t.closest('[data-ibq]') as HTMLElement | null;
+  if (ibq) { const hit = msgOf(ibq); if (hit) setQuote(quotePreview(hit.conv, hit.msg, Number(ibq.dataset.ibq))); return; }
+  const b = t.closest('[data-try],[data-escalate],[data-decide],[data-plan],[data-openmem],[data-img],a.flink,[data-reveal],[data-preview],[data-openmeet],[data-gomate],[data-openskill],[data-saveskill],[data-remcancel],[data-ibsend],[data-ibskip],[data-opencanvas],[data-hcmsg],[data-rtid],[data-openskills],[data-hoconv]') as HTMLElement | null;
   if (!b) return;
   const d = b.dataset;
   if (d.try !== undefined) { h.setInput(b.textContent || ''); return; }
@@ -667,12 +779,13 @@ export function onFeedClick(e: MouseEvent, h: FeedHooks) {
   if (d.ibsend || d.ibskip) {
     const row = b.closest('.ibrow') || b.parentElement!;
     row.querySelectorAll<HTMLButtonElement>('button').forEach((x) => { x.disabled = true; });
-    post('inbox/act', { id: d.ibsend || d.ibskip, act: d.ibsend ? 'send' : 'skip' }).then((j) => { if (j.error) { toast(j.error); row.querySelectorAll<HTMLButtonElement>('button').forEach((x) => { x.disabled = false; }); } });
+    // 发的是框里现在的字（老板可能直接在框里改过）
+    const ed = d.ibsend ? (row.querySelector('textarea[data-ibbody]') as HTMLTextAreaElement | null) : null;
+    post('inbox/act', { id: d.ibsend || d.ibskip, act: d.ibsend ? 'send' : 'skip', ...(ed && ed.value.trim() ? { text: ed.value.trim() } : {}) }).then((j) => { if (j.error) { toast(j.error); row.querySelectorAll<HTMLButtonElement>('button').forEach((x) => { x.disabled = false; }); } });
     return;
   }
   if (d.openskills !== undefined) { const g = (window as any).goSet; if (typeof g === 'function') g('skills'); return; }
   if (d.opencanvas) { try { localStorage.setItem('hola5.canvas', d.opencanvas); } catch (_) {} beforeSwap('create'); location.hash = 'create'; location.reload(); return; }
-  if (d.ibedit) { h.setInput(`第 ${d.ibedit} 条改成：`); return; }
   if (d.rtid) {
     const card = b.closest('.hcard') || b.parentElement!;
     card.querySelectorAll<HTMLButtonElement>('button').forEach((x) => { x.disabled = true; });

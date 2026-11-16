@@ -55,8 +55,8 @@ export function copyAtts(from, to, atts) {
 }
 
 // 队友私聊：直接发 = 这位队友回答（老板点名的那种回合，不验收、不接力）
-export function dmMessage(c, text, attachments) {
-  newMsg(c, 'boss', text, { attachments });
+export function dmMessage(c, text, attachments, extra?) {
+  newMsg(c, 'boss', text, { attachments, ...(extra || {}) });
   broadcastConvList();
   const peer = c.peer;
   if (!activeIds(c).includes(peer)) { sys(c, T(`${nameOf(peer)} 现在不在线，或者没有启用。`, `${nameOf(peer)} is offline or disabled.`)); return; }
@@ -74,19 +74,19 @@ export function liveMeeting(g) {
   const r = rt(m);
   return r.running || r.jobs.length || pendingDecision(m) || pendingPlan(m) ? m : null;
 }
-export function groupMessage(g, text, attachments, mode?) {
+export function groupMessage(g, text, attachments, mode?, extra?) {
   const live = liveMeeting(g);
   if (live) {
     const r = rt(live);
     if (r.running && MEETING_PHASES.includes(r.phase) && !pendingDecision(live)) {
-      newMsg(live, 'boss', text, { attachments: copyAtts(g, live, attachments) });
+      newMsg(live, 'boss', text, { attachments: copyAtts(g, live, attachments), ...(extra || {}) });
       sys(live, T('大家会在下一轮讨论里看到老板这条消息。', 'The team will see this message in the next discussion round.'));
       return live;
     }
-    onBossMessage(live, text, copyAtts(g, live, attachments), '');
+    onBossMessage(live, text, copyAtts(g, live, attachments), '', extra);
     return live;
   }
-  return startMeeting(g, { text, attachments, from: g });
+  return startMeeting(g, { text, attachments, from: g, extra });
 }
 // 新开一场会：每场会单独一个对话（上一场的记录和记忆不会串进来）
 export function startMeeting(g, o) {
@@ -101,7 +101,7 @@ export function startMeeting(g, o) {
     const err = escalate(m, copy.id);
     if (err) sys(m, err);
   } else {
-    onBossMessage(m, o.text, atts, 'discuss');
+    onBossMessage(m, o.text, atts, 'discuss', o.extra);
   }
   broadcast({ type: 'child', parent: g.id, conv: convSummary(m) });
   return m;

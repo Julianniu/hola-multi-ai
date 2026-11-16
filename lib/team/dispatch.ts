@@ -111,10 +111,11 @@ export function titleOf(c, job) {
 }
 
 // mode：'discuss' = 老板点了"开会讨论"；不点名、也没开会时，由主脑一个人直接回答
-export function onBossMessage(c, text, attachments, mode) {
-  if (c.kind === 'dm') return dmMessage(c, text, attachments);
+// extra：这条老板消息上另外要带的东西（引用 quote，5.7.4）
+export function onBossMessage(c, text, attachments, mode, extra?) {
+  if (c.kind === 'dm') return dmMessage(c, text, attachments, extra);
   // 群：5.1 起直接发 = 干活（在群里交给负责人）；点"开会讨论"、写 @大家，或者有一场会还没开完，才走开会
-  if (c.kind === 'group' && !(doMode(c) && mode !== 'discuss' && !mentionsIn(text, null).all && !liveMeeting(c))) return groupMessage(c, text, attachments);
+  if (c.kind === 'group' && !(doMode(c) && mode !== 'discuss' && !mentionsIn(text, null).all && !liveMeeting(c))) return groupMessage(c, text, attachments, undefined, extra);
   const pending = pendingDecision(c);
   const plan = pendingPlan(c);
   const { ids, all } = mentionsIn(text, null);
@@ -126,7 +127,7 @@ export function onBossMessage(c, text, attachments, mode) {
   // 大家正在按方案干活，老板插话（没 @ 人）：当作要求变了，主脑调整分工
   const working = r.running && !['initial', 'discuss', 'conclusion'].includes(r.phase) && openItems(c).some((x) => x.status === 'running' && x.reason !== 'discuss');
   const isInsert = !!(!isDecision && !isPlanChange && working && text && !ids.length && !all && mode !== 'discuss' && wick('replan'));
-  newMsg(c, 'boss', text, { attachments, ...(isDecision ? { reason: 'decision' } : isPlanChange ? { reason: 'planchange' } : isInsert ? { reason: 'insert' } : {}) });
+  newMsg(c, 'boss', text, { attachments, ...(extra || {}), ...(isDecision ? { reason: 'decision' } : isPlanChange ? { reason: 'planchange' } : isInsert ? { reason: 'insert' } : {}) });
   if ((c.title === '新对话' || c.title === 'New chat') && text) {
     c.title = text.replace(/@\S+/g, '').replace(/\s+/g, ' ').trim().slice(0, EN() ? 40 : 20) || T('新对话', 'New chat');
     saveConv(c);

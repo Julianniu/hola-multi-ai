@@ -18,7 +18,7 @@ import * as inbox from './inbox.ts';
 import * as groups from './groups.ts';
 
 const { DATA_DIR, T, broadcast, tapBroadcast, clients, DEMO } = core;
-const { convs, ensureHub, ensureAssist, newMsg, update, nameOf, clip } = convsMod;
+const { convs, ensureHub, ensureAssist, findAssist, newMsg, update, nameOf, clip, quoteOf } = convsMod;
 
 const FILE = path.join(DATA_DIR, 'feishu.json');
 type State = { on: boolean; push: 'away' | 'always' | 'reply'; boss: { openId: string; at: number } | null; pair: string; tries: number };
@@ -90,7 +90,21 @@ export function onEvent(e: any) {
   if (from !== st.boss.openId) return; // 只听老板的
   if (!text) return;
   lark.ack(id);
-  bossSays(text);
+  // 5.7.4 老板在飞书里"回复"了 Hola 发过去的某条消息：等于引用那一条（事件里的 reply_to 是被回复的那条的编号）
+  bossSays(text, { quote: e.reply_to ? quoteByFeishu(String(e.reply_to)) : null });
+}
+// Hola 发到飞书的每条消息都记着飞书那边的编号（m.feishuMsg；草稿卡片记在卡片上）：按编号找回是哪一条
+function quoteByFeishu(mid: string) {
+  for (const src of [findAssist('feishu'), ensureHub(), findAssist('dingtalk')]) {
+    if (!src) continue;
+    for (const m of src.messages) {
+      const ci = (m.cards || []).findIndex((k: any) => k.feishuMsg === mid);
+      if (m.feishuMsg !== mid && ci < 0) continue;
+      const q = quoteOf(src, ci >= 0 ? { msg: m.id, card: ci } : { msg: m.id });
+      return q ? { ...q, conv: src.id } : null;
+    }
+  }
+  return null;
 }
 
 // 老板在飞书里说的话：先看是不是在回开工卡 / 拍板，否则就是一条普通消息
@@ -98,7 +112,7 @@ const GO = /^(开工|开始|开始吧|开工吧|好|好的|可以|行|go|ok|yes|
 const NOGO = /^(先不做|不做|不做了|取消|算了|先放着|no|cancel|stop)[!！。.]?$/i;
 // 老板在群里 @机器人说的话：回复要回到群里那条消息下面（记在消息上，见 consider）
 type GroupRef = { chatId: string; msgId: string; name: string };
-export function bossSays(text: string, o: { group?: GroupRef } = {}) {
+export function bossSays(text: string, o: { group?: GroupRef; quote?: any } = {}) {
   lastFromFeishu = Date.now();
   // 老板在飞书里说的话放进飞书助手（老板 2026-11-12 选的）。回"开工 / A"时，等他回的卡片可能在飞书助手，也可能在主脑私聊（会议的结论、别处派的活）
   const box = ensureAssist('feishu'), main = ensureHub();
@@ -120,7 +134,7 @@ export function bossSays(text: string, o: { group?: GroupRef } = {}) {
     return;
   }
   const before = box.messages.length;
-  engine.onBossMessage(box, text, [], '');
+  engine.onBossMessage(box, text, [], '', o.quote ? { quote: o.quote } : undefined);
   tagLast(box, before, o.group);
 }
 // 标上"从飞书来的"（页面上显示一个小标记，回复也按这个发回飞书）
@@ -179,7 +193,7 @@ async function consider(hub: any, id: string) {
   const grp = m.from !== 'system' && m.reason !== 'remind' && ask && ask.via === 'feishu' && ask.group && Date.now() - (ask.ts || 0) < 6 * 3600e3 ? ask.group : null;
   const r = grp ? await groups.replyInGroup(grp.msgId, render(hub, m)) : await lark.sendMarkdown(st.boss!.openId, render(hub, m));
   if (r.error) { lastError = r.error; pushState(); } else if (lastError) { lastError = ''; pushState(); }
-  if (!r.error) { m.toFeishu = true; update(hub, m); }
+  if (!r.error) { m.toFeishu = true; if ((r as any).id) m.feishuMsg = (r as any).id; update(hub, m); }
   // 5.1.9 草稿卡：整封原文 + "发送 / 不发"按钮发到飞书，老板在手机上就能确认（老板 2026-11-07："直接出带按钮的卡片"）
   for (const [i, c] of (m.cards || []).entries()) {
     if (c.type !== 'draft' || c.status !== 'open' || c.feishuMsg) continue;
