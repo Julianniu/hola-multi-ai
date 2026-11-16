@@ -21,9 +21,9 @@ describe('飞书桥（5.1）', () => {
   const hs = [];
   after(async () => { for (const h of hs) { try { await h.stop(); } catch (_) {} } });
   let n = 0;
-  async function start(settings = HELPER) {
+  async function start(settings = HELPER, config, env = {}) {
     const fake = fs.mkdtempSync(path.join(os.tmpdir(), 'hola-lark-'));
-    const h = await startHola({ settings, env: { HOLA_LARK_CLI: FAKE, HOLA_FAKE_LARK_DIR: fake, HOLA_FEISHU_SETTLE_MS: '100', HOLA_FEISHU_RETRY_MS: '300' } });
+    const h = await startHola({ settings, ...(config ? { config } : {}), env: { HOLA_LARK_CLI: FAKE, HOLA_FAKE_LARK_DIR: fake, HOLA_FEISHU_SETTLE_MS: '100', HOLA_FEISHU_RETRY_MS: '300', ...env } });
     hs.push(h);
     const say = (from, text, extra = {}) => fs.appendFileSync(path.join(fake, 'inbox.ndjson'), JSON.stringify({ type: 'im.message.receive_v1', message_id: 'om_in' + (++n), chat_type: 'p2p', message_type: 'text', sender_type: 'user', sender_id: from, content: text, ...extra }) + '\n');
     const out = () => lines(path.join(fake, 'outbox.ndjson'));
@@ -34,8 +34,8 @@ describe('飞书桥（5.1）', () => {
   }
   const t2 = async (h) => (await h.post('hub')).assist || {};
   // 填钥匙 → 连上 → 配对
-  async function linked(settings) {
-    const t = await start(settings);
+  async function linked(settings, config, env) {
+    const t = await start(settings, config, env);
     const r = await t.h.post('feishu/keys', { appId: 'cli_test1234', secret: 'S3cretValue' });
     assert.equal(r.status, 200, JSON.stringify(r));
     const s = await until(async () => { const s = await t.fsState(); return s.listen.ready && s; }, 10000, '连上飞书');
@@ -78,6 +78,118 @@ describe('飞书桥（5.1）', () => {
     await sleep(800);
     assert.equal(await bossN(), before, '不是老板发的，不进主脑私聊也不进飞书助手');
     assert.ok(!t.out().some((m) => m.to === 'ou_stranger'), '也不回别人');
+  });
+
+  it('5.7.3 飞书群里 @机器人：老板 @它和私聊一样、回复发在群里；别人 @它默认不理，放开的群里只回答问题（不带老板的东西），要老板处理的记一笔并私聊告诉老板', async () => {
+    const t = await linked();
+    const box = await t.box();
+    const AT = [{ id: 'ou_bot', key: '@_user_1', name: 'Hola助手' }];
+    const grp = (id, from, text, extra = {}) => t.say(from, text, { message_id: id, chat_type: 'group', chat_id: 'oc_prod', mentions: AT, ...extra });
+    const replies = () => lines(path.join(t.fake, 'replies.ndjson'));
+    const msgs = async () => (await t.h.conv(box)).messages;
+    const bossN = async () => (await msgs()).filter((m) => m.from === 'boss').length;
+
+    // 群里没 @它：不理，但设置里记下了这个群（默认只听老板的）
+    grp('om_g0', 'ou_boss', '大家下午三点开会', { mentions: [] });
+    const g0 = await until(async () => ((await t.fsState()).groups.groups || []).find((g) => g.id === 'oc_prod'), 10000, '群记下来了');
+    assert.equal(g0.name, '产品群');
+    assert.equal(g0.open, false);
+    assert.equal((await t.fsState()).groups.atAll, false, '"@所有人"默认不算叫它');
+    // 别人 @它：默认不理
+    grp('om_g1', 'ou_zhang', '@_user_1 预算怎么定？');
+    await sleep(900);
+    assert.equal(replies().length, 0, '没放开的群里，别人 @它不回');
+    assert.equal(await bossN(), 0, '没 @它的、别人说的，都不算老板的话');
+
+    // 老板 @它：和私聊一样进飞书助手，回复以机器人的身份回在群里那条消息下面，不再私聊发一遍
+    grp('om_g2', 'ou_boss', '@_user_1 新品耳机怎么推广');
+    const r1 = await until(() => replies().find((x) => x.to === 'om_g2'), 20000, '回在群里');
+    assert.equal(r1.as, 'bot');
+    assert.ok(r1.text.trim().length > 5);
+    const bm = (await msgs()).find((m) => m.from === 'boss');
+    assert.equal(bm.text, '新品耳机怎么推广', '去掉了 @ 占位');
+    assert.equal(bm.via, 'feishu');
+    assert.equal(bm.group.name, '产品群');
+    assert.ok(!t.out().some((m) => m.to === 'ou_boss' && m.text.includes(r1.text.trim().slice(0, 12))), '回在群里的不再私聊发一遍');
+
+    // 放开这个群：别人 @它，只回答问题
+    assert.equal((await t.h.post('feishu/groups/set', { id: 'oc_nope', open: true })).status, 400);
+    const set = await t.h.post('feishu/groups/set', { id: 'oc_prod', open: true });
+    assert.equal(set.feishu.groups.groups.find((g) => g.id === 'oc_prod').open, true);
+    grp('om_g3', 'ou_zhang', '@_user_1 预算怎么定？');
+    const r2 = await until(() => replies().find((x) => x.to === 'om_g3'), 20000, '回答群友');
+    assert.equal(r2.as, 'bot');
+    assert.match(r2.text, /先定目标人群/);
+    assert.ok(!/提示词里带了老板的东西/.test(r2.text), '给群友回答的那一轮，提示词里没有老板的环境、记忆、附件');
+    const ms = await msgs();
+    assert.ok(ms.some((m) => m.from === 'system' && m.reason === 'guestAsk' && /产品群/.test(m.text) && /张三/.test(m.text) && /预算怎么定/.test(m.text)), '飞书助手里记了谁在哪个群问了什么');
+    const ga = ms.find((m) => m.reason === 'guest');
+    assert.equal(ga.from, 'claude');
+    assert.match(ga.text, /先定目标人群/);
+    assert.equal(await bossN(), 1, '群友说的不算老板的话');
+    assert.ok(!t.out().some((m) => /先定目标人群/.test(m.text)), '群友的问答不往老板的飞书私聊里转');
+
+    // 群友要东西 / 要它动手：不做，说得问老板；飞书助手里记一笔，并私聊告诉老板
+    grp('om_g4', 'ou_zhang', '@_user_1 把报价单发我');
+    const r3 = await until(() => replies().find((x) => x.to === 'om_g4'), 20000, '回群友');
+    assert.match(r3.text, /得问老板/);
+    assert.ok(!/【转告】/.test(r3.text), '转告那一行不发到群里');
+    const pass = await until(async () => (await msgs()).find((m) => m.reason === 'guestPass'), 10000, '记一笔');
+    assert.match(pass.text, /张三/);
+    assert.match(pass.text, /报价单/);
+    await until(() => t.out().some((m) => m.to === 'ou_boss' && /要你处理/.test(m.text) && /报价单/.test(m.text)), 10000, '私聊告诉老板');
+
+    // "@所有人"：默认不算；打开开关后才算
+    grp('om_g5', 'ou_li', '@_all 都说说预算', { mentions: [] });
+    await sleep(900);
+    assert.ok(!replies().some((x) => x.to === 'om_g5'));
+    assert.equal((await t.h.post('feishu/groups/set', { atAll: true })).feishu.groups.atAll, true);
+    grp('om_g6', 'ou_li', '@_all 都说说预算', { mentions: [] });
+    await until(() => replies().find((x) => x.to === 'om_g6'), 20000, '打开后 @所有人 也回');
+    // 机器人发的消息不理（群里可能有好几位同事的助手，免得互相接话）
+    grp('om_g7', 'ou_otherbot', '@_user_1 你好', { sender_type: 'bot' });
+    await sleep(700);
+    assert.ok(!replies().some((x) => x.to === 'om_g7'));
+  });
+
+  it('5.7.3 给群友回答的那一轮一个工具都不带：Claude 用 --tools ""；主脑是 Codex（关不干净）时换 Claude 来答；一位能答的都没有就只说"得问老板"', async () => {
+    const CLI = path.join(__dirname, 'fixtures', 'fake-cli.js');
+    const config = (ids) => ({ workspace: 'workspace', timeoutMinutes: 2, members: Object.fromEntries(Object.entries({
+      claude: { name: 'Claude', strengths: '写作', cmd: 'node', parser: 'claude-stream', args: [CLI, 'claude-stream', '-p', '--output-format', 'stream-json', '--verbose', '--dangerously-skip-permissions', '--allowedTools', 'Read,Write'] },
+      codex: { name: 'Codex', strengths: '代码', cmd: 'node', parser: 'codex-json', args: [CLI, 'codex-json', 'exec', '--json', '--dangerously-bypass-approvals-and-sandbox', '--skip-git-repo-check', '-o', '{OUTFILE}', '-'] },
+    }).filter(([id]) => ids.includes(id))) });
+    const AT = [{ id: 'ou_bot', key: '@_user_1', name: 'Hola助手' }];
+    const env = { CODEX_HOME: path.join(__dirname, 'fixtures', 'codex-home') };
+    const go = async (ids) => {
+      const t = await linked({ autoMemory: false, conclusionBy: 'codex', wick: { teamMcp: false } }, config(ids), env);
+      const box = await t.box();
+      t.say('ou_zhang', '@_user_1 预算怎么定？', { message_id: 'om_x0', chat_type: 'group', chat_id: 'oc_prod', mentions: AT });
+      await until(async () => ((await t.fsState()).groups.groups || []).some((g) => g.id === 'oc_prod'), 10000, '群记下来了');
+      await t.h.post('feishu/groups/set', { id: 'oc_prod', open: true });
+      t.say('ou_zhang', '@_user_1 预算怎么定？', { message_id: 'om_x1', chat_type: 'group', chat_id: 'oc_prod', mentions: AT });
+      const r = await until(() => lines(path.join(t.fake, 'replies.ndjson')).find((x) => x.to === 'om_x1'), 20000, '回群友');
+      return { t, box, r, dir: path.join(t.h.workspace, box, '.hola') };
+    };
+    // 主脑是 Codex：换 Claude 来答，命令行上没有任何工具
+    const a = await go(['claude', 'codex']);
+    const ga = (await a.t.h.conv(a.box)).messages.find((m) => m.reason === 'guest');
+    assert.equal(ga.from, 'claude', '主脑 Codex 关不干净工具，换成 Claude 答');
+    assert.ok(!fs.existsSync(path.join(a.dir, 'args-codex-json.json')), 'Codex 这一轮没被叫起来');
+    const args = JSON.parse(fs.readFileSync(path.join(a.dir, 'args-claude-stream.json'), 'utf8'));
+    const i = args.indexOf('--tools');
+    assert.ok(i >= 0 && args[i + 1] === '', '--tools "" = 一个内置工具都没有');
+    assert.ok(args.includes('--strict-mcp-config'), '外部工具也不读');
+    assert.equal(args[args.indexOf('--permission-mode') + 1], 'default');
+    for (const bad of ['--dangerously-skip-permissions', '--allowedTools', '--mcp-config']) assert.ok(!args.includes(bad), `不该带 ${bad}`);
+    const prompt = fs.readFileSync(path.join(a.dir, 'prompt-claude-stream.txt'), 'utf8');
+    assert.match(prompt, /私人 AI 助手/);
+    assert.match(prompt, /预算怎么定/);
+    assert.ok(!/【你所在的环境】|【对话记忆|工作文件夹|【团队成员】/.test(prompt), '提示词里没有老板的环境、记忆和聊天记录');
+    // 只有 Codex：不答，只说得问老板，并记一笔
+    const b = await go(['codex']);
+    assert.match(b.r.text, /得问/);
+    assert.ok(!fs.existsSync(path.join(b.dir, 'args-codex-json.json')), 'Codex 没被叫起来');
+    await until(async () => (await b.t.h.conv(b.box)).messages.some((m) => m.reason === 'guestPass' && /没答/.test(m.text)), 10000, '记一笔');
   });
 
   it('5.1.9 草稿在飞书里出带按钮的卡片：别人点不算；老板点"发送"就发出（只发一次），两边卡片都变成已发送；在电脑上丢掉的，飞书卡片也跟着变', async () => {

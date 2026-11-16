@@ -94,6 +94,10 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     fs.appendFileSync(file('cardsout.ndjson'), JSON.stringify({ to: flag('--user-id'), card }) + '\n');
     ok({ message_id: 'om_card' + (n + 1) });
   }
+  // 5.7.3 群里 @机器人：机器人是谁、群叫什么、发消息的人叫什么
+  if (a === 'api' && b === 'GET' && args[2] === 'bot/v3/info') ok({ activate_status: 2, app_name: 'Hola助手', open_id: 'ou_bot' });
+  if (a === 'api' && b === 'GET' && /^im\/v1\/chats\//.test(args[2] || '')) ok({ name: args[2].endsWith('oc_prod') ? '产品群' : '闲聊群' });
+  if (a === 'api' && b === 'GET' && /^contact\/v3\/users\//.test(args[2] || '')) ok({ user: { name: args[2].endsWith('ou_zhang') ? '张三' : '李四' } });
   if (a === 'api' && b === 'PATCH') {
     const d = flag('--data') || '';
     const body = JSON.parse(d.startsWith('@') ? fs.readFileSync(path.resolve(process.cwd(), d.slice(1)), 'utf8') : d);

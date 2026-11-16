@@ -210,6 +210,8 @@ body.side-off .updpill{display:none}
 /* 多开分屏（2026-11-10）：右边这一块（#splitDock）里最多四格，并排 / 上下 / 田字；宽度是整块的，里面平分 */
 .splitdock{width:calc((100vw - var(--side-w)) * .5);flex:none;min-width:300px;min-height:0;display:flex;gap:10px}
 .splitdock[hidden]{display:none}
+/* 5.7.3 设置页开着时右边这一块整个收起：以前只藏了里面的 #split，外面这层还占着宽度，设置页被挤窄，窗口小的时候挤成一条（老板 2026-11-16 截图） */
+body.view-set .splitdock{display:none!important}
 body.side-off .splitdock{width:50vw}
 .splitdock>.split{width:auto!important;min-width:0;min-height:0;flex:1 1 0}
 .splitdock[data-layout="col"]{flex-direction:column}
@@ -234,6 +236,11 @@ body.own-ctl .splitdock>.split:not(.dock-tr) .sph{padding-right:10px}
 @media (max-width:760px){
   .splitdock{position:fixed;inset:0;width:auto!important;min-width:0!important;z-index:45;flex-direction:column;display:flex;gap:0}
   .splitdock>.split{position:static;border-radius:0}
+}
+/* 窗口窄的时候（5.7.3）：一格也窄，"关闭"两个字会钻到窗口按钮下面，只留一个叉 */
+@media (max-width:1100px){
+  .splitdock>.split .spx span{display:none}
+  .splitdock>.split .spx{padding:0;width:30px;justify-content:center;margin-left:2px}
 }
 /* 两格以上：每格窄了，"关闭"只留一个叉，名字能多露一点 */
 .splitdock:not([data-n="1"])>.split .spx span{display:none}

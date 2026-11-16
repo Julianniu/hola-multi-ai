@@ -41,7 +41,16 @@ function html(s: Json) {
     : s.cards && s.cards.ready ? `<div class="fsrow"><span class="fsst ok">卡片按钮已连上：草稿可以直接在飞书里点"发送"</span></div><small>点了没反应，就是应用里还没开"卡片回传交互"：事件与回调 → 回调配置 → 使用长连接接收回调 → 添加"卡片回传交互" → 发布版本。</small><div class="fsrow"><a class="btn" href="https://open.feishu.cn/app/${esc(s.app.appId)}/event" target="_blank" rel="noopener">打开这个应用的事件与回调</a></div>` : '';
   return head + cards + `<div class="fsrow"><span class="fsst ok">已绑定你的飞书</span></div>
     <div class="fsrow"><span class="fsst">什么时候发到飞书</span><select data-fs="push">${opts}</select></div>
-    <div class="fsrow"><button type="button" class="btn" data-fs="test">发一条测试消息</button><button type="button" class="btn" data-fs="unbind">解除绑定</button></div>${s.error ? `<div class="fsst bad" data-raw>${esc(s.error)}</div>` : ''}`;
+    <div class="fsrow"><button type="button" class="btn" data-fs="test">发一条测试消息</button><button type="button" class="btn" data-fs="unbind">解除绑定</button></div>${s.error ? `<div class="fsst bad" data-raw>${esc(s.error)}</div>` : ''}` + groupsHTML(s);
+}
+// 5.7.3 飞书群里 @机器人：它是你自己的助手，你 @它 = 让它干活；别人 @它默认不理，按群放开后只回答问题
+function groupsHTML(s: Json) {
+  const g = s.groups || { groups: [], atAll: false };
+  const rows = (g.groups || []).map((x: Json) => `<div class="fsrow fsgroup"><span class="fsst" data-raw>${esc(x.name || x.id)}</span><label class="fsst"><input type="checkbox" data-fsg="${esc(x.id)}"${x.open ? ' checked' : ''} style="width:auto;margin:0 4px 0 0">群友 @它也回答</label></div>`).join('');
+  return `<div class="fsrow" id="fsGroups"><b class="fsst">在飞书群里 @它</b></div>
+    <small>把机器人拉进群，在群里 @它就行。你 @它和私聊一样，它去干活，回复发在群里。别人 @它默认不理；在下面按群放开后，它只回答问题，不看你的邮件、消息和文件，也不替你做事，要你处理的会在飞书助手里记一笔。</small>
+    ${rows || '<div class="fsrow"><span class="fsst">还没有群：在群里 @它一次，那个群就会出现在这里。</span></div>'}
+    <div class="fsrow"><label class="fsst"><input type="checkbox" data-fs="atall"${g.atAll ? ' checked' : ''} style="width:auto;margin:0 4px 0 0">有人 @所有人 时也算叫它</label></div>`;
 }
 // 飞书卡下面：以你本人的身份接 @我、私聊我的消息
 const sw = (k: string, on: boolean, label: string) => `<label class="fsst"><input type="checkbox" data-ib="${k}"${on ? ' checked' : ''} style="width:auto;margin:0 4px 0 0">${label}</label>`;
@@ -129,6 +138,8 @@ function onChange(e: Event) {
   const t = e.target as HTMLInputElement;
   if (t.dataset.fs === 'on') act('set', { on: t.checked });
   if (t.dataset.fs === 'push') act('set', { push: t.value });
+  if (t.dataset.fs === 'atall') act('groups/set', { atAll: t.checked });
+  if (t.dataset.fsg) act('groups/set', { id: t.dataset.fsg, open: t.checked });
 }
 
 // 到点的提醒：页面不在前台时弹系统通知（桌面版 Mac / Windows 都行），点一下回到主脑私聊
@@ -152,6 +163,7 @@ export function startFeishu() {
   onEvent((ev: Json) => {
     if (ev.type === 'feishu') { fs = ev.feishu; render(); get('inbox').then((j) => { ib = j; render(); }).catch(() => {}); }
     if (ev.type === 'inbox') { ib = ev.inbox; render(); }
+    if (ev.type === 'feishuGroups' && fs) { fs.groups = ev.groups; render(); }
     if (ev.type === 'notify') notify(ev);
     if (ev.type === 'init') refresh();
   });

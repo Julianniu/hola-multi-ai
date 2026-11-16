@@ -15,6 +15,7 @@ import engine from '../engine.js';
 import * as lark from './lark.ts';
 import * as remind from './remind.ts';
 import * as inbox from './inbox.ts';
+import * as groups from './groups.ts';
 
 const { DATA_DIR, T, broadcast, tapBroadcast, clients, DEMO } = core;
 const { convs, ensureHub, ensureAssist, newMsg, update, nameOf, clip } = convsMod;
@@ -34,7 +35,7 @@ export async function status(fresh?: boolean) {
   return {
     installed: !!cli, installing: lark.isInstalling(), app, on: st.on, push: st.push,
     bound: !!st.boss, pair: st.boss ? '' : st.pair, creating: lark.createState(),
-    listen: lark.listenState(), cards: lark.cardListenState(), error: lastError, away: away(),
+    listen: lark.listenState(), cards: lark.cardListenState(), error: lastError, away: away(), groups: groups.state(),
   };
 }
 const pushState = async () => broadcast({ type: 'feishu', feishu: await status() });
@@ -55,7 +56,15 @@ const seen = new Set<string>();
 let lastFromFeishu = 0;
 function reply(text: string) { if (st.boss) lark.sendMarkdown(st.boss.openId, text).catch(() => {}); }
 export function onEvent(e: any) {
-  if (!e || e.type !== 'im.message.receive_v1' || e.chat_type !== 'p2p' || e.sender_type === 'bot') return;
+  if (!e || e.type !== 'im.message.receive_v1' || e.sender_type === 'bot') return;
+  // 5.7.3 群里 @机器人：交给 groups.ts（老板本人 = 在飞书助手里说话，回在群里；别人只在放开的群里、只答问题）
+  if (e.chat_type !== 'p2p') {
+    if (!st.boss) return;
+    const gid = String(e.message_id || e.id || '');
+    if (gid) { if (seen.has(gid)) return; seen.add(gid); if (seen.size > 500) seen.delete(seen.values().next().value); }
+    groups.onGroupEvent(e).catch(() => {});
+    return;
+  }
   const id = String(e.message_id || e.id || '');
   if (id) { if (seen.has(id)) return; seen.add(id); if (seen.size > 500) seen.delete(seen.values().next().value); }
   const from = String(e.sender_id || '');
@@ -80,7 +89,6 @@ export function onEvent(e: any) {
   }
   if (from !== st.boss.openId) return; // 只听老板的
   if (!text) return;
-  lastFromFeishu = Date.now();
   lark.ack(id);
   bossSays(text);
 }
@@ -88,7 +96,10 @@ export function onEvent(e: any) {
 // 老板在飞书里说的话：先看是不是在回开工卡 / 拍板，否则就是一条普通消息
 const GO = /^(开工|开始|开始吧|开工吧|好|好的|可以|行|go|ok|yes|start)[!！。.]?$/i;
 const NOGO = /^(先不做|不做|不做了|取消|算了|先放着|no|cancel|stop)[!！。.]?$/i;
-export function bossSays(text: string) {
+// 老板在群里 @机器人说的话：回复要回到群里那条消息下面（记在消息上，见 consider）
+type GroupRef = { chatId: string; msgId: string; name: string };
+export function bossSays(text: string, o: { group?: GroupRef } = {}) {
+  lastFromFeishu = Date.now();
   // 老板在飞书里说的话放进飞书助手（老板 2026-11-12 选的）。回"开工 / A"时，等他回的卡片可能在飞书助手，也可能在主脑私聊（会议的结论、别处派的活）
   const box = ensureAssist('feishu'), main = ensureHub();
   const planIn = engine.pendingPlan(box) ? box : engine.pendingPlan(main) ? main : null;
@@ -104,25 +115,26 @@ export function bossSays(text: string) {
   const opt = pick && (concl.options || []).find((o: any) => o.key.toUpperCase() === pick[1].toUpperCase());
   if (opt) {
     const what = opt.text.replace(/\s*[（(]\s*(支持|support)[^）)]*[）)]\s*$/i, '') || opt.text;
-    newMsg(hub, 'boss', T(`拍板：选方案${opt.key}（${what}）`, `Decision: option ${opt.key} (${what})`), { reason: 'decision', via: 'feishu' });
+    newMsg(hub, 'boss', T(`拍板：选方案${opt.key}（${what}）`, `Decision: option ${opt.key} (${what})`), { reason: 'decision', via: 'feishu', ...(o.group ? { group: o.group } : {}) });
     engine.decide(hub, concl, opt.key);
     return;
   }
   const before = box.messages.length;
   engine.onBossMessage(box, text, [], '');
-  tagLast(box, before);
+  tagLast(box, before, o.group);
 }
 // 标上"从飞书来的"（页面上显示一个小标记，回复也按这个发回飞书）
-function tagLast(hub: any, before: number) {
+function tagLast(hub: any, before: number, group?: GroupRef) {
   const m = hub.messages.slice(before).find((x: any) => x.from === 'boss');
-  if (m) { m.via = 'feishu'; update(hub, m); }
+  if (m) { m.via = 'feishu'; if (group) m.group = group; update(hub, m); }
 }
 
 // ---------------------------------------------------------------- 发：主脑私聊 → 飞书
 // 旁听推送：主脑私聊里的消息写完后等 1.2 秒（开工卡、【提醒】这些是写完紧接着补上的），再决定发不发
 const timers = new Map<string, any>();
 const sent = new Set<string>();
-const NOISE = new Set(['memory', 'skill', 'describe']);
+// guest / guestAsk：群里别人 @机器人的来回，已经在群里了，不再转给老板；guestPass（要老板处理的那一笔）照发，见 shouldSend
+const NOISE = new Set(['memory', 'skill', 'describe', 'guest', 'guestAsk']);
 function onBroadcast(evt: any) {
   if (!st.on || !st.boss || evt.type !== 'msg' || !evt.msg) return;
   const hub = convs.get(evt.conv);
@@ -137,15 +149,19 @@ function onBroadcast(evt: any) {
 }
 // 这条回复是不是在答飞书里问的（往上找最近一条老板的话）
 function fromFeishu(hub: any, m: any) {
+  const b = askedBy(hub, m);
+  return !!b && b.via === 'feishu';
+}
+function askedBy(hub: any, m: any) {
   const i = hub.messages.indexOf(m);
-  for (let j = i - 1; j >= 0; j--) { const x = hub.messages[j]; if (x.from === 'boss') return x.via === 'feishu'; }
-  return false;
+  for (let j = i - 1; j >= 0; j--) { const x = hub.messages[j]; if (x.from === 'boss') return x; }
+  return null;
 }
 const important = (m: any) => m.reason === 'remind' || (m.cards || []).some((c: any) => c.type === 'draft' && c.status === 'open') || (m.reason === 'inbox' && (m.inbox || []).some((x: any) => x.status === 'draft' || x.urgent || x.status === 'failed')) || (m.plan && m.plan.status === 'proposed') || (m.awaitDecision && !m.decided) || m.reason === 'report';
 export function shouldSend(hub: any, m: any) {
   if (!m || m.status === 'running' || m.from === 'boss' || m.quiet || NOISE.has(m.reason)) return false;
   if (!String(m.text || '').trim() && !m.plan) return false;
-  if (m.reason === 'remind') return true;
+  if (m.reason === 'remind' || m.reason === 'guestPass') return true;
   const asked = fromFeishu(hub, m) && Date.now() - lastFromFeishu < 6 * 3600e3;
   if (st.push === 'always') return m.from !== 'system' || asked;
   if (asked) return true;
@@ -157,7 +173,11 @@ async function consider(hub: any, id: string) {
   if (!m || sent.has(id) || !shouldSend(hub, m)) return;
   sent.add(id);
   if (sent.size > 1000) sent.delete(sent.values().next().value);
-  const r = await lark.sendMarkdown(st.boss!.openId, render(hub, m));
+  // 老板是在群里 @机器人问的：回到群里那条消息下面（以机器人的身份）
+  const ask = askedBy(hub, m);
+  // 只有队友的回复回到群里；系统提示、提醒、别的群友要老板处理的事，都私聊发给老板
+  const grp = m.from !== 'system' && m.reason !== 'remind' && ask && ask.via === 'feishu' && ask.group && Date.now() - (ask.ts || 0) < 6 * 3600e3 ? ask.group : null;
+  const r = grp ? await groups.replyInGroup(grp.msgId, render(hub, m)) : await lark.sendMarkdown(st.boss!.openId, render(hub, m));
   if (r.error) { lastError = r.error; pushState(); } else if (lastError) { lastError = ''; pushState(); }
   if (!r.error) { m.toFeishu = true; update(hub, m); }
   // 5.1.9 草稿卡：整封原文 + "发送 / 不发"按钮发到飞书，老板在手机上就能确认（老板 2026-11-07："直接出带按钮的卡片"）
@@ -266,6 +286,7 @@ export async function start() {
   app = await lark.appConfig();
   if (!app) { lastError = T('还没连上飞书应用', 'No Feishu app connected yet'); return; }
   await lark.listen(onEvent, () => { pushState(); });
+  groups.learnBot().catch(() => {});
   // 卡片按钮的点击：应用里没开"卡片回传交互"时这条连不上，只影响按钮，收发消息照常
   await lark.listenCards((e) => { onCardEvent(e).catch(() => {}); }, () => { pushState(); });
 }
@@ -289,6 +310,7 @@ export function startBridge() {
   if (started) return;
   started = true;
   tapBroadcast(onBroadcast);
+  groups.setBridge({ isBoss: (id: string) => !!st.boss && id === st.boss.openId, bossSays });
   remind.startReminders();
   inbox.startInbox(() => { pushState(); });
   start().catch(() => {});

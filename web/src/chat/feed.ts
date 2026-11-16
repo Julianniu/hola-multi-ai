@@ -249,7 +249,7 @@ export function msgHTML(m: Json, conv?: string): string {
     const txt = (cv.kind || cv.parent) && raw && raw !== mainName() ? String(m.text).split('由 ' + raw + ' ').join('由 ' + mainName() + ' ').split(raw + ' 的回答').join(mainName() + ' 的回答') : m.text;
     return `<div class="divider"><span><i></i>${esc(txt)}</span></div>`;
   }
-  const tag = m.from === 'boss' ? '' : ({ main: '主脑', review: '验收', mention: '被你点名', handoff: `${esc(nameOf(m.by))} 交给 Ta`, initial: '独立作答', discuss: `讨论 · 第 ${m.round} 轮`, conclusion: '', decided: '按你的拍板执行', all: '依次发言', fix: '自查返工', replan: '按你的新要求调整', report: '事项结果', remind: '提醒', route: '派活', inbox: '外部消息' } as any)[m.reason] || '';
+  const tag = m.from === 'boss' ? '' : ({ main: '主脑', review: '验收', mention: '被你点名', handoff: `${esc(nameOf(m.by))} 交给 Ta`, initial: '独立作答', discuss: `讨论 · 第 ${m.round} 轮`, conclusion: '', decided: '按你的拍板执行', all: '依次发言', fix: '自查返工', replan: '按你的新要求调整', report: '事项结果', remind: '提醒', route: '派活', inbox: '外部消息', guest: '在飞书群里回答' } as any)[m.reason] || '';
   // 退回重做是一个红色小标签；通过时在正文上面流出一个水银对勾
   const reviewTag = m.reason === 'review' && m.status === 'done' && m.review === 'redo' ? `<span class="review redo">退回重做</span>` : '';
   const passed = m.reason === 'review' && m.status === 'done' && (m.review === 'pass' || m.review === 'fixed');
@@ -265,7 +265,7 @@ export function msgHTML(m: Json, conv?: string): string {
   // 5.1.9 从飞书 / 钉钉来的、发到飞书的：气泡角上挂个小 logo（老板 2026-11-07："用飞书或者钉钉传发布的消息还是要稍微区别下，比如框边有个小图标"）
   const memb0 = m.from !== 'boss';
   const viaApp = m.via === 'feishu' || m.via === 'dingtalk' ? m.via : memb0 && m.toFeishu ? 'feishu' : memb0 && m.toDingtalk ? 'dingtalk' : '';
-  const viaTip = viaApp ? (memb0 ? (viaApp === 'feishu' ? '也发到了你的飞书' : '也发到了你的钉钉') : (viaApp === 'feishu' ? '从飞书发来的' : '从钉钉发来的')) : '';
+  const viaTip = viaApp ? (memb0 ? (viaApp === 'feishu' ? '也发到了你的飞书' : '也发到了你的钉钉') : (viaApp === 'feishu' ? (m.group ? '从飞书群里发来的' : '从飞书发来的') : '从钉钉发来的')) : '';
   const viaIco = viaApp ? `<img class="via-ico" src="/apps/${viaApp}.png" alt="${viaTip}" title="${viaTip}">` : '';
   // 正在写的字里去掉已经单独发出去的那几句（Claude 的草稿是把每段话接在一起的）
   let draftLeft = String(m.draft || '');

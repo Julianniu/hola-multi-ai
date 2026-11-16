@@ -81,6 +81,8 @@ body.own-ctl .setbody{padding-top:60px}
   #settings .field>.hsel,#settings .field>input[type=text],#settings .field>input:not([type]){width:100%}
   #settings .field>input[type=number],#settings .field>#guideAgain,#settings .field>.seg2,#settings .field>.btn{justify-self:start!important}
   .setbody{padding:24px 20px 28px}
+  /* 5.7.3 页脚按 28px 的边距往外撑，这里边距只有 20px：多出的 8px 让小窗口底部冒出一条横向滚动条 */
+  .setbody .dfoot{margin-left:-20px;margin-right:-20px;padding-left:20px;padding-right:20px}
 }
 
 /* 技能库 → 导入（skillImport.ts）：电脑上已装的技能，按来源分组，每行一个开关 */

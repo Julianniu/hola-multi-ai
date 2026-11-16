@@ -325,6 +325,16 @@ export async function searchMine(since: number): Promise<any[]> {
   }
   return out;
 }
+// 以机器人的身份回复群里那条消息（5.7.3 群里 @机器人：回在那条消息下面，大家都看得到）
+export async function replyAsBot(messageId: string, md: string): Promise<{ ok?: boolean; error?: string }> {
+  if (!/^om_[\w-]+$/.test(messageId)) return { error: 'bad message id' };
+  const name = `breply-${process.pid}-${++fileSeq % 50}.md`;
+  fs.writeFileSync(path.join(WORK_DIR, name), md);
+  try {
+    const r = await run(['im', '+messages-reply', '--as', 'bot', '--message-id', messageId, '--markdown', '@./' + name], { timeout: 30000 });
+    return r.error ? { error: errText(r.error) } : { ok: true };
+  } finally { try { fs.unlinkSync(path.join(WORK_DIR, name)); } catch (_) {} }
+}
 // 以你本人的身份回复那条消息（引用回复，回到原来的群或私聊）
 export async function replyAsUser(messageId: string, md: string): Promise<{ ok?: boolean; error?: string }> {
   if (!/^om_[\w-]+$/.test(messageId)) return { error: 'bad message id' };

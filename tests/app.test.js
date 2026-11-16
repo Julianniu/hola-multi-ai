@@ -126,6 +126,15 @@ describe('桌面版', { skip }, () => {
     const frame = page.frameLocator('#spFrame');
     await frame.locator('table').waitFor();
     assert.match(await frame.locator('table').innerText(), /设定成本上限/);
+    if (WEB) {
+      // 5.7.3 分屏开着时打开设置：设置页占满右边，不被分屏那一块挤窄（以前外面那层还占着一半宽度）；回到对话分屏还在
+      await click('#openSettings');
+      const w = await page.evaluate(() => ({ right: document.querySelector('#setPage').getBoundingClientRect().right, win: innerWidth, dock: document.querySelector('#splitDock').getBoundingClientRect().width }));
+      assert.equal(w.dock, 0, '设置页开着时分屏那一块不占位置');
+      assert.ok(w.win - w.right < 24, `设置页一直铺到窗口右边（差 ${w.win - w.right}px）`);
+      await page.click('#setBack');
+      assert.equal(await page.locator('#split').isVisible(), true, '回到对话，分屏还开着');
+    }
     await page.click('#spClose');
     assert.equal(await page.locator('#split').isHidden(), true);
   });

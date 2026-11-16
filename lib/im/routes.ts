@@ -3,6 +3,7 @@
 import core from '../core.js';
 import * as lark from './lark.ts';
 import * as bridge from './bridge.ts';
+import * as groups from './groups.ts';
 import * as remind from './remind.ts';
 import * as inbox from './inbox.ts';
 import * as dws from './dws.ts';
@@ -51,6 +52,11 @@ export async function handlePost(url: URL, json: (o: any, code?: number) => void
       if (r.error) return done(r);
       await bridge.status(true);
       await bridge.setOptions({ on: true });
+      return done({ ok: true });
+    }
+    case '/api/feishu/groups/set': {
+      if (typeof body.atAll === 'boolean') groups.setAtAll(body.atAll);
+      if (body.id) { const err = groups.setGroup(String(body.id), !!body.open); if (err) return done({ error: err }); }
       return done({ ok: true });
     }
     case '/api/feishu/set': await bridge.setOptions({ on: typeof body.on === 'boolean' ? body.on : undefined, push: body.push ? String(body.push) : undefined }); return done({ ok: true });
