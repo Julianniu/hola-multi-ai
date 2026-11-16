@@ -46,7 +46,7 @@ export function startChat() {
     if (panels) queueMicrotask(() => { try { if (ev.type === 'init') L.onInit(ev); else L.onEvent(ev); } catch (e) { console.error(e); } });
     switch (ev.type) {
       case 'init': {
-        st.set({ convs: ev.convs || [], profile: ev.profile || {}, skills: ev.skills || [], projects: ev.projects || [], build: ev.build || null, browser: ev.browser || null });
+        st.set({ convs: ev.convs || [], tasks: ev.tasks || [], profile: ev.profile || {}, skills: ev.skills || [], projects: ev.projects || [], build: ev.build || null, browser: ev.browser || null });
         const pick = () => { const want = C().cur || store.get('hola.cur'); const cs = C().convs; openConv(cs.some((c) => c.id === want) ? want : (C().hub || (cs[0] && cs[0].id) || null)); };
         post('hub').then((j) => { C().set({ hub: j.hub, group: j.group }); pick(); }).catch(pick);
         fetch('/api/mcp').then((r) => r.json()).then((j) => C().set({ mcp: j })).catch(() => {});
@@ -55,7 +55,7 @@ export function startChat() {
         break;
       }
       case 'convs': {
-        st.set({ convs: ev.convs || [] });
+        st.set({ convs: ev.convs || [], ...(ev.tasks ? { tasks: ev.tasks } : {}) });
         if (st.conv) { const c = (ev.convs || []).find((x: Json) => x.id === st.cur); if (c) Object.assign(st.conv, { title: c.title, members: c.members }); }
         bump();
         break;

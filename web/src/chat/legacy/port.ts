@@ -32,7 +32,7 @@ function convMenu(btn, c){
       await api('conv/delete',{conv:c.id}); if(S.cur===c.id){S.cur=null;S.conv=null;store.set('hola.cur','');renderConv()} };
     return;
   }
-  m.innerHTML=`<small>移到项目</small>${P.map(p=>`<button data-mv="${p.id}" class="${c.project===p.id?'on':''}"><span class="pnm" data-raw>${esc(p.name)}</span></button>`).join('')}<button data-mv="" class="${c.project?'':'on'}">不放进项目</button><button data-mvnew>新建项目并移入…</button><hr>
+  m.innerHTML=`<small>移到项目</small>${P.map(p=>`<button data-mv="${p.id}" class="${c.project===p.id?'on':''}">${p.fixed?'<span class="pnm">新建</span>':`<span class="pnm" data-raw>${esc(p.name)}</span>`}</button>`).join('')}<button data-mvnew>新建项目并移入…</button><hr>
     <button data-st>${c.status==='done'?'标为进行中':'标为完成'}</button><button data-rn>重命名</button><hr><button data-dl class="danger">删除对话</button>`;
   const r=btn.getBoundingClientRect(); m.classList.add('show');
   const mh=m.offsetHeight, mw=m.offsetWidth;
@@ -1190,7 +1190,7 @@ function onInit(ev){ renderBuild(ev.build); renderAccount(ev.account); whatsNew(
 // 新页面：改名用输入框弹窗（老页面是在侧栏里就地改）
 async function renameConv(c){ const v=await ask('重命名\n\n给这个对话起个新名字',{ok:'保存',input:c.title}); if(typeof v==='string'&&v.trim()&&v.trim()!==c.title) await api('conv/rename',{conv:c.id,title:v.trim()}) }
 
-Object.assign(L, { changeFolder, renderBuild, renderAccount, whatsNew, renderBrowser, renderMcp, renderSkills, renderTeam, openTeam, openMember, openProfile, openSkill, openSkills, distillSkill, goSet, showSet, openLib, libReload, libUploadFiles, openPreview, openPreviewUrl, closePreview, previewTheme, openFileLink, openFolderDlg, openGroupDlg, openHubDlg, convMenu, LIB, onEvent, onInit, setWebMode, syncWeb, webState, renderHints, showRules, showDest, loadDevices });
+Object.assign(L, { changeFolder, renderBuild, renderAccount, whatsNew, renderBrowser, renderMcp, renderSkills, renderTeam, openTeam, openMember, openProfile, openSkill, openSkills, openProject, distillSkill, goSet, showSet, openLib, libReload, libUploadFiles, openPreview, openPreviewUrl, closePreview, previewTheme, openFileLink, openFolderDlg, openGroupDlg, openHubDlg, convMenu, LIB, onEvent, onInit, setWebMode, syncWeb, webState, renderHints, showRules, showDest, loadDevices });
 // 老页面的这几个是全局函数，自动测试（app.test.js）会直接调用：新页面也照样挂在 window 上
 Object.assign(window, { api, openConv, goSet, saveMemberRaw, S });
 // 后台说"没登录"（别处退出了、被停用）：直接在这一页弹登录，不再跳回老页面

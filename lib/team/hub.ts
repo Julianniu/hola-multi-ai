@@ -171,7 +171,9 @@ export function spawnTask(hub, src, srcMsg, steps) {
     folder = path.join(hub.folder, T('Hola 事项', 'Hola tasks'), `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())} ${title.replace(/[\\/:*?"<>|]+/g, ' ').trim()}`.slice(0, 80));
     fs.mkdirSync(folder, { recursive: true });
   }
-  const t = createConv(title, null, { kind: 'task', parent: hub.id, active: ids, ...(folder ? { folder } : {}), origin: { conv: src.id, msg: srcMsg.id } });
+  // 5.8 派出去的活归到哪个项目：主脑写了【项目】就按它写的（没有就新建），没写放进「新建」
+  const pj = srcMsg.projectPick ? m203.projectByName(srcMsg.projectPick, true) : null;
+  const t = createConv(title, pj ? pj.id : null, { kind: 'task', parent: hub.id, active: ids, ...(folder ? { folder } : {}), origin: { conv: src.id, msg: srcMsg.id } });
   if (boss) newMsg(t, 'boss', boss.text, { attachments: copyAtts(src, t, boss.attachments) });
   if (decision && decision !== boss) newMsg(t, 'boss', decision.text, { reason: 'decision' });
   const lead = newMsg(t, srcMsg.from, srcMsg.text, { reason: srcMsg.reason === 'conclusion' ? 'decided' : (srcMsg.reason || 'main'), copiedFrom: { conv: src.id, msg: srcMsg.id } });
@@ -226,8 +228,33 @@ export function makeMates(hub, msg) {
 export const hubHooks: Array<(hub: any, msg: any, job?: any) => void> = [];
 // 任何对话里一个回合写完后（创作画布的对话框：收起【出图】行、改画布）：在这里登记
 export const turnHooks: Array<(c: any, msg: any, job: any) => void> = [];
+// 5.8 任务归项目：主脑回复里的【项目】行（这次派出去的活放进哪个项目，spawnTask 时用）和【归项目】行（把已有的任务挪到别的项目）。
+// 两种行都从给老板看的正文里收起来
+const TAG_PROJ = /^[ \t>*_-]*【\s*项目\s*】[ \t]*([^\n｜|]+?)[ \t]*$\n?/gm;
+const TAG_FILE = /^[ \t>*_-]*【\s*归项目\s*】[ \t]*([^\n｜|]+?)[ \t]*[｜|][ \t]*([^\n]+?)[ \t]*$\n?/gm;
+function filing(hub, msg) {
+  if (!msg || msg.status !== 'done' || !/【\s*(归)?项目\s*】/.test(msg.text || '')) return;
+  const moves: Array<[string, string]> = [];
+  let pick = '';
+  let text = String(msg.text).replace(TAG_FILE, (_x, a, b) => { moves.push([String(a).trim(), String(b).trim()]); return ''; });
+  text = text.replace(TAG_PROJ, (_x, a) => { pick = String(a).trim(); return ''; });
+  if (pick) msg.projectPick = pick;
+  msg.text = text.trim() || msg.text;
+  update(hub, msg);
+  const bare = (s) => String(s || '').replace(/[「」『』"“”《》\s]/g, '');
+  const tasks = [...convs.values()].filter((x) => m203.isTaskConv(x)).sort((a, b) => b.updated - a.updated);
+  for (const [name, proj] of moves.slice(0, 20)) {
+    const want = bare(name);
+    const t = want && (tasks.find((x) => bare(x.title) === want) || tasks.find((x) => bare(x.title).includes(want)) || tasks.find((x) => want.includes(bare(x.title)) && bare(x.title).length >= 2));
+    if (!t) { sys(hub, T(`没找到叫「${name}」的任务，没有挪动。`, `No task called "${name}"; nothing was moved.`)); continue; }
+    const p = m203.projectByName(proj, true);
+    m203.setProject(t, p.id);
+    sys(hub, T(`已把任务「${t.title}」放进项目「${p.name}」。`, `Moved the task "${t.title}" into the project "${p.name}".`));
+  }
+}
 export function afterHubMain(hub, msg, job) {
   makeMates(hub, msg);
+  try { filing(hub, msg); } catch (_) {}
   for (const f of hubHooks) { try { f(hub, msg, job); } catch (_) {} }
   const mt = msg.status === 'done' && (msg.text || '').match(TAG_REPLAN);
   if (!mt) return;

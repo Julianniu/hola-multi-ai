@@ -338,3 +338,39 @@ main#main #feed .row.boss .bubble a{color:inherit;text-decoration:underline}
 #feed textarea.ibed{display:block;width:100%;min-width:220px;box-sizing:border-box;field-sizing:content;resize:none;overflow:hidden;font:inherit;font-size:13.5px;line-height:1.6;padding:8px 10px;border:1px solid transparent;border-radius:10px;background:var(--sel);color:var(--ink);overflow-wrap:anywhere;cursor:text}
 #feed textarea.ibed:hover{border-color:var(--line)}
 #feed textarea.ibed:focus{outline:2px solid var(--accent);outline-offset:-1px}
+
+/* 5.8 侧栏分四段：消息 / 队友 / 群聊 / 任务，每段能收起；任务按项目归拢 */
+.convs .sec{margin-top:4px}
+.convs .sec:first-child{margin-top:0}
+.sech,.sprojh{display:flex;align-items:center;gap:2px}
+.secb,.sprojb{flex:1;min-width:0;display:flex;align-items:center;gap:6px;height:28px;padding:0 8px;border:0;background:none;border-radius:9px;font:inherit;text-align:left;cursor:pointer}
+.secb{color:var(--ink3);font-size:12px;font-weight:600;letter-spacing:.06em}
+.sprojb{color:var(--ink2);font-size:13px;font-weight:600}
+.secb:hover,.sprojb:hover{background:var(--wash);color:var(--ink)}
+.secb .chev,.sprojb .chev{width:12px;height:12px;flex:none;transition:transform var(--t-fast,.15s) var(--ease,ease)}
+.sec.shut>.sech .chev,.sproj.shut>.sprojh .chev{transform:rotate(-90deg)}
+.sprojb .t{flex:0 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.secn{font-style:normal;font-weight:500;letter-spacing:0;font-size:11.5px;color:var(--ink3)}
+.sprojb .secn{margin-left:auto}
+.secb .udot,.sprojb .udot{margin-left:2px}
+.secadd,.sprojh .x{flex:none;width:26px;height:26px;padding:0;border:0;border-radius:8px;background:none;color:var(--ink3);display:grid;place-items:center;cursor:pointer}
+.secadd:hover,.sprojh .x:hover{background:var(--wash);color:var(--ink)}
+.sprojh .x{opacity:0}
+.sprojh:hover .x,.sprojh .x:focus-visible{opacity:1}
+.secrows{display:flex;flex-direction:column;gap:1px}
+.sproj>.secrows{margin-left:14px;padding-left:6px;border-left:1px solid var(--line)}
+.sprojempty{padding:4px 10px 6px;font-size:12px;color:var(--ink3)}
+.conv.task{height:auto;min-height:0;padding:6px 6px 6px 10px;gap:6px;align-items:center}
+.conv.task .cl .t{font-weight:500;font-size:13.5px}
+.conv.task .pv{font-size:12px}
+.conv.task .x{flex:none}
+.conv em.chip.gtag{color:var(--accent);border-color:color-mix(in srgb,var(--accent) 40%,transparent)}
+.newtask{margin:2px 2px 8px;padding:10px;border-radius:14px;background:var(--float,var(--paper));box-shadow:0 0 0 1px var(--line),0 10px 24px rgba(0,0,0,.12);display:flex;flex-direction:column;gap:7px}
+.newtask label{font-size:12px;font-weight:600;color:var(--ink3)}
+.newtask input{width:100%;box-sizing:border-box;font:inherit;font-size:13.5px;color:var(--ink);background:var(--wash);border:1px solid transparent;border-radius:9px;padding:6px 9px}
+.newtask input:focus{outline:2px solid var(--accent);outline-offset:-1px}
+.ntps{display:flex;flex-wrap:wrap;gap:6px}
+.ntp{border:0;border-radius:999px;padding:3px 11px;background:var(--wash);font:inherit;font-size:12.5px;color:var(--ink2);cursor:pointer;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ntp:hover{color:var(--ink)}
+.ntp.on{background:var(--accent);color:#fff;font-weight:600}
+.ntgo{display:flex;justify-content:flex-end;gap:8px}

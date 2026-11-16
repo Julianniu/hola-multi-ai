@@ -68,7 +68,8 @@ describe('桌面版', { skip }, () => {
     if (await page.locator('#meMenu').isHidden()) await page.click('#meBtn');
     await page.evaluate((s) => document.querySelector(s).click(), sel);
   };
-  const newClassic = async () => { await page.click('#newConv'); await page.click('#newClassic'); await page.waitForFunction(() => document.body.dataset.kind === ''); };
+  // 5.8："+"里是"新任务"，要选项目；不选直接点"开始" = 放进「新建」项目（老页面还是直接新建）
+  const newClassic = async () => { await page.click('#newConv'); await page.click('#newClassic'); if (WEB) await page.click('#ntGo'); await page.waitForFunction(() => document.body.dataset.kind === ''); };
   const waitIdle = () => page.waitForFunction(() => !document.body.classList.contains('busy') && !document.querySelector('.row .working'), null, { timeout: 30000 });
 
   before(async () => {
@@ -500,6 +501,50 @@ describe('桌面版', { skip }, () => {
     const col = await page.evaluate(() => { const m = [...document.querySelectorAll('#feed .row.boss .bubble .mention')].pop(); return [getComputedStyle(m).color, getComputedStyle(m.closest('.bubble')).color]; });
     assert.equal(col[0], col[1]);
     await waitIdle();
+  });
+
+  it('5.8 侧栏分四段：队友、群聊、任务各一段，能收起展开；新开任务必须在项目里，不选就进「新建」；任务按项目归拢', { skip: !WEB && '新页面才有' }, async () => {
+    // 三段都在（没连钉钉飞书时没有"消息"这一段）
+    assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('#convs > .sec')].map((s) => s.dataset.sec)), ['mates', 'groups', 'tasks']);
+    assert.equal(await page.locator('#convs .classic').count(), 0, '"经典"标签不要了');
+    // 收起"队友"：行不见了，标题上显示数量；再点展开
+    const mates = await page.locator('[data-sec="mates"] .conv.mate').count();
+    assert.ok(mates >= 2);
+    await page.click('[data-sec="mates"] .secb');
+    assert.equal(await page.locator('[data-sec="mates"] .conv.mate').count(), 0);
+    assert.equal(await page.locator('[data-sec="mates"] .secn').innerText(), String(mates));
+    await page.click('[data-sec="mates"] .secb');
+    assert.equal(await page.locator('[data-sec="mates"] .conv.mate').count(), mates);
+    // 之前新建的任务都在「新建」项目下
+    const before = await page.locator('[data-proj="pnew"] .conv.task').count();
+    assert.ok(before >= 1, '没选项目的任务在「新建」里');
+    // 新开一个任务：起名字 + 写一个新项目
+    await page.click('#secAddTask');
+    await page.waitForSelector('#newTask');
+    assert.equal(await page.locator('#newTask .ntp.on').getAttribute('data-p'), 'pnew', '默认选着「新建」');
+    await page.fill('#ntName', '双十二直播脚本');
+    await page.fill('#ntProj', '双十二');
+    await page.click('#ntGo');
+    await page.waitForFunction(() => { const p = [...document.querySelectorAll('#convs .sproj')].find((x) => (x.querySelector('.sprojb .t') || {}).textContent === '双十二'); return p && p.querySelector('.conv.task.on .t') && p.querySelector('.conv.task.on .t').textContent === '双十二直播脚本'; }, null, { timeout: 15000 });
+    assert.equal(await page.locator('#newTask').count(), 0, '建好了表单就收起');
+    assert.equal(await page.evaluate(() => document.body.dataset.kind), '', '打开的就是这个新任务');
+    // 再开一个：直接选已有的项目
+    await page.click('#secAddTask');
+    await page.locator('#newTask .ntp', { hasText: '双十二' }).click();
+    await page.click('#ntGo');
+    await page.waitForFunction(() => { const p = [...document.querySelectorAll('#convs .sproj')].find((x) => (x.querySelector('.sprojb .t') || {}).textContent === '双十二'); return p && p.querySelectorAll('.conv.task').length === 2; }, null, { timeout: 15000 });
+    // 没起名字的先叫"新建"
+    assert.equal(await page.locator('#convs .conv.task.on .t').innerText(), '新建');
+    // 收起一个项目；「新建」固定排在最后
+    const names = await page.evaluate(() => [...document.querySelectorAll('#convs .sproj .sprojb .t')].map((x) => x.textContent));
+    assert.equal(names[names.length - 1], '新建');
+    await page.locator('#convs .sproj', { hasText: '双十二' }).locator('.sprojb').click();
+    assert.equal(await page.locator('#convs .sproj', { hasText: '双十二' }).locator('.conv.task').count(), 0);
+    await page.locator('#convs .sproj', { hasText: '双十二' }).locator('.sprojb').click();
+    // 取消不建
+    await page.click('#secAddTask');
+    await page.click('#ntCancel');
+    assert.equal(await page.locator('#newTask').count(), 0);
   });
 
   it('聊天模式：侧栏最上面是主脑，下面是群聊和队友；点队友进私聊；"+"里能建群', async () => {

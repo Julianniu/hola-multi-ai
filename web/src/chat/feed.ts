@@ -715,6 +715,12 @@ export function onFeedMenu(e: MouseEvent) {
   e.preventDefault();
   showMenu((q ? MI_QUOTE() : '') + (text ? MI_COPY() : ''), { x: e.clientX, y: e.clientY }, (k) => { if (k === 'quote') setQuote(q); else if (k === 'copy') copyOut(text); });
 }
+// 侧栏"任务"里点了主脑派出去的那件事：停在这件事的卡片上（卡片是一条带 taskRef 的系统消息）
+export function revealTask(task: string) {
+  const st = C();
+  const m = st.conv && (st.conv.messages || []).find((x: Json) => x.from === 'system' && x.taskRef && x.taskRef.conv === task);
+  if (m) jumpToQuote(st.cur || '', m.id);
+}
 // 点气泡上方的那块引用：跳回原消息（还没画出来的老消息先往上补），亮一下
 function jumpToQuote(conv: string, id: string, row?: string) {
   const key = conv + ':' + id;

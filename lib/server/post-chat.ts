@@ -62,7 +62,14 @@ export async function handle(req: any, res: any, url: URL, json: (o: any, code?:
       case '/api/account/delete': return done(await account.remove());
       case '/api/account/logout': return done(await account.logout());
       case '/api/account/revoke': return done(await account.revoke(String(body.id || '')));
-      case '/api/conv/new': return done({ id: createConv(null, body.project).id });
+      // 新开一个任务（5.8）：必须在某个项目里。project = 项目编号；projectName = 按名字找，没有就新建；都不给 = 「新建」项目。
+      // 没起名字的先叫"新建"，老板说第一句话后用那句话当名字
+      case '/api/conv/new': {
+        const pj = body.projectName ? m51.projectByName(String(body.projectName), true) : null;
+        const t = createConv(String(body.title || '').trim().slice(0, 40) || T('新建', 'New'), pj ? pj.id : body.project);
+        broadcastConvList();
+        return done({ id: t.id, project: m51.projectIdOf(t) });
+      }
       // 聊天模式（4.0）：主脑私聊和全员讨论组（第一次打开新界面时才建）、队友私聊、自己拉的群
       case '/api/hub': return done({ hub: ensureHub().id, group: ensureAllGroup().id, assist: Object.fromEntries(m51.CHANNELS.map((ch: string) => [ch, (m51.findAssist(ch) || {}).id || ''])) });
       case '/api/dm/open': {
@@ -107,7 +114,7 @@ export async function handle(req: any, res: any, url: URL, json: (o: any, code?:
         return done({ ok: true, folder: abs, dir: abs });
       }
       case '/api/conv/project':
-        if (c) { c.project = body.project && projects.some((p) => p.id === body.project) ? body.project : null; saveConv(c); broadcastConvList(); }
+        if (c) { const pj = body.projectName ? m51.projectByName(String(body.projectName), true) : null; m51.setProject(c, pj ? pj.id : body.project); }
         return done({ ok: true });
       case '/api/conv/status':
         if (c && (body.status === 'done' || body.status === 'doing')) { c.status = body.status; saveConv(c); broadcastConvList(); }
@@ -117,6 +124,7 @@ export async function handle(req: any, res: any, url: URL, json: (o: any, code?:
         const name = String(d.name || '').trim().slice(0, 40);
         if (!name) return done({ error: T('请填写项目名称', 'Please enter a project name') }, 400);
         let p = projects.find((x) => x.id === d.id);
+        if (p && p.fixed) return done({ error: T('「新建」是放还没归类的任务的地方，不能改名', 'The default project cannot be renamed') }, 400);
         if (!p) { p = { id: 'p' + crypto.randomBytes(4).toString('hex'), createdAt: Date.now() }; projects.push(p); }
         p.name = name;
         p.brief = String(d.brief || '').trim().slice(0, 3000);
@@ -124,7 +132,7 @@ export async function handle(req: any, res: any, url: URL, json: (o: any, code?:
         return done({ ok: true, id: p.id });
       }
       case '/api/projects/delete': {
-        const i = projects.findIndex((x) => x.id === body.id);
+        const i = projects.findIndex((x) => x.id === body.id && !x.fixed);   // 「新建」这个固定的项目删不掉
         if (i >= 0) {
           projects.splice(i, 1); saveProjects();
           for (const x of convs.values()) if (x.project === body.id) { x.project = null; saveConv(x); }

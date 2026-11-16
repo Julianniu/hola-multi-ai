@@ -139,7 +139,7 @@ describe('核心流程', () => {
     assert.equal((await h.post('projects/save', { project: { name: '  ' } })).status, 400, '项目名不能为空');
     await h.post('projects/delete', { id: p.id });
     const c = await h.conv(id);
-    assert.equal(c.project, null);
+    assert.equal(c.project, 'pnew', '5.8：项目删了，里面的任务回到固定的「新建」项目');
     assert.ok(c.messages, '对话还在');
   });
 

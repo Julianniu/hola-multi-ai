@@ -64,7 +64,7 @@ export async function handleGet(req: any, res: any, url: URL, json: (o: any, cod
     if (/^\/fonts\/(HolaSansSC\.woff2|HolaSerif\.woff2|HolaLetterSC\.woff2|OFL\.txt)$/.test(url.pathname)) return sendFile(res, path.join(ROOT, 'public', url.pathname.slice(1)), false, false, req, 'no-cache');
     if (url.pathname === '/api/events') {
       res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' });
-      res.write('data: ' + JSON.stringify({ type: 'init', convs: convList(), members: publicMembers(), settings, profile: publicProfile(), skills: listSkills(), projects, workspace: WORKSPACE, build: BUILD, browser: browserState(), account: account.publicAccount() }) + '\n\n');
+      res.write('data: ' + JSON.stringify({ type: 'init', convs: convList(), tasks: m19.taskList(), members: publicMembers(), settings, profile: publicProfile(), skills: listSkills(), projects, workspace: WORKSPACE, build: BUILD, browser: browserState(), account: account.publicAccount() }) + '\n\n');
       clients.add(res);
       state.lastClientAt = Date.now();
       const ping = setInterval(() => res.write(': ping\n\n'), 20000);

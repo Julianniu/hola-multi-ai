@@ -297,8 +297,13 @@ Gemini 和 Claude 认为不先看真实反馈，成本也估不准；Codex 认�
     // 5.1：老板要出图 → 去画布那边做
     if (p.includes('【去画布】老板要出图') && /海报|封面|主图|出图|做张图|画一张/.test(q)) return `好，我去画布那边弄。\n【去画布】${q.replace(/^(帮我|给我)/, '').slice(0, 12)}｜${q}`;
     if (/^(hi|hello|你好|大家好|在吗)/i.test(q)) return `老板好，${name} 在线，随时可以开工。`;
+    // 5.8 任务按项目归：老板说"把 X 挪到 Y 项目"就写【归项目】；派活时老板说了放进哪个项目就写【项目】
+    const sided = p.includes('【老板的 HolaBot 怎么排】');
+    const mv = sided && !/表格|做表/.test(q) && q.match(/把(?:任务)?[「“"]?(.+?)[」”"]?(?:挪|移|放)到[「“"]?(.+?)[」”"]?项目/);
+    if (mv) return `好，挪过去了。\n【归项目】${mv[1]}｜${mv[2]}`;
     const helper = (p.match(/@帮手（([^）、]+)/) || [])[1];
-    if (/表格|做表/.test(q) && helper) return `要点我来定：明确目标人群、设定成本上限、参考外部反馈。\n\n@${helper} 把这三条要点做成表格。`;
+    const pj = sided && (q.match(/(?:放到|放进|归到)[「“"]?(.+?)[」”"]?项目/) || [])[1];
+    if (/表格|做表/.test(q) && helper) return `要点我来定：明确目标人群、设定成本上限、参考外部反馈。\n\n@${helper} 把这三条要点做成表格。${pj ? `\n【项目】${pj}` : ''}`;
     return `${(VIEWS[name] || VIEWS.Claude)(q)}\n\n（演示模式：这是主脑的示范回答。）`;
   }
 

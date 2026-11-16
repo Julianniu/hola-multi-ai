@@ -45,6 +45,8 @@ export async function ensureConv(): Promise<string> {
   return id;
 }
 export async function newClassic() { const { id } = await post('conv/new'); await openConv(id); }
+// 新开一个任务（5.8）：o = { title?, project? | projectName? }，后台保证它在某个项目里；返回它所在的项目
+export async function newTask(o: Json): Promise<string> { const j = await post('conv/new', o); await openConv(j.id); return j.project || ''; }
 
 export async function send(text: string, mode?: 'discuss') {
   const st = C();

@@ -128,7 +128,7 @@ export function onBossMessage(c, text, attachments, mode, extra?) {
   const working = r.running && !['initial', 'discuss', 'conclusion'].includes(r.phase) && openItems(c).some((x) => x.status === 'running' && x.reason !== 'discuss');
   const isInsert = !!(!isDecision && !isPlanChange && working && text && !ids.length && !all && mode !== 'discuss' && wick('replan'));
   newMsg(c, 'boss', text, { attachments, ...(extra || {}), ...(isDecision ? { reason: 'decision' } : isPlanChange ? { reason: 'planchange' } : isInsert ? { reason: 'insert' } : {}) });
-  if ((c.title === '新对话' || c.title === 'New chat') && text) {
+  if (['新对话', 'New chat', '新建', 'New'].includes(c.title) && !c.kind && text) {
     c.title = text.replace(/@\S+/g, '').replace(/\s+/g, ' ').trim().slice(0, EN() ? 40 : 20) || T('新对话', 'New chat');
     saveConv(c);
   }
