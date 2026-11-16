@@ -69,7 +69,12 @@ describe('桌面版', { skip }, () => {
     await page.evaluate((s) => document.querySelector(s).click(), sel);
   };
   // 5.8："+"里是"新任务"，要选项目；不选直接点"开始" = 放进「新建」项目（老页面还是直接新建）
-  const newClassic = async () => { await page.click('#newConv'); await page.click('#newClassic'); if (WEB) await page.click('#ntGo'); await page.waitForFunction(() => document.body.dataset.kind === ''); };
+  // 要等到真的换到了新任务：原来已经开着一个任务时 kind 本来就是空的，只等 kind 会在新任务建好之前就往下走（Mac 上 5.8.0 的引用测试就栽在这）
+  const newClassic = async () => {
+    const was = await page.evaluate(() => S.cur);
+    await page.click('#newConv'); await page.click('#newClassic'); if (WEB) await page.click('#ntGo');
+    await page.waitForFunction((was) => S.cur && S.cur !== was && !!S.conv && document.body.dataset.kind === '', was);
+  };
   const waitIdle = () => page.waitForFunction(() => !document.body.classList.contains('busy') && !document.querySelector('.row .working'), null, { timeout: 30000 });
 
   before(async () => {
