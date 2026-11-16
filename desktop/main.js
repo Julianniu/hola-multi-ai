@@ -327,7 +327,9 @@ span{font-size:12px;letter-spacing:.2em;color:${c.ink3}}
   });
 
   app.whenReady().then(async () => {
-    if (process.platform === 'win32') app.setAppUserModelId('io.github.julianniu.hola');
+    // 从源码跑（开发、测试）时用另一个身份：Electron 会在开始菜单放一个指向 electron.exe 的 Electron.lnk，
+    // 身份要是和装好的 HolaBot 一样，Windows 就把任务栏上 HolaBot 的图标换成 Electron 的（老板 2026-11-16 碰到）。
+    if (process.platform === 'win32') app.setAppUserModelId(app.isPackaged ? 'io.github.julianniu.hola' : 'io.github.julianniu.hola.dev');
     buildMenu();
     showSplash();
     const port = await pickPort();
