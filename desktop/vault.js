@@ -18,7 +18,14 @@ function createVault(extraOrigin) {
     const j = JSON.parse(fs.readFileSync(file, 'utf8'));
     if (j && Array.isArray(j.logins)) data = { logins: j.logins.filter((x) => x && x.id && x.origin && typeof x.enc === 'string'), never: Array.isArray(j.never) ? j.never.map(String) : [] };
   } catch (_) {}
-  const available = () => { try { return safeStorage.isEncryptionAvailable(); } catch (_) { return false; } };
+  // 问系统保险箱能不能用。Mac 上这一问就要读钥匙串，而且是同步的：换了安装包（签名变了）系统会弹"Hola 想使用钥匙串"的密码框，
+  // 框没处理完，外壳连同里面的后台整个停着（5.7.3 装到 Mac 上就这样卡住过，2026-11-16）。
+  // 所以只在真要加密 / 解密的那一刻才问：存密码、打开存过密码的网站。启动时、列清单时都不问。
+  // 问到"能用"就记住；"不能用"不记（可能是老板这次点了拒绝，下次存的时候再问一遍）
+  let known = false;
+  const available = () => { if (known) return true; try { known = !!safeStorage.isEncryptionAvailable(); } catch (_) { known = false; } return known; };
+  // 不去问钥匙串、先按"能用"算（Mac 的钥匙串一直都在）；别的系统问一下不要紧（Windows 的 DPAPI 不弹框）
+  const likely = () => (known || process.platform === 'darwin' ? true : available());
   const write = () => {
     try { const tmp = file + '.tmp'; fs.writeFileSync(tmp, JSON.stringify(data, null, 1)); fs.renameSync(tmp, file); } catch (_) {}
   };
@@ -35,8 +42,9 @@ function createVault(extraOrigin) {
 
   return {
     available,
+    likely,
     originOf,
-    list() { return { available: available(), logins: data.logins.map(pub).sort((a, b) => (b.used || b.at) - (a.used || a.at)), never: data.never.slice() }; },
+    list() { return { available: likely(), logins: data.logins.map(pub).sort((a, b) => (b.used || b.at) - (a.used || a.at)), never: data.never.slice() }; },
     // 存一条（同一个网站同一个用户名 = 更新密码）
     save(d) {
       const origin = originOf(d && d.origin), user = clean(d && d.user, 200).trim(), password = clean(d && d.password, 500);
@@ -61,7 +69,8 @@ function createVault(extraOrigin) {
     isNever(origin) { return data.never.includes(origin); },
     // 这个网站存过的账号（带密码，只给外壳自己往网页里填用），最近用过的在前
     find(origin) {
-      if (!available() || !origin) return [];
+      // 这个网站没存过东西就不碰保险箱
+      if (!origin || !data.logins.some((x) => x.origin === origin) || !available()) return [];
       return data.logins.filter((x) => x.origin === origin).sort((a, b) => (b.used || b.at) - (a.used || a.at))
         .map((x) => ({ id: x.id, user: x.user || '', password: dec(x) })).filter((x) => x.password != null);
     },

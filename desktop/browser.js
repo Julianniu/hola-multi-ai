@@ -140,13 +140,14 @@ function createBrowser(getWin, vault) {
   }
   if (vault) {
     ipcMain.handle('hola:vault-fill', (e) => {
-      if (!fromPage(e) || !vault.available()) return [];
+      // 能不能用保险箱由 vault.find 自己看（这个网站存过东西才去问，见 vault.js）
+      if (!fromPage(e)) return [];
       const o = pageOrigin(e);
       return o ? vault.find(o).slice(0, 5) : [];
     });
     ipcMain.on('hola:vault-used', (e, id) => { if (fromPage(e)) vault.touch(String(id || '')); });
     ipcMain.on('hola:vault-seen', (e, d) => {
-      if (!fromPage(e) || !vault.available() || !d || typeof d.password !== 'string' || !d.password) return;
+      if (!fromPage(e) || !vault.likely() || !d || typeof d.password !== 'string' || !d.password) return;
       const o = pageOrigin(e);
       if (!o || vault.isNever(o)) return;
       pending = { origin: o, user: String(d.user || '').slice(0, 200), password: d.password.slice(0, 500), at: Date.now(), offered: false };
