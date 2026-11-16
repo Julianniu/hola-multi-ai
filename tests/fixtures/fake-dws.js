@@ -49,7 +49,13 @@ const logged = () => fs.existsSync(file('login'));
   if (a === 'chat' && b === '+messages-send') {
     // 真 dws 1.0.67：以本人身份发消息是 confirmation=user_required，不带 --yes 就拒绝（2026-11-09 老板实测）
     if (!args.includes('--yes') && !args.includes('-y')) fail(1, 'dws chat +messages-send 需要用户确认，当前环境无法交互；加 --dry-run 预览，或确认后加 --yes 执行');
-    fs.appendFileSync(file('sent.ndjson'), JSON.stringify({ as: flag('--as'), group: flag('--group'), openId: flag('--open-dingtalk-id'), text: flag('--text') }) + '\n');
+    // --body-stdin：正文从 stdin 读，这时 --text 必须写成 -（真 dws 1.0.67 的帮助里就是这么说的）
+    let text = flag('--text');
+    if (args.includes('--body-stdin')) {
+      if (text !== '-') fail(1, '--body-stdin 时正文参数必须为 -');
+      text = fs.readFileSync(0, 'utf8');
+    }
+    fs.appendFileSync(file('sent.ndjson'), JSON.stringify({ as: flag('--as'), group: flag('--group'), openId: flag('--open-dingtalk-id'), text }) + '\n');
     out({ success: true, messageId: 'm' + Date.now() });
   }
   // 下载聊天里的图片：写一张 1x1 的 PNG 到 --output 目录

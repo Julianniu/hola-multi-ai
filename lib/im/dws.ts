@@ -27,7 +27,10 @@ export async function findCli(fresh?: boolean): Promise<Cli | null> {
   if (env) cli = /\.[cm]?js$/i.test(env) ? { file: process.execPath, pre: [env], shell: false } : { file: env, pre: [], shell: IS_WIN && /\.(cmd|bat)$/i.test(env) };
   else {
     const r = await resolveCmd('dws');
-    if (r) cli = { file: r.file, pre: [], shell: !!r.shell };
+    // Windows 上 npm 装的是 dws.cmd 转接（cmd → node bin/dws.js → vendor/dws.exe）：直接用它背后的 dws.exe。
+    // 经过 cmd.exe 时，多行文字会在第一个换行处把整条命令切断（2026-11-16 老板那张四行的草稿：后面的 --yes 丢了，钉钉报"需要用户确认"）
+    const exe = r && r.shell ? path.join(path.dirname(r.file), 'node_modules', 'dingtalk-workspace-cli', 'vendor', 'dws.exe') : '';
+    if (r) cli = exe && fs.existsSync(exe) ? { file: exe, pre: [], shell: false } : { file: r.file, pre: [], shell: !!r.shell };
     // 电脑上没装：用安装包里自带的那一份（见 office-cli.js 的 bundled）
     else { const b = officeCli.bundledCli('dws'); if (b) cli = { file: b, pre: [], shell: false }; }
   }
@@ -42,11 +45,13 @@ function spawnCli(cli: Cli, args: string[], o: any) {
 }
 function parse(s: string) { const t = s.trim(); if (!t) return null; try { return JSON.parse(t); } catch (_) {} const i = t.lastIndexOf('\n{'); if (i >= 0) { try { return JSON.parse(t.slice(i + 1)); } catch (_) {} } return null; }
 
-export async function run(args: string[], timeout = 60000): Promise<{ code: number; json: any; error: string }> {
+// input：从 stdin 交给 dws 的正文（见 replyAsUser）
+export async function run(args: string[], timeout = 60000, input?: string): Promise<{ code: number; json: any; error: string }> {
   const cli = await findCli();
   if (!cli) return { code: -1, json: null, error: T('这台电脑还没装钉钉命令行（dws）', 'The DingTalk CLI (dws) is not installed') };
   return new Promise((resolve) => {
-    const child = spawnCli(cli, args, { cwd: WORK_DIR, env: childEnv(), stdio: ['ignore', 'pipe', 'pipe'] });
+    const child = spawnCli(cli, args, { cwd: WORK_DIR, env: childEnv(), stdio: [input != null ? 'pipe' : 'ignore', 'pipe', 'pipe'] });
+    if (input != null) { child.stdin.on('error', () => {}); child.stdin.end(input, 'utf8'); }
     const out: Buffer[] = [], err: Buffer[] = [];
     child.stdout.on('data', (d) => out.push(d));
     child.stderr.on('data', (d) => err.push(d));
@@ -164,7 +169,11 @@ export async function replyAsUser(target: { group?: string; openId?: string }, t
   if (!to) return { error: T('不知道回到哪里', 'No reply target') };
   // --yes：dws 把"以本人身份发消息"标成 confirmation=user_required，不带就报"需要用户确认，当前环境无法交互"（2026-11-09 老板实测发不出去）。
   // 走到这里的都已经确认过了：老板点了"发送"、在主脑私聊里说了"就这么回"，或者老板自己打开了"简单的直接回"。
-  const r = await run(['chat', '+messages-send', '--as', 'user', ...to, '--text', text, '--yes', '--format', 'json'], 30000);
+  // 只能经 cmd 的转接脚本运行时（没找到程序本体）：正文不能放在命令行上（换行会把命令切断，引号、% 也会被 cmd 改掉），改从 stdin 给
+  const cli = await findCli();
+  const piped = !!(cli && cli.shell);
+  const body = piped ? ['--text', '-', '--body-stdin'] : ['--text', text];
+  const r = await run(['chat', '+messages-send', '--as', 'user', ...to, ...body, '--yes', '--format', 'json'], 30000, piped ? text : undefined);
   return r.code === 0 ? { ok: true } : { error: r.error };
 }
 

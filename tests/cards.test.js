@@ -67,6 +67,31 @@ describe('卡片式交互（5.1.3）', () => {
     assert.equal(fs.readFileSync(path.join(dd, 'sent.ndjson'), 'utf8').trim().split('\n').length, 1);
   });
 
+  // 老板 2026-11-16：四行的草稿点发送，钉钉报"需要用户确认"。npm 装的 dws 是一个 .cmd 转接，多行文字经过 cmd.exe 时在第一个换行处把命令切断，--yes 丢了。
+  const MULTI = '珊瑚的 brief 在这，V1.0 基础内容版：\n《弱水时砂珊瑚_基础内容Brief_V1.0.docx》\nhttps://example.com/i/nodes/abc?x=1&y=2\n链接要是打不开，我直接把文件发你（100% "原件"）。';
+  const draftThenSend = async (cli) => {
+    const dd = fs.mkdtempSync(path.join(os.tmpdir(), 'hola-cards-dws-'));
+    fs.writeFileSync(path.join(dd, 'login'), '1');
+    const h = await startHola({ settings: { autoMemory: false }, env: { HOLA_DWS_CLI: cli(dd), HOLA_FAKE_DWS_DIR: dd } });
+    hs.push(h);
+    const { hub } = await h.post('hub');
+    await h.ask(hub, '起草一下');
+    const dm = (await h.conv(hub)).messages.filter((x) => x.from === 'claude').pop();
+    assert.equal(dm.cards[0].type, 'draft');
+    assert.equal((await h.post('card/send', { conv: hub, msg: dm.id, card: 0, text: MULTI })).status, 200);
+    const card = (await h.conv(hub)).messages.find((x) => x.id === dm.id).cards[0];
+    assert.deepEqual([card.status, card.error || ''], ['sent', ''], '发出去了');
+    const sent = fs.readFileSync(path.join(dd, 'sent.ndjson'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+    assert.equal(sent.length, 1);
+    assert.equal(sent[0].text, MULTI, '四行一个字不少');
+  };
+  it('多行的草稿也发得出去，内容完整', () => draftThenSend(() => path.join(__dirname, 'fixtures', 'fake-dws.js')));
+  it('只能经 .cmd 转接运行钉钉命令行时（Windows）：多行的草稿照样完整发出', { skip: process.platform !== 'win32' }, () => draftThenSend((dd) => {
+    const shim = path.join(dd, 'dws.cmd');
+    fs.writeFileSync(shim, '@ECHO off\r\n"' + process.execPath + '" "' + path.join(__dirname, 'fixtures', 'fake-dws.js') + '" %*\r\n');
+    return shim;
+  }));
+
   it('事情卡：要点和下一步，点下一步 = 替老板说一句；办事卡：点"登录钉钉"开始登录；丢弃草稿不发', async () => {
     const h = await startHola({ settings: { autoMemory: false } });
     hs.push(h);
