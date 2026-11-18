@@ -348,12 +348,19 @@ export async function restartDing() {
   await dws.listen('at-me', onDingEvent, () => onState());
   await dws.listen('all-direct', onDingEvent, () => onState());
 }
+// 接上了就有"钉钉助手 / 飞书助手"（5.8.0 新用户登录完侧栏里没有"消息"一栏：以前要等第一条外部消息来了才建）。
+// 空的时候页面上说一句这里放什么，所以不另写系统消息（飞书助手里的系统消息会转发到老板的飞书）
+export function openBoxes() { for (const ch of ['dingtalk', 'feishu'] as const) if (db.cfg[ch]) ensureAssist(ch); }
+// 飞书还有"机器人连上 / 绑定了"这一条路，那个在 bridge.ts 里：它启动时换成自己的（drop = 关掉了的空助手可以拿掉；启动时不拿）
+let boxSync = (_drop: boolean) => openBoxes();
+export function setBoxSync(f: (drop: boolean) => void) { boxSync = f; }
 export async function setCfg(o: any) {
   if (typeof o.feishu === 'boolean') { db.cfg.feishu = o.feishu; if (o.feishu) { db.cfg.feishuSince = db.cfg.feishuFrom = Date.now(); feishuMe = null; } }
   if (typeof o.dingtalk === 'boolean') { db.cfg.dingtalk = o.dingtalk; await restartDing(); officeCli.refreshAlerts(); }
   if (typeof o.ding === 'boolean') db.cfg.ding = o.ding;
   if (typeof o.autoReply === 'boolean') db.cfg.autoReply = o.autoReply;
   save();
+  boxSync(true);
 }
 export const resetMe = () => { feishuMe = null; };
 
@@ -442,6 +449,7 @@ export function startInbox(stateCb: () => void) {
   engine.hubHooks.push(takeTags);
   engine.reportHooks.push(afterReport);
   try { moveOld(); } catch (e: any) { console.error('外部消息搬家失败', e && e.message); }
+  boxSync(false); // 以前接上了、还没来过消息的：启动时补上
   officeCli.setAtElsewhere(() => db.cfg.dingtalk);
   if (db.cfg.dingtalk) officeCli.refreshAlerts();
   if (DEMO && !process.env.HOLA_LARK_CLI && !process.env.HOLA_DWS_CLI) return;

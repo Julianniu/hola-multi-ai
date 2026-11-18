@@ -1775,7 +1775,7 @@ function renderConvs(){
   renderHub(); renderCrumb();
 }
 function renderHub(){
-  const hc=S.convs.find(c=>c.kind==='hub');
+  const hc=S.convs.find(c=>c.kind==='hub'&&!c.channel);
   $('#hubName').textContent=mainName();
   const slot=$('#hubAv'); slot.innerHTML=avSlot('hub:'+mainId(),mainId(),64); fillAvatars(slot);
   const wait=S.convs.reduce((n,c)=>n+(c.kind?(c.waiting||0):0),0);

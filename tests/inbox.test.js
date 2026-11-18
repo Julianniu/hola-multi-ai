@@ -48,6 +48,41 @@ describe('外部消息（5.1）', () => {
     return t;
   }
 
+  it('5.8.1 登录钉钉、打开飞书"@我"之后马上就有钉钉助手 / 飞书助手，不用等第一条消息；以前接上了没有的，重开时补上', async () => {
+    const t = await start();
+    assert.deepEqual((await t.h.post('hub')).assist, { feishu: '', dingtalk: '' }, '还没接：没有');
+    const r = await t.h.post('inbox/ding/login');
+    assert.match(r.url, /^https:\/\/login\.dingtalk\.com\//);
+    fs.writeFileSync(path.join(t.dd, 'login'), '1');
+    const ding = await until(async () => (await t.state()).cfg.dingtalk && t.box('dingtalk'), 10000, '登录完就有钉钉助手');
+    const c = await t.h.conv(ding);
+    assert.equal(c.messages.length, 0, '空的：页面上说一句这里放什么');
+    assert.deepEqual([c.kind, c.channel], ['hub', 'dingtalk']);
+    await t.h.post('inbox/set', { feishu: true });
+    assert.ok(await t.box('feishu'), '打开飞书"@我"也一样');
+    assert.equal(await t.box('dingtalk'), ding, '不会再多建一个');
+    // 关掉：空的助手拿掉（助手不让删，别留一个删不掉的空对话）；里面有过消息的照旧留着
+    await t.h.post('inbox/set', { feishu: false });
+    assert.equal(await t.box('feishu'), '', '关掉飞书"@我"：空的飞书助手拿掉');
+    await t.h.post('send', { conv: ding, text: '这里是钉钉的事' });
+    await until(async () => !(await t.h.conv(ding)).running && (await t.h.conv(ding)).messages.length >= 2, 20000, '说过话');
+    await t.h.post('inbox/set', { dingtalk: false });
+    assert.equal(await t.box('dingtalk'), ding, '有过消息的钉钉助手关掉也留着');
+    // 5.8.0 时接上的（开关开着、还没来过消息，也就没有助手）：重开时补上
+    const { startHola } = require('./helpers');
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hola-box-'));
+    const envOf = { HOLA_DATA_DIR: path.join(dir, 'data'), HOLA_WORKSPACE: path.join(dir, 'workspace') };
+    after(() => { try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5 }); } catch (_) {} });
+    let h = await startHola({ settings: HELPER, env: envOf });
+    await h.post('hub');
+    await h.stop();
+    fs.writeFileSync(path.join(envOf.HOLA_DATA_DIR, 'inbox.json'), JSON.stringify({ seq: 0, items: [], seen: [], cfg: { feishu: false, dingtalk: true, ding: true, autoReply: true, feishuSince: 0 }, autoLog: [], moved: 1 }));
+    h = await startHola({ settings: HELPER, env: envOf });
+    hs.push(h);
+    const a = await until(async () => { const a = (await h.post('hub')).assist; return a.dingtalk && a; }, 10000, '重开补上');
+    assert.equal(a.feishu, '', '没接的不建');
+  });
+
   it('钉钉：@我、私聊我的消息攒成一批交给 Hola；"收到吗"以老板的身份直接回，问时间的起草等老板点发送', async () => {
     const t = await dingLinked();
     ding(t, 'at-me', { conversation_id: 'cid_prod', conversation_title: '产品群', sender: '张三', sender_open_dingtalk_id: 'od_zhang', content: '@老板 明天的方案什么时候能给？' });

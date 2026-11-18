@@ -478,7 +478,8 @@ describe('桌面版', { skip }, () => {
     await page.click('#msgMenu [data-mm="quote"]');
     await page.waitForSelector('#quoteBar');
     assert.match(await $text('#quoteBar b'), /Hola/, '主脑在页面上叫 Hola');
-    assert.equal(await page.evaluate(() => document.activeElement && document.activeElement.id), 'input', '点了引用，光标回到输入框');
+    // 小条先画出来，光标下一拍才回到输入框（setQuote 里的 setTimeout）：等它回来，别在小条出现的那一刻就看（机器忙的时候 Mac 和 Windows 都栽过）
+    assert.ok(await page.waitForFunction(() => document.activeElement && document.activeElement.id === 'input', null, { timeout: 5000 }).then(() => true, () => false), '点了引用，光标回到输入框');
     await page.click('#quoteX');
     assert.equal(await page.locator('#quoteBar').count(), 0);
     // 右键 → 引用

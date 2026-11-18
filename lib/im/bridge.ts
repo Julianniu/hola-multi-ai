@@ -18,7 +18,7 @@ import * as inbox from './inbox.ts';
 import * as groups from './groups.ts';
 
 const { DATA_DIR, T, broadcast, tapBroadcast, clients, DEMO } = core;
-const { convs, ensureHub, ensureAssist, findAssist, newMsg, update, nameOf, clip, quoteOf } = convsMod;
+const { convs, ensureHub, ensureAssist, findAssist, dropEmptyAssist, newMsg, update, nameOf, clip, quoteOf } = convsMod;
 
 const FILE = path.join(DATA_DIR, 'feishu.json');
 type State = { on: boolean; push: 'away' | 'always' | 'reply'; boss: { openId: string; at: number } | null; pair: string; tries: number };
@@ -299,6 +299,7 @@ export async function start() {
   if (!(await lark.findCli())) { lastError = T('这台电脑还没装飞书命令行', 'The Feishu CLI is not installed'); return; }
   app = await lark.appConfig();
   if (!app) { lastError = T('还没连上飞书应用', 'No Feishu app connected yet'); return; }
+  syncBoxes(false); // 机器人连上了就有飞书助手（还没配对也先放着）
   await lark.listen(onEvent, () => { pushState(); });
   groups.learnBot().catch(() => {});
   // 卡片按钮的点击：应用里没开"卡片回传交互"时这条连不上，只影响按钮，收发消息照常
@@ -308,10 +309,19 @@ export async function setOptions(o: { on?: boolean; push?: string }) {
   if (typeof o.on === 'boolean') st.on = o.on;
   if (o.push && ['away', 'always', 'reply'].includes(o.push)) st.push = o.push as any;
   save();
-  if (typeof o.on === 'boolean') await start();
+  if (typeof o.on === 'boolean') { await start(); syncBoxes(true); }
   pushState();
 }
-export function unbind() { st.boss = null; st.pair = newPair(); st.tries = 0; save(); pushState(); }
+export function unbind() { st.boss = null; st.pair = newPair(); st.tries = 0; save(); syncBoxes(true); pushState(); }
+
+// 钉钉助手 / 飞书助手跟着"接没接上"走（5.8.0 新用户登录完侧栏里没有"消息"一栏：以前要等第一条外部消息来了才建）：
+// 钉钉 = 收消息开着；飞书 = "@我"开着，或者机器人开着、连上了应用，或者已经绑定。接上就建；
+// 关掉了、里面是空的就拿掉（drop）。启动时只补不拿：那时飞书应用还没读出来，不能当成"没接"
+function syncBoxes(drop: boolean) {
+  const c = inbox.cfg();
+  const want = { dingtalk: !!c.dingtalk, feishu: !!c.feishu || (st.on && !!app) || !!st.boss };
+  for (const ch of ['dingtalk', 'feishu'] as const) { if (want[ch]) ensureAssist(ch); else if (drop) dropEmptyAssist(ch); }
+}
 export async function test() {
   if (!st.boss) return { error: T('还没绑定：先在飞书里给机器人发配对码', 'Not linked yet: send the pairing code to the bot in Feishu first') };
   const r = await lark.sendMarkdown(st.boss.openId, T('这是一条测试消息：HolaBot 能找到你了。', 'Test message: HolaBot can reach you.'));
@@ -326,6 +336,7 @@ export function startBridge() {
   tapBroadcast(onBroadcast);
   groups.setBridge({ isBoss: (id: string) => !!st.boss && id === st.boss.openId, bossSays });
   remind.startReminders();
+  inbox.setBoxSync(syncBoxes);
   inbox.startInbox(() => { pushState(); });
   start().catch(() => {});
 }

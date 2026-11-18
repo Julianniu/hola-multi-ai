@@ -28,7 +28,7 @@ describe('飞书桥（5.1）', () => {
     const say = (from, text, extra = {}) => fs.appendFileSync(path.join(fake, 'inbox.ndjson'), JSON.stringify({ type: 'im.message.receive_v1', message_id: 'om_in' + (++n), chat_type: 'p2p', message_type: 'text', sender_type: 'user', sender_id: from, content: text, ...extra }) + '\n');
     const out = () => lines(path.join(fake, 'outbox.ndjson'));
     const fsState = async () => (await fetch(h.base + '/api/feishu')).json();
-    // 飞书助手（5.7.2）：老板在飞书里说的话放这里；第一次有飞书的事才建
+    // 飞书助手（5.7.2）：老板在飞书里说的话放这里；5.8.1 起机器人连上就建
     const box = () => until(async () => (await t2(h)).feishu, 20000, '飞书助手建好了');
     return { h, fake, say, out, fsState, box };
   }
@@ -361,5 +361,13 @@ describe('飞书桥（5.1）', () => {
     const s = await until(async () => { const s = await t.fsState(); return s.app && s.listen.ready && s; }, 15000, '建好并连上');
     assert.equal(s.app.appId, 'cli_fakenew01');
     assert.equal(s.on, true);
+    // 5.8.1：机器人一连上就有飞书助手（还没配对、还没来过消息也有），以前要等第一条消息
+    assert.ok((await t2(t.h)).feishu, '连上就有飞书助手');
+    assert.equal((await t2(t.h)).dingtalk, '', '钉钉没接，没有钉钉助手');
+    // 还没绑定就关掉机器人：空的飞书助手拿掉
+    await t.h.post('feishu/set', { on: false });
+    assert.equal((await t2(t.h)).feishu, '', '关掉了，空的拿掉');
+    await t.h.post('feishu/set', { on: true });
+    assert.ok(await until(async () => (await t2(t.h)).feishu, 10000, '再打开又有'));
   });
 });

@@ -455,6 +455,8 @@ function Office() {
   else if (!fs.app) fsNow = c && !c.done && c.url
     ? <>{note(t('打开授权页，用飞书扫码确认，HolaBot 会自动建好你的机器人。', 'Open the page and confirm with Feishu; HolaBot creates your bot.'))}<div style={{ display: 'flex', gap: 8 }}>{link(c.url, t('打开授权页', 'Open the page'))}{btn('fsCancel', t('取消', 'Cancel'), () => run('fsCancel', 'feishu/create/cancel'), false)}</div></>
     : <>{note(t('用飞书扫一下码，HolaBot 自动给你建一个机器人，不用去开发者后台。', 'Scan with Feishu and HolaBot creates a bot for you, no developer console needed.'))}<div>{btn('fsCreate', t('用飞书扫码，新建我的机器人', 'Scan with Feishu to create my bot'), () => run('fsCreate', 'feishu/create'))}</div></>;
+  // 应用早就有了（以前配过飞书命令行，或在"连接"里登录过飞书），可 HolaBot 这边的飞书开关还关着：这时发配对码没人收，先打开
+  else if (!fs.on) fsNow = <>{note(t('你的飞书机器人已经有了，打开后就能绑定。', 'Your Feishu bot already exists. Turn it on to link it.'))}<div>{btn('fsOn', t('打开', 'Turn on'), () => run('fsOn', 'feishu/set', { on: true }))}</div></>;
   else if (!fs.bound) fsNow = <>{note(t('在飞书里找到你的机器人，私聊发这 6 位数字，就绑好了。只有你能使唤它。', 'Find your bot in Feishu and DM it these 6 digits. Only you can use it.'))}<div className="gd-pair" data-raw>{fs.pair}</div></>;
   else fsNow = <>
     {done(t('已绑定：在飞书里私聊机器人，就是在跟 Hola 说话', "Linked: DM the bot in Feishu and you're talking to Hola"))}
