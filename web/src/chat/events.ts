@@ -1,4 +1,5 @@
 // 后台推来的实时消息（/api/events）里和聊天有关的：对话列表、谁在干活、新消息、过程步骤、边写边显示……
+import { startOpenWith } from './openwith.ts';
 import { startVault } from './vault.ts';
 import { startPanes } from './panes.ts';
 import { onEvent, post, type Json } from '../api.ts';
@@ -28,6 +29,7 @@ export function startChatPanels() {
   startRecall();
   startSetExtra();
   startInteract();
+  startOpenWith();
   startGuide();
   startVault();
   startPanes();
@@ -47,7 +49,7 @@ export function startChat() {
     switch (ev.type) {
       case 'init': {
         st.set({ convs: ev.convs || [], tasks: ev.tasks || [], profile: ev.profile || {}, skills: ev.skills || [], projects: ev.projects || [], build: ev.build || null, browser: ev.browser || null });
-        const pick = () => { const want = C().cur || store.get('hola.cur'); const cs = C().convs; openConv(cs.some((c) => c.id === want) ? want : (C().hub || (cs[0] && cs[0].id) || null)); };
+        const pick = () => { const want = C().cur || store.get('hola.cur'); const cs = C().convs; openConv(cs.some((c) => c.id === want) ? want : (C().hub || (cs[0] && cs[0].id) || null), true); };
         post('hub').then((j) => { C().set({ hub: j.hub, group: j.group }); pick(); }).catch(pick);
         fetch('/api/mcp').then((r) => r.json()).then((j) => C().set({ mcp: j })).catch(() => {});
         lastProc = !!S().settings.showProcess;

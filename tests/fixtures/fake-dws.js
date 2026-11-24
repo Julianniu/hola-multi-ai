@@ -74,5 +74,29 @@ const logged = () => fs.existsSync(file('login'));
     fs.appendFileSync(file('downloads.ndjson'), JSON.stringify({ node: flag('--node') }) + '\n');
     out({ nodeId: flag('--node'), savedPath: path.join(dir, name), sizeBytes: 13, success: true, version: 1 });
   }
+  // 日程详情（calendar.json：{ 日程ID: { summary, start, end, organizer, mine, status, join } }）；回的形状照真 dws 1.0.69 的 `calendar event get`
+  if (a === 'calendar' && b === 'event' && args[2] === 'get') {
+    let all = {};
+    try { all = JSON.parse(fs.readFileSync(file('calendar.json'), 'utf8')); } catch (_) {}
+    fs.appendFileSync(file('calls.ndjson'), JSON.stringify({ cmd: 'calendar', id: flag('--id') }) + '\n');
+    const e = all[flag('--id')];
+    if (!e) fail(1, 'event not found');
+    out({ arguments: [], success: true, result: { id: flag('--id'), summary: e.summary, status: e.status || 'confirmed', start: { dateTime: new Date(e.start).toISOString() }, end: { dateTime: new Date(e.end).toISOString() },
+      organizer: { displayName: e.organizer || '', self: false }, attendees: [{ displayName: '别人', self: false, responseStatus: 'accepted' }, { displayName: '老板', self: true, responseStatus: e.mine || 'needsAction' }],
+      ...(e.join ? { onlineMeetingInfo: { type: 'dingtalk', url: e.join } } : {}) } });
+  }
+  // 会议听记（minutes.json：{ taskUuid: { title, duration, summary, paragraphs: [[谁, 说了什么]], todos: [..] } }）；形状照真 dws 的 `minutes +detail`；没有的 = 没权限
+  if (a === 'minutes' && b === '+detail') {
+    let all = {};
+    try { all = JSON.parse(fs.readFileSync(file('minutes.json'), 'utf8')); } catch (_) {}
+    fs.appendFileSync(file('calls.ndjson'), JSON.stringify({ cmd: 'minutes', id: flag('--id'), artifacts: flag('--artifacts') }) + '\n');
+    const m = all[flag('--id')];
+    if (!m) fail(1, '没有权限访问该听记');
+    out({ taskUuid: flag('--id'), complete: true, failureCount: 0,
+      basic: { success: true, result: { taskUuid: flag('--id'), title: m.title, duration: m.duration || 0 } },
+      summary: { success: 'true', result: { fullSummary: m.summary || '' } },
+      transcript: { complete: true, pages: 1, paragraphList: (m.paragraphs || []).map(([who, say], i) => ({ paragraphId: i, nickName: who, paragraph: say, speakerDisplay: { nickName: who } })) },
+      todos: { success: true, result: { items: (m.todos || []).map((t) => ({ title: t, executorList: [] })) } } });
+  }
   fail(2, 'unknown command: ' + args.join(' '));
 })();

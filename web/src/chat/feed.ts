@@ -5,6 +5,7 @@ import { S } from '../store.ts';
 import { post, TOKEN, type Json } from '../api.ts';
 import { C, bump } from './cstore.ts';
 import { tz, translateIn } from './i18n.ts';
+import { ibLinksHTML, ibCardHTML, msgLinksHTML } from './inboxCards.ts';
 import {
   $, esc, EN, colorOf, nameOf, member, mainId, mainName, isMain, stillImg, avStillHTML, LOGO, fmtTime, timeOf, dur, size, fileUrl,
   usageLine, md, enabledMembers, orbHTML, groupWho, markSeen, toast, assistName,
@@ -57,7 +58,7 @@ export function filesHTML(list: Json[], boss: boolean, conv?: string) {
   if (!list || !list.length) return '';
   const icon = (n: string) => `<svg class="i"><use href="#i-${n}"/></svg>`;
   const cvOf = (f: Json) => f.conv || conv || C().cur;
-  const acts = (f: Json) => `<span class="aa"><a href="${fileUrl(f.path, true, cvOf(f))}" title="下载">${icon('down')}</a><button data-reveal="${esc(f.path)}" data-pconv="${cvOf(f)}" title="在文件夹中显示">${icon('folder')}</button></span>`;
+  const acts = (f: Json) => `<span class="aa"><a href="${fileUrl(f.path, true, cvOf(f))}" title="下载">${icon('down')}</a><button data-reveal="${esc(f.path)}" data-infolder="1" data-pconv="${cvOf(f)}" title="在文件夹中显示">${icon('folder')}</button></span>`;
   const tiles = list.filter((f) => f.image || f.video), cards = list.filter((f) => !f.image && !f.video);
   const tile = (f: Json) => f.image
     ? `<div class="tile"><a class="tm" href="${fileUrl(f.path, false, cvOf(f))}" data-img="${fileUrl(f.path, false, cvOf(f))}" data-rel="${esc(f.path)}" data-pconv="${cvOf(f)}" title="${esc(f.name)}"><img src="${fileUrl(f.path, false, cvOf(f))}" alt="${esc(f.name)}" loading="lazy"></a>${acts(f)}</div>`
@@ -109,7 +110,7 @@ function inboxHTML(m: Json) {
     const media = x.file ? filesHTML([x.file], false) : x.media ? `<div class="ibnote">${x.media === 'loading' ? '正在下载…' : '没下载下来'}</div>` : '';
     // 文件消息的正文就是"[文件] 文件名"：文件下载好了，下面的文件块已经写着名字，不再重复一行
     const textOnly = ((x.file || x.media) && /^\[[^\]]{1,6}\]$/.test(String(x.text || '').trim())) || (x.file && /^\[文件\][^\n]*$/.test(String(x.text || '').trim()));
-    return `<div class="ibrow s-${x.status}${x.urgent ? ' urgent' : ''}" data-ibn="${Number(x.n)}"><div class="ibhead"><b>#${x.n}</b><span class="ibsrc"><img class="via-inl" src="/apps/${x.src === 'feishu' ? 'feishu' : 'dingtalk'}.png" alt="" aria-hidden="true"><span>${src}</span>${where ? ' · <span>' + where + '</span>' : ''}</span><span class="ibwho" data-raw>${esc(x.fromName || '')}${x.kind === 'at' && x.chat ? ' · ' + esc(x.chat) : ''}</span><span class="ibst"><span>${IB_ST[x.status] || ''}</span></span><button type="button" class="ibq" data-ibq="${Number(x.n)}" title="引用" aria-label="引用">${QICO}</button></div>${textOnly ? '' : `<div class="ibtext" data-raw>${esc(x.text)}</div>`}${media}${reply}</div>`;
+    return `<div class="ibrow s-${x.status}${x.urgent ? ' urgent' : ''}" data-ibn="${Number(x.n)}"><div class="ibhead"><b>#${x.n}</b><span class="ibsrc"><img class="via-inl" src="/apps/${x.src === 'feishu' ? 'feishu' : 'dingtalk'}.png" alt="" aria-hidden="true"><span>${src}</span>${where ? ' · <span>' + where + '</span>' : ''}</span><span class="ibwho" data-raw>${esc(x.fromName || '')}${x.kind === 'at' && x.chat ? ' · ' + esc(x.chat) : ''}</span><span class="ibst"><span>${IB_ST[x.status] || ''}</span></span><button type="button" class="ibq" data-ibq="${Number(x.n)}" title="引用" aria-label="引用">${QICO}</button></div>${ibCardHTML(x) || (textOnly ? '' : `<div class="ibtext" data-raw>${esc(x.text)}</div>`)}${media}${ibLinksHTML(x, !open)}${reply}</div>`;
   }).join('');
   return `<div class="ibox">${rows}</div>`;
 }
@@ -290,7 +291,7 @@ export function msgHTML(m: Json, conv?: string): string {
     + (m.replanned ? `<div class="mnote">已转到「<span data-raw>${esc(m.replanned.title)}</span>」那件事，按新要求调整</div>` : '')
     + (m.newMates || []).map((x: Json) => `<div class="nmcard">${stillImg(x.id, 34)}<span class="nmt"><b><span>已新建</span> <span data-raw>${esc(x.name)}</span></b><small><span>底座</span> <span data-raw>${esc(x.base)}${x.model ? ' · ' + esc(x.model) : ''}</span></small></span><button type="button" class="btn pri small" data-gomate="${esc(x.id)}">去私聊</button></div>`).join('')
     + (m.meetingRef && m.from !== 'system' ? `<button class="linkbtn" data-openmeet="${m.meetingRef.group}">看讨论过程</button>` : '')
-    + remindHTML(m) + inboxHTML(m) + canvasHTML(m) + skillLinksHTML(m) + handoversHTML(m);
+    + remindHTML(m) + msgLinksHTML(m) + inboxHTML(m) + canvasHTML(m) + skillLinksHTML(m) + handoversHTML(m);
   const proc0 = m.process || [];
   const last = proc0.length ? proc0[proc0.length - 1] : null;
   const latest = !running ? '' : sp ? (last ? `<div class="latest" data-raw>${esc(tz(KIND[last.k] || ''))}　${esc(String(last.t).split('\n')[0])}</div>` : '') : (m.text ? `<div class="latest" data-raw data-fun="${m.id}">${esc(funLabel(m))}</div>` : '');
@@ -755,7 +756,7 @@ export function onFeedClick(e: MouseEvent, h: FeedHooks) {
   if (qj) { jumpToQuote(qj.dataset.qconv || convAt(qj), qj.dataset.qjump || '', qj.dataset.qrow); return; }
   const ibq = t.closest('[data-ibq]') as HTMLElement | null;
   if (ibq) { const hit = msgOf(ibq); if (hit) setQuote(quotePreview(hit.conv, hit.msg, Number(ibq.dataset.ibq))); return; }
-  const b = t.closest('[data-try],[data-escalate],[data-decide],[data-plan],[data-openmem],[data-img],a.flink,[data-reveal],[data-preview],[data-openmeet],[data-gomate],[data-openskill],[data-saveskill],[data-remcancel],[data-ibsend],[data-ibskip],[data-opencanvas],[data-hcmsg],[data-rtid],[data-openskills],[data-hoconv]') as HTMLElement | null;
+  const b = t.closest('[data-try],[data-escalate],[data-decide],[data-plan],[data-openmem],[data-img],a.flink,[data-reveal],[data-preview],[data-openmeet],[data-gomate],[data-openskill],[data-saveskill],[data-remcancel],[data-iblink],[data-ibsend],[data-ibskip],[data-opencanvas],[data-hcmsg],[data-rtid],[data-openskills],[data-hoconv]') as HTMLElement | null;
   if (!b) return;
   const d = b.dataset;
   if (d.try !== undefined) { h.setInput(b.textContent || ''); return; }
@@ -775,13 +776,15 @@ export function onFeedClick(e: MouseEvent, h: FeedHooks) {
   if (d.openmem !== undefined) { h.openMemory(); return; }
   if (d.img) { e.preventDefault(); h.openPreview(d.rel || '', d.pconv || convAt(b)); return; }
   if (b.matches('a.flink')) { e.preventDefault(); h.openFile(d.file || '', C().cur || ''); return; }
-  if (d.reveal) { post('open', { conv: d.pconv || convAt(b), file: d.reveal }); return; }
+  if (d.reveal) { post('open', { conv: d.pconv || convAt(b), file: d.reveal, reveal: d.infolder ? true : undefined }); return; }
   if (d.preview) { h.openPreview(d.preview, d.pconv || convAt(b)); return; }
   if (d.openmeet) { h.openConv(d.openmeet); return; }
   if (d.gomate) { h.openMate(d.gomate); return; }
   if (d.hoconv) { h.openConv(d.hoconv); return; }
   if (d.openskill !== undefined) { const k = C().skills.find((x) => x.id === d.openskill); if (k) h.openSkill(k); else toast('这个技能已经不在技能库里了'); return; }
   if (d.saveskill) { h.distillSkill(d.saveskill); return; }
+  // 外部消息上的链接按钮（去审批 / 入会 / 看听记…）：让电脑打开那条原链接，钉钉的会跳到钉钉里
+  if (d.iblink) { post('inbox/open', d.ibid ? { id: d.ibid, i: Number(d.iblink) } : { conv: convAt(b), msg: d.ibmsg, i: Number(d.iblink) }).then((j) => { if (j.error) toast(j.error); }); return; }
   if (d.ibsend || d.ibskip) {
     const row = b.closest('.ibrow') || b.parentElement!;
     row.querySelectorAll<HTMLButtonElement>('button').forEach((x) => { x.disabled = true; });

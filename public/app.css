@@ -1187,6 +1187,26 @@ body[data-kind="hub"] #under,body[data-kind="dm"] #under,body[data-kind="group"]
 .ibdraft{font-size:13.5px;padding:8px 10px;border-radius:10px;background:var(--sel);overflow-wrap:anywhere}
 .ibsent,.ibnote{font-size:12.5px;color:var(--ink2);overflow-wrap:anywhere}
 .ibbtns{display:flex;gap:8px;flex-wrap:wrap}
+/* 5.9.0 外部消息：链接变成按钮，会议邀请 / 会议听记变成卡片（不再出现大段链接） */
+.ibtext{white-space:pre-wrap}
+.iblinks{display:flex;gap:8px;flex-wrap:wrap}
+.iblinks.msgl{margin-top:10px}
+.iblinks .btn{max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ibcard{display:flex;gap:10px;align-items:flex-start;min-width:0}
+.ibcard.off{opacity:.7}
+.ibcard .ibci{font-size:20px;line-height:1.2;flex:none}
+.ibcard .ibcm{display:flex;flex-direction:column;gap:4px;flex:1;min-width:0}
+.ibcard .ibct{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.ibcard .ibct b{font-size:14px;font-weight:600;overflow-wrap:anywhere}
+.ibcard .ibcs{font-size:12.5px;color:var(--ink2)}
+.ibrem{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:12.5px;color:var(--ink2)}
+.ibrem.off{color:var(--ink3)}
+.ibrem .btn{margin-left:4px}
+.ibsec{margin-top:4px}
+.ibsec b{font-size:12.5px;font-weight:600}
+.ibsec ul{margin:2px 0 0;padding-left:18px;font-size:13.5px}
+.ibsec li{margin:1px 0;overflow-wrap:anywhere}
+.ibsec small{display:block;font-size:12.5px;color:var(--ink3)}
 /* 5.1 输入框上方："X 正在输入…"（队友没开口前不出空框） */
 .typing{font-size:12.5px;color:var(--ink3);display:flex;align-items:center;gap:6px;padding:2px 0 8px 46px}
 .cvside .typing{padding:0 18px 6px}
@@ -1197,3 +1217,6 @@ body[data-kind="hub"] #under,body[data-kind="dm"] #under,body[data-kind="group"]
 @media (prefers-reduced-motion:reduce){.typing .dots i{animation:none;opacity:.6}}
 /* 5.7.4 老板自己气泡里的 @名字：跟着气泡的字色走（以前用页面的字色，气泡底色和页面相反时就看不见了，老板 2026-11-16 截图） */
 .row.boss .bubble .mention{color:inherit}
+
+/* 5.9.0 "换一个软件打开"的小箭头只在新页面里有用（openwith.ts）；老页面（/classic）不显示 */
+#spWith{display:none}

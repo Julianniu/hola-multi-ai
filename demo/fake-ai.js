@@ -239,6 +239,16 @@ Gemini 和 Claude 认为不先看真实反馈，成本也估不准；Codex 认�
       : /表格|数据/.test(x.text) ? `@${helper} 把${x.who}要的数据做成表格（#${x.n}）\n【回复】#${x.n}｜等老板批｜在弄了，做好发你`
       : /什么时候|[?？]/.test(x.text) ? `【回复】#${x.n}｜等老板批｜周三前给你`
       : `【知会】#${x.n} ${x.who}的通知`);
+    // 5.9.0 会议邀请：看不出老板不去就写【参加】（Hola 设开始前 10 分钟的提醒）；标题里写着"可选"的不写
+    for (const x of items) if (/（[^（]*会议邀请，/.test(x.text) && !/已设开始前|已取消|已拒绝|可选/.test(x.text) && p.includes('【参加】#编号')) lines.push(`【参加】#${x.n}`);
+    // 5.9.0 会议听记：提示词里给了逐字稿就整理成 结论 / 待办 / 负责人；没读到的照实说
+    for (const m of p.matchAll(/^【#(\d+) 的会议听记】[^\n]*\n([\s\S]*?)(?=\n\n|\n【#|(?![\s\S]))/gm)) {
+      const said = [...m[2].matchAll(/^([^\n：]{1,10})：(.+)$/gm)].filter((k) => !/摘要|待办|逐字稿/.test(k[1]));
+      if (/逐字稿没读到/.test(m[2]) || !p.includes('【纪要】#编号')) continue;
+      const todo = (m[2].match(/钉钉抽出来的待办：([^\n]*)/) || [])[1] || '';
+      lines.push(`【纪要】#${m[1]}\n结论：\n- ${said.length ? said[said.length - 1][2] : '无'}\n待办：\n${todo ? todo.split('；').map((t) => '- ' + t).join('\n') : '无'}\n负责人：\n${said.length ? '- ' + said[0][1] + '：跟进' : '无'}\n【纪要完】`);
+    }
+    for (const x of items) { const bad = x.text.match(/逐字稿没读到：([^；）]*)/); if (bad) { const i = lines.findIndex((l) => l.startsWith(`【知会】#${x.n} `)); if (i >= 0) lines[i] = `【知会】#${x.n} 没读到逐字稿（${bad[1]}），可以点"看听记"自己看`; } }
     return `这批有 ${items.length} 条消息，${lines.filter((l) => /等老板批/.test(l)).length} 条要你拿主意。\n${lines.join('\n')}`;
   }
   if (p.includes('交给队友的活已经做完了')) {

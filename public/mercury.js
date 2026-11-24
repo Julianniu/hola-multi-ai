@@ -247,7 +247,9 @@ void main(){
     const shape = (n) => {
       if (n <= 1) return { ang: [Math.PI / 2], rad: 0, ds: 1.15 };
       if (n === 2) return { ang: [Math.PI, 0], rad: 0.22, ds: 1 };
-      return { ang: Array.from({ length: n }, (_, i) => Math.PI / 2 + (2 * Math.PI * i) / n + (n === 4 ? Math.PI / 4 : 0)), rad: n === 3 ? 0.2 : n === 4 ? 0.235 : 0.27, ds: n === 3 ? 1 : n === 4 ? 0.74 : 0.6 };
+      // 5.9.0 四颗以上：以前圈太大（4 颗 0.235、5 颗以上 0.27），下面一排贴着甚至超出画布下沿，看着整组偏下、被裁掉；
+      // 现在圈收小，颗数越多每颗越小，保证整组留在画布里、上下左右居中
+      return { ang: Array.from({ length: n }, (_, i) => Math.PI / 2 + (2 * Math.PI * i) / n + (n === 4 ? Math.PI / 4 : 0)), rad: n === 3 ? 0.2 : n === 4 ? 0.2 : 0.215, ds: n === 3 ? 1 : n === 4 ? 0.7 : Math.max(0.4, 0.56 - (n - 5) * 0.05) };
     };
     function tick(now) {
       raf = 0;
@@ -273,7 +275,7 @@ void main(){
       drops.forEach((d, i) => {
         const a = ang[i], k = d.k, cx = Math.cos(a) * rad * (1 - 0.95 * k), cy = Math.sin(a) * rad * (1 - 0.95 * k);
         const shrink = 1 - 0.2 * Math.max(0, (k - 0.75) / 0.25);
-        out.push(...drop(t, cx, cy, a, 1.42, (1 - 0.4 * k) * (mode === 'idle' ? 0.7 : 1), ds * breathe * shrink * (d.on ? 1 : 0.6)));
+        out.push(...drop(t, cx, cy, a, 1.42, (1 - 0.4 * k) * (mode === 'idle' ? 0.7 : 1), ds * breathe * shrink * (d.on ? 1 : drops.length > 3 ? 0.8 : 0.6)));   // 不在线的那颗缩小；四颗以上本来就小，少缩一点，免得看着大小不一
       });
       if (!paint(el, out, { time: 1.2, persp: 0.35 })) fallbackLights();
     }

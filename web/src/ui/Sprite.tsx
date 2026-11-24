@@ -22,6 +22,7 @@ export function Sprite() {
       <symbol id="p-save" viewBox="0 0 24 24"><path d="M5 4h11l3 3v13H5z" /><path d="M8 4v5h7V4M8 20v-6h8v6" /></symbol>
       <symbol id="p-newfile" viewBox="0 0 24 24"><path d="M6 3.5h8l4 4v13H6z" /><path d="M14 3.5v4h4M12 11v6M9 14h6" /></symbol>
       <symbol id="p-newdir" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" /><path d="M12 10v6M9 13h6" /></symbol>
+      <symbol id="p-list" viewBox="0 0 24 24"><path d="M9 7h11M9 12h11M9 17h11" /><path d="M4 7h.01M4 12h.01M4 17h.01" /></symbol>
       <symbol id="p-refresh" viewBox="0 0 24 24"><path d="M19.5 8A8 8 0 1 0 20 13" /><path d="M20 4v4.5h-4.5" /></symbol>
       <symbol id="p-panel" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2.5" /><path d="M15 4v16" /></symbol>
       <symbol id="p-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" /><path d="M3.5 12h17M12 3.5c2.6 2.7 3.6 5.5 3.6 8.5s-1 5.8-3.6 8.5c-2.6-2.7-3.6-5.5-3.6-8.5s1-5.8 3.6-8.5z" /></symbol>

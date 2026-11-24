@@ -14,13 +14,28 @@ const { DATA_DIR, T, EN, broadcast } = core;
 const { convs, ensureHub, newMsg, update } = convsMod;
 
 const FILE = path.join(DATA_DIR, 'reminders.json');
-export type Reminder = { id: string; at: number; text: string; repeat: string; conv: string; msg: string; created: number; done?: boolean; fired?: number; cancelled?: boolean };
+// 会议提醒（inbox.ts 收到日程邀请时设的，开始前 10 分钟）多三样：meet = 哪场会（到点时的那句话按离开始还有几分钟现写）、
+// until = 会议结束的时间（过了就不再提醒，哪怕 Hola 当时没开着）、links = 到点那条消息下面的按钮（入会）
+export type RLink = { label: string; url: string; k?: string };
+export type Reminder = { id: string; at: number; text: string; repeat: string; conv: string; msg: string; created: number; done?: boolean; fired?: number; cancelled?: boolean;
+  until?: number; links?: RLink[]; meet?: { title: string; start: number; item?: string; eventId?: string }; skipped?: string };
 let list: Reminder[] = [];
 try { list = JSON.parse(fs.readFileSync(FILE, 'utf8')); if (!Array.isArray(list)) list = []; } catch (_) { list = []; }
 function save() { try { fs.writeFileSync(FILE + '.tmp', JSON.stringify(list, null, 1)); fs.renameSync(FILE + '.tmp', FILE); } catch (_) {} }
 const pub = (r: Reminder) => ({ id: r.id, at: r.at, text: r.text, repeat: r.repeat, done: !!r.done, cancelled: !!r.cancelled });
 export const active = () => list.filter((r) => !r.done && !r.cancelled).sort((a, b) => a.at - b.at).map(pub);
 const pushList = () => broadcast({ type: 'reminders', reminders: active() });
+export const byId = (id: string) => list.find((r) => r.id === id) || null;
+export const findMeet = (f: (r: Reminder) => boolean) => list.find((r) => !!r.meet && !r.done && !r.cancelled && f(r)) || null;
+// 提醒变了（取消 / 到点 / 改时间）告诉关心的人：外部消息那一行上的"已设提醒"跟着变
+const watchers: Array<(r: Reminder) => void> = [];
+export function onChange(f: (r: Reminder) => void) { watchers.push(f); }
+const tell = (r: Reminder) => { for (const f of watchers) { try { f(r); } catch (_) {} } };
+// 会议提醒到点前再看一眼日历（inbox.ts 提供）：取消了 / 老板拒绝了 → 'skip'；改了时间 → { start, end }；照常 → null
+type Verdict = null | 'skip' | { start: number; end: number };
+let guard: ((r: Reminder) => Promise<Verdict>) | null = null;
+export function setGuard(f: (r: Reminder) => Promise<Verdict>) { guard = f; }
+export const MEET_LEAD = 10 * 60000;
 
 // ---------------------------------------------------------------- 解析
 export const REPEATS: Record<string, string> = { '': '', 不重复: '', 一次: '', 每天: 'daily', 每日: 'daily', daily: 'daily', 每个工作日: 'weekdays', 工作日: 'weekdays', 每工作日: 'weekdays', weekdays: 'weekdays', 每周: 'weekly', 每星期: 'weekly', weekly: 'weekly', 每月: 'monthly', 每个月: 'monthly', monthly: 'monthly' };
@@ -100,8 +115,9 @@ export function takeReminders(hub: any, msg: any) {
   if (bad.length) newMsg(hub, 'system', T(`有 ${bad.length} 条提醒的时间没看懂（${bad.join('、')}），没设上，可以再说一遍具体几点。`, `${bad.length} reminder time(s) weren't understood (${bad.join(', ')}); say the exact time again.`));
 }
 
-export function add(o: { at: number; text: string; repeat?: string; conv?: string; msg?: string }) {
-  const r: Reminder = { id: 'r' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), at: o.at, text: o.text, repeat: o.repeat || '', conv: o.conv || ensureHub().id, msg: o.msg || '', created: Date.now() };
+export function add(o: { at: number; text: string; repeat?: string; conv?: string; msg?: string; until?: number; links?: RLink[]; meet?: Reminder['meet'] }) {
+  const r: Reminder = { id: 'r' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), at: o.at, text: o.text, repeat: o.repeat || '', conv: o.conv || ensureHub().id, msg: o.msg || '', created: Date.now(),
+    ...(o.until ? { until: o.until } : {}), ...(o.links && o.links.length ? { links: o.links } : {}), ...(o.meet ? { meet: o.meet } : {}) };
   list.push(r);
   save();
   pushList();
@@ -115,6 +131,7 @@ export function cancel(id: string) {
   save();
   markCard(r);
   pushList();
+  tell(r);
   return null;
 }
 // 回复下面的卡片跟着变（已取消 / 已提醒 / 下次时间）
@@ -132,9 +149,11 @@ function markCard(r: Reminder) {
 function fire(r: Reminder, late: boolean) {
   const hub = convs.get(r.conv) || ensureHub();
   const main = engine.mainBrain(hub);
-  const lateNote = late ? T(`（原定 ${fmt(r.at)}，HolaBot 当时没开着）`, ` (was due ${fmt(r.at)}; HolaBot wasn't running)`) : '';
-  newMsg(hub, main || 'system', T(`⏰ 提醒：${r.text}`, `⏰ Reminder: ${r.text}`) + lateNote, { reason: 'remind', remind: { id: r.id, at: r.at, repeat: r.repeat } });
-  broadcast({ type: 'notify', conv: hub.id, title: T('HolaBot 提醒', 'HolaBot reminder'), body: r.text });
+  const lateNote = late && !r.meet ? T(`（原定 ${fmt(r.at)}，HolaBot 当时没开着）`, ` (was due ${fmt(r.at)}; HolaBot wasn't running)`) : '';
+  // 会议提醒：按现在离开始还有几分钟来说（Hola 晚开了、邀请来得晚，都说实际的数）
+  const body = r.meet ? meetLine(r.meet.title, r.meet.start) : r.text;
+  newMsg(hub, main || 'system', r.meet ? `⏰ ${body}` : T(`⏰ 提醒：${r.text}`, `⏰ Reminder: ${r.text}`) + lateNote, { reason: 'remind', remind: { id: r.id, at: r.at, repeat: r.repeat }, ...(r.links && r.links.length ? { links: r.links } : {}) });
+  broadcast({ type: 'notify', conv: hub.id, title: T('HolaBot 提醒', 'HolaBot reminder'), body });
   convsMod.broadcastConvList();
   r.fired = Date.now();
   const next = nextAt(r.at, r.repeat, Date.now());
@@ -142,14 +161,49 @@ function fire(r: Reminder, late: boolean) {
   save();
   markCard(r);
   pushList();
+  tell(r);
+}
+export function meetLine(title: string, start: number, now = Date.now()) {
+  const left = Math.round((start - now) / 60000);
+  if (left >= 1) return T(`《${title}》${left} 分钟后开始`, `"${title}" starts in ${left} min`);
+  if (left > -1) return T(`《${title}》现在开始`, `"${title}" is starting now`);
+  return T(`《${title}》已经开始 ${-left} 分钟了`, `"${title}" started ${-left} min ago`);
+}
+// 不提醒了（会议已经结束 / 取消了 / 老板拒绝了）：记成结束，不出消息
+function drop(r: Reminder, why: string) { r.done = true; r.skipped = why; save(); pushList(); tell(r); }
+const checking = new Set<string>();
+async function fireMeet(r: Reminder) {
+  if (checking.has(r.id)) return;
+  checking.add(r.id);
+  try {
+    let v: Verdict = null;
+    if (guard) v = await Promise.race([guard(r).catch(() => null), new Promise<Verdict>((res) => setTimeout(() => res(null), 12000))]);
+    if (r.done || r.cancelled) return;
+    if (v === 'skip') { drop(r, 'off'); return; }
+    if (v && r.meet && Math.abs(v.start - r.meet.start) > 60000) {
+      // 会议改了时间：提醒跟着改，这一次不响
+      r.meet.start = v.start; r.until = v.end; r.at = v.start - MEET_LEAD;
+      if (v.end <= Date.now()) { drop(r, 'past'); return; }
+      save(); pushList(); tell(r);
+      if (r.at > Date.now()) return;
+    }
+    if (r.until && Date.now() > r.until) { drop(r, 'past'); return; }
+    fire(r, false);
+  } finally { checking.delete(r.id); arm(); }
 }
 let timer: any = null;
 const LATE_MAX = 24 * 3600e3;
 export function tick() {
   const now = Date.now();
   let changed = false;
+  const watch: Reminder[] = [];
   for (const r of list) {
     if (r.done || r.cancelled || r.at > now) continue;
+    // 会议提醒：会都开完了就不提了（Hola 没开着错过的也一样）；还没完的先看一眼日历再提
+    if (r.meet || r.until) {
+      if (r.until && now > r.until) { r.done = true; r.skipped = 'past'; changed = true; watch.push(r); continue; }
+      if (r.meet) { fireMeet(r); continue; }
+    }
     const late = now - r.at > 2 * 60000;
     if (now - r.at > LATE_MAX) {
       // 错过太久：不再弹，重复的跳到下一次，一次性的记成结束
@@ -161,12 +215,13 @@ export function tick() {
     fire(r, late);
   }
   if (changed) { save(); pushList(); }
+  for (const r of watch) tell(r);
   arm();
 }
 // 到下一条的时间再醒（最多 30 秒醒一次，电脑睡眠 / 改时间后也能跟上）
 function arm() {
   clearTimeout(timer);
-  const next = list.filter((r) => !r.done && !r.cancelled).reduce((a, r) => Math.min(a, r.at), Infinity);
+  const next = list.filter((r) => !r.done && !r.cancelled && !checking.has(r.id)).reduce((a, r) => Math.min(a, r.at), Infinity);
   if (next === Infinity) return;
   timer = setTimeout(tick, Math.max(200, Math.min(30000, next - Date.now())));
   if (timer.unref) timer.unref();

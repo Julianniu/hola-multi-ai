@@ -213,6 +213,41 @@ export async function downloadFile(o: { node: string; dir: string }): Promise<{ 
   return { error: r.error || T('没下载下来', 'Download failed') };
 }
 
+// 一场日程的详情（日程邀请里带着"日程ID"）：标题、起止时间、组织人、老板自己接没接受、入会链接。
+// 2026-11-24 用真的 dws 1.0.69 和安装包里带的 1.0.67 试过：`calendar event get --id` 回 { result: { summary, start.dateTime, end.dateTime,
+// organizer.displayName, attendees[{ self, responseStatus: accepted|declined|tentative|needsAction }], status, onlineMeetingInfo.url } }
+export type CalEvent = { title: string; start: number; end: number; organizer: string; mine: string; cancelled: boolean; join: string };
+export async function calendarEvent(id: string): Promise<{ event?: CalEvent; error?: string }> {
+  if (!id || !/^[\w+/=.-]{4,200}$/.test(id)) return { error: 'bad event id' };
+  const r = await run(['calendar', 'event', 'get', '--id', id, '-f', 'json'], 30000);
+  const e = r.json && (r.json.result || (r.json.data && (r.json.data.result || r.json.data)) || r.json);
+  if (r.code !== 0 || !e || !(e.start || e.summary)) return { error: r.error || T('没查到这场日程', 'Event not found') };
+  const at = (v: any) => { const t = Date.parse(String((v && (v.dateTime || v.date)) || '')); return isNaN(t) ? 0 : t; };
+  const self = (e.attendees || []).find((a: any) => a && a.self);
+  return { event: { title: String(e.summary || ''), start: at(e.start), end: at(e.end), organizer: String((e.organizer && e.organizer.displayName) || ''),
+    mine: e.organizer && e.organizer.self ? 'accepted' : String((self && self.responseStatus) || ''), cancelled: /cancel/i.test(String(e.status || '')), join: String((e.onlineMeetingInfo && e.onlineMeetingInfo.url) || '') } };
+}
+
+// 一场会的 AI 听记：钉钉自己的摘要、逐字稿（谁说了什么）、它抽出来的待办。听记通知里的 minutesId 就是这里要的 taskUuid。
+// 2026-11-24 用真的 dws 试过（1.0.69，安装包里带的 1.0.67 也有这条命令）：`minutes +detail --id <taskUuid> --artifacts basic,summary,transcript,todos`
+// 回 { basic.result{title,duration,startTime}, summary.result.fullSummary, transcript.paragraphList[{nickName,paragraph}], todos.result.items[{title}] }。
+// 有一样没取到时 dws 回非 0，但已经取到的照样在输出里：逐字稿和摘要有一样就算读到了。
+export type MinutesDoc = { title: string; duration: number; summary: string; transcript: string; todos: string[] };
+export async function minutesDetail(id: string): Promise<{ doc?: MinutesDoc; error?: string }> {
+  if (!id || !/^[\w+/=.~-]{6,200}$/.test(id)) return { error: 'bad minutes id' };
+  const r = await run(['minutes', '+detail', '--id', id, '--artifacts', 'basic,summary,transcript,todos', '-f', 'json'], 120000);
+  const j = r.json && (r.json.data && (r.json.data.transcript || r.json.data.summary || r.json.data.basic) ? r.json.data : r.json);
+  if (!j || typeof j !== 'object') return { error: r.error || T('没读到听记', 'Could not read the minutes') };
+  const res = (x: any) => (x && x.result) || x || {};
+  const basic = res(j.basic), sum = res(j.summary), tr = j.transcript || {}, td = res(j.todos);
+  const paras: any[] = tr.paragraphList || (tr.result && tr.result.paragraphList) || [];
+  const transcript = paras.map((p) => { const who = String(p.nickName || (p.speakerDisplay && p.speakerDisplay.nickName) || '').trim(), say = String(p.paragraph || (p.sentenceList || []).map((s: any) => s.sentence || s.text || '').join('') || '').trim(); return say ? `${who || '?'}：${say}` : ''; }).filter(Boolean).join('\n');
+  const summary = String(sum.fullSummary || sum.summary || '').trim();
+  const todos = (td.items || td.dingtalkTodoList || []).map((x: any) => String((x && x.title) || '').trim()).filter(Boolean).slice(0, 30);
+  if (!transcript && !summary) return { error: r.error || T('这条听记还没有文字（可能还在生成，或者没有权限看）', 'These minutes have no text yet (still generating, or no permission)') };
+  return { doc: { title: String(basic.title || ''), duration: Number(basic.duration) || 0, summary, transcript, todos } };
+}
+
 // 安装：有 npm 就用 npm 装官方包（Mac 装到 ~/.hola-tools，不用管理员密码）
 let installing: Promise<any> | null = null;
 export const isInstalling = () => !!installing;

@@ -16,6 +16,12 @@ exports.default = async function afterPack(context) {
     const dir = path.join(appPath, 'Contents', 'Resources', 'office-cli', ...d);
     if (fs.existsSync(dir)) execFileSync('chmod', ['+a', 'everyone deny add_file,add_subdirectory', dir], { stdio: 'inherit' });
   }
+  // node-pty 的 spawn-helper：npm 包里没带可执行权限，不补的话装好后完整终端开不起来（posix_spawnp failed）。签名之前补上
+  const ptyDir = path.join(appPath, 'Contents', 'Resources', 'app', 'node_modules', 'node-pty');
+  for (const d of ['prebuilds/darwin-arm64', 'prebuilds/darwin-x64', 'build/Release']) {
+    const f = path.join(ptyDir, d, 'spawn-helper');
+    if (fs.existsSync(f)) fs.chmodSync(f, 0o755);
+  }
   execFileSync('codesign', ['--force', '--deep', '--sign', '-', appPath], { stdio: 'inherit' });
   execFileSync('codesign', ['--verify', '--deep', '--strict', '--verbose=2', appPath], { stdio: 'inherit' });
 };

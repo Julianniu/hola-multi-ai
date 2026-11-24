@@ -43,7 +43,7 @@ import officeCli from '../office-cli.js';
 import account from '../account.js';
 import * as code from '../code/routes.ts';
 import * as create from '../create/routes.ts';
-import { MIME, sendFile, readBody, readRaw, openPath, previewFile, delConv, providersOf, cloudVersions, sendWebIndex, localHost, PAGE_TOKEN, state } from './shared.ts';
+import { MIME, sendFile, readBody, readRaw, openPath, revealPath, openWith, chooseApp, appOk, previewFile, delConv, providersOf, cloudVersions, sendWebIndex, localHost, PAGE_TOKEN, state } from './shared.ts';
 
 export async function handle(req: any, res: any, url: URL, json: (o: any, code?: number) => void, body: any, c: any): Promise<any> {
   const done = (o: any, code?: number) => { json(o, code); return true; };
@@ -143,8 +143,15 @@ export async function handle(req: any, res: any, url: URL, json: (o: any, code?:
         return done({ ok: true, memory: c ? readMemory(c) : '' });
       case '/api/open':
         if (body.library) { fs.mkdirSync(LIBRARY_DIR, { recursive: true }); openPath(LIBRARY_DIR); return done({ ok: true }); }
-        openPath(c ? (body.file ? safeJoin(convDir(c), body.file) || convDir(c) : convDir(c)) : WORKSPACE);
-        return done({ ok: true });
+        {
+          const target = c ? (body.file ? safeJoin(convDir(c), body.file) || convDir(c) : convDir(c)) : WORKSPACE;
+          // 5.9.0 reveal：在文件夹里选中它；choose：让老板挑软件；app：用上次挑的软件；都没有 = 系统默认
+          if (body.reveal) { revealPath(target); return done({ ok: true, did: 'reveal' }); }
+          if (body.choose) { const r = await chooseApp(target); if (r.app) openWith(target, r.app); return done({ ok: true, did: 'choose', app: r.app || '', name: r.app ? path.basename(r.app).replace(/\.app$/, '') : '', cancelled: !!r.cancelled }); }
+          if (body.app) { const ok = appOk(body.app); openWith(target, body.app); return done({ ok: true, did: ok ? 'app' : 'default', gone: !ok }); }
+          openPath(target);
+          return done({ ok: true, did: 'default' });
+        }
       case '/api/conv/active':
         if (c && Array.isArray(body.active)) {
           c.active = body.active.filter((id) => members[id]);

@@ -85,6 +85,8 @@ export async function handlePost(url: URL, json: (o: any, code?: number) => void
     case '/api/routines/act': { const err = routines.act(String(body.id || ''), String(body.act || '')); json(err ? { error: err } : { ok: true }, err ? 400 : 200); return true; }
     case '/api/routines/system': { const err = await routines.systemAct(String(body.name || ''), String(body.path || ''), String(body.act || '')); json(err ? { error: err } : { ok: true }, err ? 400 : 200); return true; }
     case '/api/card/send': { const err = await cards.send(body); json(err ? { error: err } : { ok: true }, err ? 400 : 200); return true; }
+    // 卡片上的链接按钮（去审批 / 入会 / 看听记…）：交给系统打开，钉钉的 dingtalk:// 会跳到钉钉里
+    case '/api/inbox/open': { const r: any = inbox.openLink({ id: body.id ? String(body.id) : undefined, conv: body.conv ? String(body.conv) : undefined, msg: body.msg ? String(body.msg) : undefined, i: Number(body.i) || 0 }); json(r, r.error ? 400 : 200); return true; }
     case '/api/inbox/act': {
       const err = await inbox.act(String(body.id || ''), String(body.act || ''), body.text != null ? String(body.text) : undefined);
       json(err ? { error: err } : { ok: true }, err ? 400 : 200); return true;

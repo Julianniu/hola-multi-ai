@@ -1,20 +1,19 @@
 // 终端：显示用 xterm.js（VS Code 的终端同款）。完整终端（外壳带的 node-pty）每个按键直接送过去；
 // 简化终端（没有外壳 / 旧外壳）由这里自己处理一行里的输入、退格，回车时整行送去运行
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import { Terminal as XTerm } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import '@xterm/xterm/css/xterm.css';
 import { get, post, onEvent } from '../api.ts';
-import { useStore, useT, S } from '../store.ts';
+import { S } from '../store.ts';
 import { openPreview, localUrl } from './actions.ts';
 
 // 终端里出现的网址：本机的在旁边预览，外面的用浏览器打开
 const URL_RE = /https?:\/\/[^\s'"<>`]+/g;
 const LOCAL_RE = /https?:\/\/(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\])(?::\d+)?[^\s'"<>`]*/;
 const stripAnsi = (s: string) => s.replace(/\x1b\[[0-9;?]*[ -\/]*[@-~]/g, '').replace(/\x1b\][^\x07]*\x07/g, '');
-import { Icon } from '../ui/merc.tsx';
 
-type TermInfo = { id: string; title: string; mode: 'pty' | 'line'; alive: boolean };
+export type TermInfo = { id: string; mode: 'pty' | 'line' };
 
 function colors() {
   const cs = getComputedStyle(document.documentElement);
@@ -23,7 +22,8 @@ function colors() {
   return { background: dark ? '#1C1D20' : '#F6F7F8', foreground: v('--ink') || (dark ? '#ECEDEF' : '#16181C'), cursor: v('--ink2') || '#4B5563', selectionBackground: dark ? '#3B82F655' : '#2563EB33' };
 }
 
-function TermView({ info, visible }: { info: TermInfo; visible: boolean }) {
+// 一个终端（一个标签）。放在哪一格都行：底栏、或者上面的某一栏
+export function TermView({ info, visible, grab }: { info: TermInfo; visible: boolean; grab?: boolean }) {
   const host = useRef<HTMLDivElement>(null);
   const xt = useRef<XTerm | null>(null);
   const fit = useRef<FitAddon | null>(null);
@@ -73,41 +73,8 @@ function TermView({ info, visible }: { info: TermInfo; visible: boolean }) {
     mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
     return () => { off(); ro.disconnect(); mo.disconnect(); x.dispose(); };
   }, [info.id]);
-  useEffect(() => { if (visible) setTimeout(() => { try { fit.current!.fit(); xt.current!.focus(); } catch (_) {} }, 30); }, [visible]);
+  // 翻到面上时重新量一下大小；刚打开页面那一下不抢输入焦点（之后翻过来、点过来才给）
+  const first = useRef(true);
+  useEffect(() => { const g = !first.current || !!grab; first.current = false; if (visible) setTimeout(() => { try { fit.current!.fit(); if (g) xt.current!.focus(); } catch (_) {} }, 30); }, [visible]);
   return <div className="xt" ref={host} hidden={!visible} />;
-}
-
-export function TerminalPanel() {
-  const project = useStore((s) => s.projectId);
-  const mode = useStore((s) => s.termMode);
-  const t = useT();
-  const seen = useStore((s) => s.lastLocalUrl);
-  const [terms, setTerms] = useState<TermInfo[]>([]);
-  const [cur, setCur] = useState('');
-  const load = async () => {
-    const j = await get('code/term/list?project=' + encodeURIComponent(project));
-    let list: TermInfo[] = j.terms || [];
-    if (!list.length) { const n = await post('code/term/open', { project, cols: 100, rows: 12 }); if (n.id) list = [n as any]; }
-    setTerms(list);
-    setCur((c) => (list.some((x) => x.id === c) ? c : list[0] ? list[0].id : ''));
-  };
-  useEffect(() => { if (project) load(); }, [project]);
-  const add = async () => { const n = await post('code/term/open', { project, cols: 100, rows: 12 }); if (n.id) { setTerms((l) => [...l, n as any]); setCur(n.id); } };
-  const close = async (id: string) => { await post('code/term/kill', { id }); const rest = terms.filter((x) => x.id !== id); setTerms(rest); if (cur === id) setCur(rest[0] ? rest[0].id : ''); };
-  return (
-    <div className="term">
-      <div className="ttabs">
-        {terms.map((x, i) => (
-          <button key={x.id} type="button" className={'etab' + (cur === x.id ? ' on' : '')} onClick={() => setCur(x.id)}>
-            <Icon id="p-term" />{t('终端', 'Terminal')} {i + 1}
-            <span className="tx" role="button" tabIndex={0} aria-label={t('关掉这个终端', 'Close terminal')} onClick={(e) => { e.stopPropagation(); close(x.id); }}>×</span>
-          </button>
-        ))}
-        <button className="ibtn" style={{ width: 28, height: 28 }} title={t('新终端', 'New terminal')} aria-label={t('新终端', 'New terminal')} onClick={add}><Icon id="i-plus" style={{ width: 15, height: 15 }} /></button>
-        {seen ? <button className="btn small pv" onClick={() => openPreview(seen)} title={seen}><Icon id="p-globe" />{t('预览 ', 'Preview ')}{seen.replace(/^https?:\/\//, '').replace(/\/$/, '')}</button> : null}
-        {mode === 'pty' ? null : <span className="hint" title={t('简化终端：装一次新版安装包就有完整终端', 'Simple terminal; install the latest HolaBot for the full one')}>{t('简化终端', 'Simple terminal')}</span>}
-      </div>
-      <div className="tout">{terms.map((x) => <TermView key={x.id} info={x} visible={x.id === cur} />)}</div>
-    </div>
-  );
 }

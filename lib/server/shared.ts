@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import office from '../../office.js';
-import { spawn } from 'node:child_process';
+import { spawn, execFile } from 'node:child_process';
 import m1 from '../core.js';
 const { EN, ATTACH_DIR, DATA_DIR, HIDDEN, IS_WIN, MEMORY_NAME, PORT, PROFILE_FIELDS, ROOT, T, WORKSPACE, avatarFile, broadcast, clients, fileExists, profile, publicProfile, saveProfile, saveSettings, settings, syncLang } = m1;
 import m2 from '../members.js';
@@ -147,9 +147,42 @@ export function readRaw(req, limit): Promise<Buffer> {
   });
 }
 
+// HOLA_NO_OPEN=1（测试用）：不真的去开访达 / 资源管理器 / 办公软件，只回报本来要做什么
+const NO_OPEN = !!process.env.HOLA_NO_OPEN;
+function launch(cmd, args) {
+  if (NO_OPEN) return;
+  try { spawn(cmd, args, { detached: true, stdio: 'ignore' }).unref(); } catch (_) {}
+}
 export function openPath(p) {
-  const cmd = IS_WIN ? 'explorer' : process.platform === 'darwin' ? 'open' : 'xdg-open';
-  try { spawn(cmd, [p], { detached: true, stdio: 'ignore' }).unref(); } catch (_) {}
+  launch(IS_WIN ? 'explorer' : process.platform === 'darwin' ? 'open' : 'xdg-open', [p]);
+}
+// 5.9.0 在文件夹里显示并选中这个文件（方便直接拖到微信 / 钉钉）：以前"在文件夹中显示"按钮走的是 openPath，结果是用办公软件把文件打开了
+export function revealPath(p) {
+  let dir = false;
+  try { dir = fs.statSync(p).isDirectory(); } catch (_) {}
+  if (dir) return openPath(p);
+  if (IS_WIN) launch('explorer', ['/select,' + p]);
+  else if (process.platform === 'darwin') launch('open', ['-R', p]);
+  else openPath(path.dirname(p));
+}
+// 用指定的软件打开（Mac：某个 .app）；软件不在了就退回系统默认
+export function appOk(app) {
+  return process.platform === 'darwin' && typeof app === 'string' && /\.app\/?$/.test(app) && path.isAbsolute(app) && fs.existsSync(app);
+}
+export function openWith(p, app) {
+  if (appOk(app)) launch('open', ['-a', app, p]); else openPath(p);
+}
+// 让老板挑一个软件。Mac：系统自带的"选择应用程序"窗口，回来的是那个 .app 的路径；Windows：系统的"打开方式"窗口（它自己负责打开，这里拿不到选了谁）
+export function chooseApp(p): Promise<{ app?: string, done?: boolean, cancelled?: boolean }> {
+  if (NO_OPEN) return Promise.resolve({ cancelled: true });
+  if (IS_WIN) { launch('rundll32.exe', ['shell32.dll,OpenAs_RunDLL', p]); return Promise.resolve({ done: true }); }
+  if (process.platform !== 'darwin') { openPath(p); return Promise.resolve({ done: true }); }
+  return new Promise((resolve) => {
+    execFile('osascript', ['-e', 'POSIX path of (choose application with prompt "' + T('用哪个软件打开？', 'Open with which app?') + '" as alias)'], { timeout: 120000 }, (err, out) => {
+      const app = String(out || '').trim().replace(/\/$/, '');
+      resolve(err || !appOk(app) ? { cancelled: true } : { app });
+    });
+  });
 }
 
 // 只认"本机"这个门牌：浏览器发来的请求都带着它要访问的网址（Host）。坏网站用 DNS 重绑定把自己的域名指到 127.0.0.1 时，

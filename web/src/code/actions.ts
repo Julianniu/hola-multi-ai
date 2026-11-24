@@ -1,10 +1,10 @@
 // 编程模式的操作：选项目、开任务、开文件、保存、看对比；后台推来的变化（文件被改、任务进展）也在这里接
 import { get, post, onEvent, type Json } from '../api.ts';
-import { S, t, type Tab, type FileState } from '../store.ts';
+import { S, t, type FileState } from '../store.ts';
+import * as D from './dock.ts';
 import { ask } from '../ui/ask.ts';
 
-export const fileKey = (p: string) => 'f:' + p;
-export const diffKey = (task: string, msg: string, p: string) => `d:${task}:${msg}:${p}`;
+export { fileKey, diffKey } from './dock.ts';
 
 export function toast(text: string) {
   const el = document.createElement('div');
@@ -81,17 +81,12 @@ export async function loadFile(path: string, force = false): Promise<FileState |
   return f;
 }
 
-export function openTab(tab: Tab) {
-  const st = S();
-  const tabs = st.tabs.some((x) => x.key === tab.key) ? st.tabs : [...st.tabs, tab];
-  st.set({ tabs, active: tab.key });
-}
 export async function openFile(path: string) {
-  openTab({ key: fileKey(path), kind: 'file', path, title: path.split('/').pop() || path });
+  D.openPane(D.filePane(path));
   await loadFile(path);
 }
 export function openDiff(task: string, msg: string, path: string) {
-  openTab({ key: diffKey(task, msg, path), kind: 'diff', path, msg, task, title: (path.split('/').pop() || path) });
+  D.openPane(D.diffPane(task, msg, path));
 }
 // 网页预览：只开本机网址（自己项目跑起来的开发服务器），HolaBot 自己的端口不开
 export function localUrl(raw: string): string {
@@ -110,23 +105,19 @@ export function localUrl(raw: string): string {
 export function openPreview(raw: string) {
   const url = localUrl(raw);
   if (!url) { toast(t('预览只开本机网址，比如 localhost:5173（外面的网页请用浏览器打开）', 'Preview only opens local addresses like localhost:5173')); return; }
-  const st = S();
-  const title = url.replace(/^https?:\/\//, '').replace(/\/$/, '');
-  const tab: Tab = { key: 'web', kind: 'web', path: '', url, title };
-  st.set({ tabs: st.tabs.some((x) => x.key === 'web') ? st.tabs.map((x) => (x.key === 'web' ? tab : x)) : [...st.tabs, tab], active: 'web' });
+  D.openLocalPreview(url);
 }
+// 关一个标签（文件、对比、浏览器、终端、改动、进展都走这里）：文件没保存先问一句
 export async function closeTab(key: string) {
   const st = S();
-  const tab = st.tabs.find((x) => x.key === key);
-  if (tab && tab.kind === 'file') {
-    const f = st.files[tab.path];
-    if (f && f.text !== f.saved && !(await ask(t(`${tab.title} 还没保存\n\n关掉会丢掉这些改动。`, `${tab.title} has unsaved changes\n\nClosing will discard them.`), { ok: t('不保存，关掉', 'Discard'), tone: 'danger' }))) return;
+  const p = D.dock().panes[key];
+  if (!p) return;
+  if (p.kind === 'file') {
+    const f = st.files[p.path!];
+    if (f && f.text !== f.saved && !(await ask(t(`${p.title} 还没保存\n\n关掉会丢掉这些改动。`, `${p.title} has unsaved changes\n\nClosing will discard them.`), { ok: t('不保存，关掉', 'Discard'), tone: 'danger' }))) return;
   }
-  const i = st.tabs.findIndex((x) => x.key === key);
-  const tabs = st.tabs.filter((x) => x.key !== key);
-  const files = { ...st.files };
-  if (tab && tab.kind === 'file' && !tabs.some((x) => x.kind === 'file' && x.path === tab.path)) delete files[tab.path];
-  st.set({ tabs, files, active: st.active === key ? (tabs[Math.max(0, i - 1)] || { key: '' }).key : st.active });
+  await D.closePane(key);
+  if (p.kind === 'file') { const files = { ...S().files }; delete files[p.path!]; S().set({ files }); }
 }
 
 export function editText(path: string, text: string) {
@@ -173,8 +164,11 @@ onEvent(async (ev: Json) => {
   if (ev.type === 'msg') {
     const list = task.messages.slice();
     const i = list.findIndex((m: Json) => m.id === ev.msg.id);
+    const was = i >= 0 ? list[i].status : '';
     if (i >= 0) list[i] = { ...ev.msg, draft: list[i].draft && ev.msg.status === 'running' ? list[i].draft : undefined }; else list.push(ev.msg);
     S().set({ task: { ...task, messages: list } });
+    // 这一轮做完、改了文件：改动那一格自己出现
+    if (was === 'running' && ev.msg.status !== 'running' && ev.msg.reason === 'code' && (ev.msg.changes || []).length) D.revealChanges();
   } else if (ev.type === 'proc') {
     const list = task.messages.map((m: Json) => (m.id === ev.id ? { ...m, process: [...(m.process || []), ev.item] } : m));
     S().set({ task: { ...task, messages: list } });

@@ -6,6 +6,13 @@
   const LANG = store.get('hola.lang') || guess;
 
   const D = {
+    // 5.9.0 外部消息：链接变按钮、会议卡、纪要卡（不再出现大段链接）
+    "入会": "Join", "去审批": "Review approval", "看听记": "Open minutes", "看妙记": "Open minutes", "存为文档": "Save as doc", "看日程": "Open event", "进群": "Join group",
+    "在钉钉里打开": "Open in DingTalk", "在飞书里打开": "Open in Feishu", "打开链接": "Open link", "找不到这条链接了": "Link not found",
+    "已接受": "Accepted", "已拒绝": "Declined", "暂定": "Tentative", "还没回应": "No response yet", "会议已取消": "Cancelled", "已结束": "Ended", "组织人": "Organizer", "发起人": "Host", "时长": "Length",
+    "开始前 10 分钟提醒你": "Reminder 10 min before", "会议取消了或你已拒绝，不提醒了": "Cancelled or declined, so no reminder",
+    "结论": "Conclusions", "待办": "To-dos", "负责人": "Owners", "无": "None", "妙记": "Minutes", "AI 听记": "AI minutes",
+    "Hola 没读到这场会的逐字稿，所以没有整理纪要": "Hola couldn't read this meeting's transcript, so there is no summary", "正在读听记…": "Reading the minutes…", "逐字稿读到了，正在整理纪要…": "Transcript loaded; writing the summary…",
     // 5.7.2 飞书助手 / 钉钉助手
     "飞书助手": "Feishu assistant", "钉钉助手": "DingTalk assistant",
     // 5.1 创作画布
@@ -242,7 +249,7 @@
     '低': 'Low', '中': 'Medium', '高': 'High', '很高': 'Very high', '最高': 'Max', '极限': 'Ultra',
     '标准宽度': 'Standard width', '加宽': 'Wide', '铺满': 'Full width', '聊天区宽度：标准 / 宽 / 铺满': 'Chat width: standard / wide / full',
     '拖动调整侧栏宽度，双击恢复': 'Drag to resize the sidebar; double-click to reset', '拖动调整预览宽度，双击恢复': 'Drag to resize the preview; double-click to reset',
-    '在新窗口打开': 'Open in a new window', '关闭预览': 'Close preview', '收起 / 展开对话列表': 'Hide / show the chat list',
+    '在新窗口打开': 'Open in a new window', '用电脑上的软件打开': 'Open in an app on this computer', '换一个软件打开': 'Open with another app', '关闭预览': 'Close preview', '收起 / 展开对话列表': 'Hide / show the chat list',
     '这次没有可以干活的队友：要么都没勾选参与，要么不在线。在输入框下方的"参与"里选几位，或者点右上角的光点看原因。': 'No teammate can take this: none are selected, or none are online. Pick some under "Working" below the input box, or click the lights at the top right to see why.',
     '大家会在下一轮讨论里看到老板这条消息。': 'The team will see this message in the next discussion round.',
     '有值得讨论的地方，进入内部讨论 · 第 1 轮': 'Worth discussing: internal discussion · round 1',
@@ -281,6 +288,7 @@
     '浏览器': 'Browser', '内置浏览器：你和队友都能用': 'Built-in browser: for you and your teammates', '后退': 'Back', '前进': 'Forward', '刷新': 'Reload',
     '输入网址或要搜索的内容': 'Enter an address or search', '关闭浏览器': 'Close browser',
     '内置浏览器': 'Built-in browser', '保存的登录': 'Saved logins', '内置浏览器里登录过的网站，账号密码加密存在这台电脑上，下次自动填好；队友帮你办事时也能直接登录，但它看不到密码。': 'Sites you sign in to in the built-in browser: the username and password are stored encrypted on this computer and filled in next time. Teammates working for you can sign in too, but never see the password.', '关闭预览（Esc）': 'Close preview (Esc)', '关闭浏览器（Esc）': 'Close browser (Esc)',
+    '这里打不开 PDF 预览。点上面的按钮用电脑上的软件打开，或者下载原文件。': "PDF preview isn't available here. Use the button above to open it in an app on this computer, or download the original.",
     '这里打不开 PDF 预览。点上面的"在新窗口打开"用浏览器看，或者下载原文件。': "PDF preview isn't available here. Use \"Open in a new window\" above to view it in your browser, or download the original.",
     '在上面输入网址打开网页。队友（目前是 Claude）也能用这个浏览器帮你查资料、操作网页，点按钮和填表前会先问你。': 'Type an address above to open a page. Teammates (currently Claude) can also use this browser to look things up and work on web pages; they ask you before clicking buttons or filling in forms.',
     '想在内置浏览器里操作': 'wants to act in the built-in browser', '来自对话': 'From chat', '等你点头': 'Needs your OK', '正在下载…': 'Downloading…', '没下载下来': 'Could not download', '允许': 'Allow', '这个对话都允许': 'Allow for this chat', '不允许': "Don't allow",

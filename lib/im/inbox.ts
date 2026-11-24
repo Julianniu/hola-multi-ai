@@ -13,15 +13,24 @@ import convsMod from '../convs.js';
 import prompts from '../prompts.js';
 import engine from '../engine.js';
 import officeCli from '../office-cli.js';
+import { spawn } from 'node:child_process';
 import * as lark from './lark.ts';
 import * as dws from './dws.ts';
+import * as remind from './remind.ts';
+import { tidy, rangeText, type Link } from './tidy.ts';
 
 const { DATA_DIR, T, broadcast, DEMO } = core;
 const { convs, ensureHub, ensureAssist, update, clip } = convsMod;
 
 export type Item = { id: string; n: number; src: 'feishu' | 'dingtalk'; kind: 'at' | 'dm' | 'ding'; chat: string; chatId: string; chatType: string; fromName: string; fromId: string; text: string; ts: number; msgId: string;
   status: 'new' | 'sorting' | 'fyi' | 'draft' | 'replied' | 'assigned' | 'skipped' | 'failed'; draft?: string; work?: string; done?: boolean; sent?: string; auto?: boolean; urgent?: boolean; note?: string; shown?: string[];
-  media?: { kind: string; id: string; err?: string; node?: boolean; name?: string }; file?: string; conv?: string };
+  media?: { kind: string; id: string; err?: string; node?: boolean; name?: string }; file?: string; conv?: string;
+  // 2026-11-24 "不要出现大段的链接"：text 是整理过的（给人看的字），原文在 raw；链接变成按钮 links；shape = 这是哪一种消息
+  raw?: string; links?: Link[]; shape?: 'approval' | 'meeting' | 'minutes' | 'plain';
+  // 会议邀请：mine = 老板在日历里的状态（accepted / declined / tentative / needsAction，查不到是空）；rem = 开始前 10 分钟的提醒
+  meeting?: { title: string; start: number; end: number; organizer?: string; eventId?: string; mine?: string; cancelled?: boolean; rem?: { id: string; at: number; off?: string } };
+  // 会议听记：state loading 正在读 / ok 读到了逐字稿 / failed 没读到（err 是原因）；sum = 主脑整理的结论、待办、负责人
+  minutes?: { title: string; duration?: string; organizer?: string; id?: string; state?: 'loading' | 'ok' | 'failed'; err?: string; sum?: { conclusions: string[]; todos: string[]; owners: string[] } } };
 const FILE = path.join(DATA_DIR, 'inbox.json');
 type Store = { seq: number; items: Item[]; seen: string[]; cfg: { feishu: boolean; dingtalk: boolean; ding: boolean; autoReply: boolean; feishuSince: number; feishuFrom?: number }; autoLog: number[]; moved?: number };
 let db: Store = { seq: 0, items: [], seen: [], cfg: { feishu: false, dingtalk: false, ding: true, autoReply: true, feishuSince: 0 }, autoLog: [] };
@@ -31,7 +40,10 @@ function save() { clearTimeout(saveT); saveT = setTimeout(() => { try { db.items
 export const cfg = () => db.cfg;
 export const pending = () => db.items.filter((x) => x.status === 'draft');
 const pub = (x: Item) => ({ id: x.id, n: x.n, src: x.src, kind: x.kind, chat: x.chat, fromName: x.fromName, text: clip(x.text, 400), ts: x.ts, status: x.status, draft: x.draft || '', sent: x.sent || '', auto: !!x.auto, urgent: !!x.urgent, note: x.note || '',
-  ...(x.file ? { file: fileOf(x) } : x.media ? { media: x.media.err ? 'failed' : 'loading' } : {}) });
+  ...(x.file ? { file: fileOf(x) } : x.media ? { media: x.media.err ? 'failed' : 'loading' } : {}),
+  ...(x.links && x.links.length ? { links: x.links } : {}), ...(x.shape && x.shape !== 'plain' ? { shape: x.shape } : {}),
+  ...(x.meeting ? { meeting: { title: x.meeting.title, start: x.meeting.start, end: x.meeting.end, organizer: x.meeting.organizer || '', mine: x.meeting.mine || '', cancelled: !!x.meeting.cancelled, ...(x.meeting.rem ? { rem: x.meeting.rem } : {}) } } : {}),
+  ...(x.minutes ? { minutes: { title: x.minutes.title, duration: x.minutes.duration || '', organizer: x.minutes.organizer || '', state: x.minutes.state || '', err: x.minutes.err || '', ...(x.minutes.sum ? { sum: x.minutes.sum } : {}) } } : {}) });
 // 这条消息所在的对话：钉钉助手 / 飞书助手
 const boxOf = (x: Item) => ensureAssist(x.src);
 const fileOf = (x: Item) => convsMod.fileInfo(boxOf(x), x.file);
@@ -48,11 +60,169 @@ function ingest(o: Omit<Item, 'id' | 'n' | 'status'>) {
   const it: Item = { ...o, text, id: 'ib' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), n: ++db.seq, status: 'new' };
   db.items.push(it);
   takeMedia(it);
+  clean(it, text);
   save();
   if (it.urgent) broadcast({ type: 'notify', conv: boxOf(it).id, title: `${SRC(it)} DING · ${it.fromName}`, body: clip(it.text, 120) });
-  // 带图片的先下载好再整理，主脑整理时就能打开看
-  if (it.media) fetchMedia(it).finally(() => soon(it.urgent ? 0 : BATCH_MS()));
+  // 带图片的先下载好再整理，主脑整理时就能打开看；会议邀请先看一眼日历（老板接没接受），会议听记先把逐字稿读回来
+  const jobs: Promise<any>[] = [];
+  if (it.media) jobs.push(fetchMedia(it));
+  if (it.meeting) jobs.push(lookMeeting(it));
+  if (it.minutes) jobs.push(fetchMinutes(it));
+  if (jobs.length) Promise.allSettled(jobs).finally(() => soon(it.urgent ? 0 : BATCH_MS()));
   else soon(it.urgent ? 0 : BATCH_MS());
+}
+
+// ---------------------------------------------------------------- 正文整理：链接变按钮、内部编号不显示（lib/im/tidy.ts）
+// orig = 钉钉 / 飞书推过来的原文。整理后和原文不一样的，原文留在 raw 里（查问题、以后重新整理用），页面和主脑看到的都是整理过的
+function clean(it: Item, orig: string) {
+  const r = tidy(it.text, it.ts || Date.now());
+  if (!r.text) return false;
+  const was = it.text;
+  it.text = r.text;
+  if (r.links.length) it.links = r.links; else delete it.links;
+  it.shape = r.shape;
+  if (r.meeting && !it.meeting) it.meeting = { ...r.meeting, organizer: r.meeting.organizer || '' };
+  if (r.minutes && !it.minutes) it.minutes = { ...r.minutes, organizer: r.minutes.organizer || '' };
+  if (orig !== it.text && !it.raw) it.raw = orig.slice(0, 8000);
+  return was !== it.text || r.links.length > 0;
+}
+
+// ---------------------------------------------------------------- 会议邀请：开始前 10 分钟提醒（老板 2026-11-24）
+// 什么时候设：老板在日历里已经接受了（钉钉查得到）；或者主脑整理时判断他会参加（写了【参加】#n）。已经拒绝 / 取消 / 开完了的不设。
+// 提醒走 remind.ts（存 data/reminders.json，重开 Hola 还在）；到点在这个助手里出一条"《会议》10 分钟后开始"，带"入会"按钮。
+const STATUS = (s?: string) => (s === 'accepted' ? '老板已接受' : s === 'declined' ? '老板已拒绝' : s === 'tentative' ? '老板回了"暂定"' : s === 'needsAction' ? '老板还没回应' : '不知道老板去不去');
+async function lookMeeting(it: Item) {
+  const m = it.meeting;
+  if (!m) return;
+  if (it.src === 'dingtalk' && m.eventId) {
+    const r = await dws.calendarEvent(m.eventId).catch(() => ({ error: 'error' } as { event?: dws.CalEvent; error?: string }));
+    const e = r.event;
+    if (e) {
+      if (e.organizer) m.organizer = e.organizer;
+      if (e.start && e.end > e.start) { m.start = e.start; m.end = e.end; it.text = `[${T('日程', 'Event')}] ${m.title}（${rangeText(m.start, m.end)}）`; }
+      m.mine = e.mine; m.cancelled = e.cancelled;
+      if (e.join && !(it.links || []).some((l) => l.k === 'join')) it.links = [{ label: '入会', url: e.join, k: 'join' }, ...(it.links || [])].slice(0, 3);
+    }
+  }
+  if (!m.organizer) m.organizer = it.fromName || '';
+  // 老板 2026-11-24 让我定：没答复的邀请也照样设提醒（漏掉一场会比多一条提醒麻烦得多）。只有明确拒绝、已取消、已开完的不设（attend 里把关）；
+  // 卡片上照实写着"还没回应"，提醒旁边有"取消"。
+  attend(it);
+  save();
+}
+function attend(it: Item) {
+  const m = it.meeting;
+  if (!m || m.rem || m.cancelled || m.mine === 'declined' || !m.start || m.end <= Date.now()) return false;
+  // 同一场会来了两次邀请（改了一下又发）：还是那一条提醒
+  const old = remind.findMeet((r) => (!!m.eventId && r.meet!.eventId === m.eventId) || (r.meet!.title === m.title && Math.abs(r.meet!.start - m.start) < 60000));
+  const all = it.links || [], join = (all.some((l) => l.k === 'join') ? all.filter((l) => l.k === 'join') : all.filter((l) => l.k === 'calendar')).slice(0, 1);
+  const r = old || remind.add({ at: m.start - remind.MEET_LEAD, text: T(`会议《${m.title}》${hm(m.start)} 开始`, `Meeting "${m.title}" starts at ${hm(m.start)}`), conv: boxOf(it).id, until: m.end, links: join, meet: { title: m.title, start: m.start, item: it.id, ...(m.eventId ? { eventId: m.eventId } : {}) } });
+  m.rem = { id: r.id, at: r.at };
+  return true;
+}
+const hm = (t: number) => { const d = new Date(t), p = (n: number) => String(n).padStart(2, '0'); return `${p(d.getHours())}:${p(d.getMinutes())}`; };
+// 提醒被取消 / 到点了 / 改了时间：那一行上的"已设提醒"跟着变
+remind.onChange((r) => {
+  for (const it of db.items) {
+    const m = it.meeting;
+    if (!m || !m.rem || m.rem.id !== r.id) continue;
+    m.rem = { id: r.id, at: r.at, ...(r.cancelled ? { off: 'cancelled' } : r.done ? { off: r.skipped || 'done' } : {}) };
+    if (r.meet && r.meet.start !== m.start && r.until) { m.start = r.meet.start; m.end = r.until; it.text = `[${T('日程', 'Event')}] ${m.title}（${rangeText(m.start, m.end)}）`; }
+    refresh(it);
+  }
+});
+// 到点前再看一眼日历：会取消了、老板后来拒绝了就不提；改了时间就跟着改
+remind.setGuard(async (r) => {
+  const id = r.meet && r.meet.eventId;
+  if (!id || !db.cfg.dingtalk) return null;
+  const q = await dws.calendarEvent(id);
+  if (!q.event) return null;
+  if (q.event.cancelled || q.event.mine === 'declined') return 'skip';
+  return q.event.start && q.event.end > q.event.start ? { start: q.event.start, end: q.event.end } : null;
+});
+
+// ---------------------------------------------------------------- 会议听记：把逐字稿读回来，交给主脑整理成 结论 / 待办 / 负责人（老板 2026-11-24）
+// 钉钉：听记通知里带着 minutesId，就是 dws minutes +detail 要的编号（用老板本人的登录，能看的就是他能看的）。
+// 读回来的字放在 data/dingtalk/minutes/<消息 id>.json（不进 inbox.json），整理那一回合从这里拿。
+// 读不到（没权限 / 还没生成 / 飞书妙记）就照实说：卡片上只有标题、时长、发起人和"看听记"按钮，写明没读到和原因，不编内容。
+const MIN_DIR = path.join(DATA_DIR, 'dingtalk', 'minutes');
+const minFile = (it: Item) => path.join(MIN_DIR, it.id + '.json');
+function minutesDoc(it: Item): dws.MinutesDoc | null { try { return JSON.parse(fs.readFileSync(minFile(it), 'utf8')); } catch (_) { return null; } }
+async function fetchMinutes(it: Item) {
+  const m = it.minutes;
+  if (!m || m.state === 'ok') return;
+  const fail = (why: string) => { m.state = 'failed'; m.err = clip(why, 200); };
+  try {
+    if (it.src !== 'dingtalk') fail(T('飞书妙记的文字稿 Hola 现在还读不了', "Hola can't read Feishu Minutes transcripts yet"));
+    else if (!m.id) fail(T('这条通知里没有带听记的编号', 'This notice carries no minutes id'));
+    else {
+      m.state = 'loading';
+      const r = await dws.minutesDetail(m.id);
+      if (!r.doc) fail(r.error || T('没读到', 'Could not read it'));
+      else {
+        fs.mkdirSync(MIN_DIR, { recursive: true });
+        fs.writeFileSync(minFile(it), JSON.stringify(r.doc));
+        m.state = 'ok'; delete m.err;
+        if (!m.title && r.doc.title) m.title = r.doc.title;
+      }
+    }
+  } catch (e: any) { fail(String(e.message || e)); }
+  finally { refresh(it); }
+}
+const MIN_MAX = Infinity; // 老板 2026-11-24："要发，再多字也要发"——逐字稿全文交给主脑，不截断（以前上限 14000 字，超了只留开头和结尾）
+function minutesBlock(it: Item) {
+  const m = it.minutes!, doc = m.state === 'ok' ? minutesDoc(it) : null;
+  const head = `【#${it.n} 的会议听记】${m.title}${m.duration ? `，时长 ${m.duration}` : ''}${m.organizer ? `，发起人 ${m.organizer}` : ''}`;
+  if (!doc) return `${head}\n逐字稿没读到（${m.err || '原因不明'}）。`;
+  const t = doc.transcript, cut = t.length > MIN_MAX;
+  const body = cut ? `${t.slice(0, MIN_MAX - 3000)}\n……（中间省略了 ${t.length - MIN_MAX} 字）……\n${t.slice(-3000)}` : t;
+  return `${head}${doc.summary ? `\n钉钉自己生成的摘要（可以参考，以逐字稿为准）：\n${clip(doc.summary, 3000)}` : ''}${doc.todos.length ? `\n钉钉抽出来的待办：${doc.todos.join('；')}` : ''}${body ? `\n逐字稿${cut ? '（太长，只给了开头和结尾）' : ''}：\n${body}` : '\n（没有逐字稿，只有上面的摘要）'}`;
+}
+// 主脑写的那一段：【纪要】#n … 【纪要完】，里面三个小标题 结论 / 待办 / 负责人，每条一行
+const SEC: Array<['conclusions' | 'todos' | 'owners', RegExp]> = [['conclusions', /^结论/], ['todos', /^待办/], ['owners', /^负责人/]];
+function takeMinutes(text: string, touched: Set<Item>) {
+  const lines = String(text || '').split('\n'), keep: string[] = [];
+  let cur: Item | null = null, sec: 'conclusions' | 'todos' | 'owners' | null = null;
+  for (const line of lines) {
+    const start = line.match(/^[ \t>*_#-]*【\s*纪要\s*】\s*#?\s*(\d+)/);
+    if (start) { cur = byN(Number(start[1])) || null; sec = null; if (cur && cur.minutes) { cur.minutes.sum = { conclusions: [], todos: [], owners: [] }; touched.add(cur); } else if (!cur) cur = { minutes: null } as any; continue; }
+    if (!cur) { keep.push(line); continue; }
+    if (/^[ \t>*_#-]*【\s*纪要完\s*】/.test(line)) { cur = null; continue; }
+    if (/^[ \t>*_-]*【/.test(line) || /^@\S/.test(line.trim())) { cur = null; keep.push(line); continue; }
+    const s = line.replace(/^[ \t>]*(?:[-*•·]+|\d+[.、)）])?[ \t]*/, '').replace(/\*\*/g, '').trim();
+    if (!s) continue;
+    const sum = cur.minutes && cur.minutes.sum;
+    // "结论：" 单独一行是小标题；"结论：定了方案" 是小标题带着第一条
+    const h = s.replace(/^#+\s*/, '').match(/^(结论|待办|负责人)[^:：\s]{0,4}(?:[:：]\s*(.*))?$/);
+    if (h && (h[2] != null || h[0].length <= 5)) {
+      sec = SEC.find(([, re]) => re.test(h[1]))![0];
+      const v = (h[2] || '').trim();
+      if (sum && v && !/^(?:无|没有|暂无)[。.]?$/.test(v)) sum[sec].push(clip(v, 300));
+      continue;
+    }
+    if (sum && sec && !/^(?:无|没有|暂无)[。.]?$/.test(s) && sum[sec].length < 20) sum[sec].push(clip(s, 300));
+  }
+  return keep.join('\n');
+}
+
+// ---------------------------------------------------------------- 打开按钮上的链接（钉钉 / 飞书自己的 dingtalk://… 浏览器窗口打不开，交给系统）
+// 只打开消息里本来就有的那条链接（按编号取，页面不能传任意网址进来），原样不改
+const OPENABLE = /^(?:https?|dingtalk|lark|feishu):\/\/[^\s"'<>]+$/i;
+export function openLink(o: { id?: string; conv?: string; msg?: string; i?: number }) {
+  let links: Array<{ url: string }> = [];
+  if (o.id) { const it = db.items.find((x) => x.id === o.id); links = (it && it.links) || []; }
+  else if (o.conv && o.msg) { const c = convs.get(o.conv); const m = c && c.messages.find((x: any) => x.id === o.msg); links = (m && m.links) || []; }
+  const l = links[Number(o.i) || 0];
+  if (!l || !OPENABLE.test(l.url)) return { error: T('找不到这条链接了', 'Link not found') };
+  // 测试时（HOLA_NO_OPEN）不真的打开，只回报本来要开哪条。注意不能看 NO_OPEN：桌面版启动时就设着它
+  if (process.env.HOLA_NO_OPEN) return { ok: true, url: l.url };
+  try {
+    const [cmd, args] = process.platform === 'win32' ? ['rundll32.exe', ['url.dll,FileProtocolHandler', l.url]] : process.platform === 'darwin' ? ['open', [l.url]] : ['xdg-open', [l.url]];
+    const ch = spawn(cmd as string, args as string[], { detached: true, stdio: 'ignore', windowsHide: true });
+    ch.on('error', () => {});
+    ch.unref();
+  } catch (e: any) { return { error: clip(String(e.message || e), 200) }; }
+  return { ok: true };
 }
 
 // 钉钉的图片 / 视频 / 语音 / 文件消息，正文是"[图片消息](mediaId=$iwE…) 注意：如需下载使用dws chat message download-media命令下载"。
@@ -108,7 +278,16 @@ function soon(ms: number) {
 // ---------------------------------------------------------------- 整理：交给主脑一个 inbox 回合
 function lineOf(x: Item) {
   const d = new Date(x.ts), p = (n: number) => String(n).padStart(2, '0');
-  return `#${x.n} [${SRC(x)} · ${WHERE(x)}] ${x.fromName || T('有人', 'Someone')}${x.kind === 'at' ? ' @老板' : ''}（${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}）：${clip(x.text.replace(/\s+/g, ' '), 300)}${mediaNote(x)}${x.urgent ? '（DING，算急事）' : ''}`;
+  return `#${x.n} [${SRC(x)} · ${WHERE(x)}] ${x.fromName || T('有人', 'Someone')}${x.kind === 'at' ? ' @老板' : ''}（${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}）：${clip(x.text.replace(/\s+/g, ' '), 300)}${mediaNote(x)}${extraNote(x)}${x.urgent ? '（DING，算急事）' : ''}`;
+}
+// 链接不进提示词（动辄上千字），只告诉主脑有哪几个按钮；会议邀请说明老板在日历里的状态，听记说明逐字稿在不在
+function extraNote(x: Item) {
+  const links = (x.links || []).map((l) => l.label);
+  const parts: string[] = [];
+  if (x.meeting) parts.push(`会议邀请，${x.meeting.cancelled ? '已取消' : STATUS(x.meeting.mine)}${x.meeting.organizer ? '，组织人 ' + x.meeting.organizer : ''}${x.meeting.rem && !x.meeting.rem.off ? '，已设开始前 10 分钟的提醒' : ''}`);
+  if (x.minutes) parts.push(x.minutes.state === 'ok' ? '会议听记，逐字稿在下面' : `会议听记，逐字稿没读到：${x.minutes.err || '原因不明'}`);
+  if (links.length) parts.push(`消息里带链接，卡片上已经有按钮：${links.join('、')}`);
+  return parts.length ? `（${parts.join('；')}）` : '';
 }
 function mediaNote(x: Item) {
   if (x.file) return `（${x.media ? x.media.kind : '附件'}已存到 ${path.join(convsMod.convDir(boxOf(x)), x.file)}，要知道内容就打开看）`;
@@ -125,7 +304,34 @@ ${items.map(lineOf).join('\n')}
 【回复】#编号｜等老板批｜回复草稿　——别的需要回的：替老板起草，老板点了才发
 【不用回】#编号　——不需要任何处理的
 要动手做事的（比如要一份数据、一个文件），照常写一行"@名字 + 具体要做什么（#编号）"交给合适的队友，再给这条写一行【回复】#编号｜等老板批｜……，先告诉对方在办。
-回复内容用老板的口吻（第一人称），简短自然，像他自己在钉钉 / 飞书里回的；不要替老板答应他没说过的事。标签保持中文。`;
+回复内容用老板的口吻（第一人称），简短自然，像他自己在钉钉 / 飞书里回的；不要替老板答应他没说过的事。标签保持中文。${guideExtra(items)}`;
+}
+// 这批里有会议邀请 / 会议听记时才多出来的话（没有的时候提示词和以前一个字不差）
+function guideExtra(items: Item[]) {
+  let s = '';
+  const meets = items.filter((x) => x.meeting && !x.meeting.rem && !x.meeting.cancelled && x.meeting.mine !== 'declined' && x.meeting.end > Date.now());
+  if (meets.length) s += `
+
+会议邀请（${meets.map((x) => '#' + x.n).join('、')}）：老板是受邀人，看不出他不去（没有拒绝、时间上没有明显冲突），就算他会参加，另外单独写一行【参加】#编号，Hola 会在开始前 10 分钟提醒他；拿不准或者明显和他无关就不写。会议的时间、入会方式卡片上都有，不用在汇总里复述链接。`;
+  const mins = items.filter((x) => x.minutes);
+  const ok = mins.filter((x) => x.minutes!.state === 'ok'), bad = mins.filter((x) => x.minutes!.state !== 'ok');
+  if (ok.length) s += `
+
+会议听记（${ok.map((x) => '#' + x.n).join('、')}）：除了标签，再替老板把这场会整理成一段纪要，格式固定（每条一行，只写逐字稿里有的，没有的那一项写"无"，不要编）：
+【纪要】#编号
+结论：
+- 会上定下来的事
+待办：
+- 要做的事（谁做、什么时候前；没说就写"未指定"）
+负责人：
+- 名字：负责什么
+【纪要完】
+${ok.map(minutesBlock).join('\n\n')}`;
+  if (bad.length) s += `
+
+${bad.map(minutesBlock).join('\n')}
+这${bad.length > 1 ? '几' : ''}条听记的内容你没有读到：在【知会】里照实告诉老板"没读到逐字稿"和原因，可以让他点卡片上的按钮自己看，不要猜会上说了什么，也不要写【纪要】。`;
+  return s;
 }
 export function sortNew() {
   // 钉钉的交给钉钉助手、飞书的交给飞书助手，各整理各的
@@ -144,7 +350,7 @@ export function sortNew() {
 }
 
 // ---------------------------------------------------------------- 主脑回复里的标签
-const TAG = /^[ \t>*_-]*【\s*(知会|回复|不用回)\s*】\s*#?\s*(\d+)([^\n]*)\n?/gm;
+const TAG = /^[ \t>*_-]*【\s*(知会|回复|不用回|参加)\s*】\s*#?\s*(\d+)([^\n]*)\n?/gm;
 const byN = (n: number) => db.items.find((x) => x.n === n);
 export function takeTags(hub: any, msg: any, job: any) {
   const isSort = job && job.reason === 'inbox';
@@ -158,10 +364,14 @@ export function takeTags(hub: any, msg: any, job: any) {
   if (!msg || msg.status !== 'done') return;
   const touched = new Set<Item>();
   const sends: Array<[Item, string]> = [];
+  // 会议纪要那一段（【纪要】#n … 【纪要完】）先收起来，变成那一行上的纪要卡
+  if (/【\s*纪要\s*】/.test(String(msg.text || ''))) msg.text = takeMinutes(msg.text, touched).trim() || msg.text;
   msg.text = String(msg.text || '').replace(TAG, (_x: string, tag: string, n: string, rest: string) => {
     const it = byN(Number(n));
     if (!it) return '';
     touched.add(it);
+    // 主脑判断老板会参加这场会：设开始前 10 分钟的提醒
+    if (tag === '参加') { attend(it); return ''; }
     const parts = rest.split(/[｜|]/).map((s) => s.trim());
     if (tag === '知会') { if (!['replied', 'assigned'].includes(it.status)) it.status = 'fyi'; it.note = clip(parts.filter(Boolean).join(' ').replace(/^[:：\s]+/, ''), 120); }
     else if (tag === '不用回') it.status = 'skipped';
@@ -461,4 +671,18 @@ export function startInbox(stateCb: () => void) {
   soon(5000);
   // 以前收到、正文还是 mediaId 那串字的图片：最近 3 天的补下载一次
   setTimeout(() => { for (const x of db.items) if (Date.now() - x.ts < 3 * 86400e3 && takeMedia(x)) fetchMedia(x); }, 8000).unref();
+  // 以前收到、正文里还带着大段链接 / mediaId 的：最近 14 天的重新整理一次（只改显示，不重新交给主脑；还没开的会照常看日历设提醒）
+  setTimeout(() => { try { tidyOld(); } catch (e: any) { console.error('外部消息重新整理失败', e && e.message); } }, 2500).unref();
+}
+export function tidyOld() {
+  let n = 0;
+  for (const x of db.items) {
+    if (x.raw != null || x.links || Date.now() - x.ts > 14 * 86400e3 || x.status === 'new' || x.status === 'sorting') continue;
+    const orig = x.text;
+    if (!clean(x, orig)) continue;
+    n++;
+    if (x.meeting && x.meeting.end > Date.now()) lookMeeting(x).finally(() => refresh(x));
+    refresh(x);
+  }
+  return n;
 }

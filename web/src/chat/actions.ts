@@ -3,8 +3,11 @@ import { post, type Json } from '../api.ts';
 import { C, bump, store, type Pend } from './cstore.ts';
 import { renderFeed } from './feed.ts';
 import { isMain, markSeen, toast } from './util.ts';
+import { leaveSettings } from '../leaveSettings.ts';
 
-export async function openConv(id: string | null) {
+// auto：不是老板点的（连上后台时自动回到上次的对话）——这时候设置页开着就让它开着
+export async function openConv(id: string | null, auto?: boolean) {
+  if (!auto) leaveSettings();
   const st = C();
   // 待发送的附件是传到上一个对话里的：换对话时清掉，免得带到别的对话里找不到文件
   const pending = id !== st.cur ? [] : st.pending;

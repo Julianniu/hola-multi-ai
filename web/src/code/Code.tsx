@@ -1,13 +1,12 @@
 // 编程模式：左边项目和文件树，中间编辑器（标签页、对比）和终端，右边跟搭子对话（改了什么、撤销、审一下）
-import { Grip } from '../ui/Grip.tsx';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { get, post, rawUrl, type Json } from '../api.ts';
+import { get, post, type Json } from '../api.ts';
 import { useStore, useT, S, t as tr } from '../store.ts';
 import { Avatar, Still, Icon, MercButton, MercCheck, vendorOf } from '../ui/merc.tsx';
 import { Md } from '../ui/md.tsx';
 import { ask } from '../ui/ask.ts';
-import { Editor, DiffView, dropModels } from './Editor.tsx';
-import { TerminalPanel } from './Terminal.tsx';
+import { Workbench } from './Panes.tsx';
+import { useBrowserAsks } from './BrowserPane.tsx';
 import * as A from './actions.ts';
 import { tz } from '../chat/i18n.ts';
 
@@ -113,21 +112,11 @@ function Tree() {
   return <div className="tree">{(kids[''] || []).map((it) => row(it, 0))}</div>;
 }
 
-// ---------------------------------------------------------------- 中间：标签页、编辑器 / 对比、终端
+// ---------------------------------------------------------------- 中间：工作区（好几个子界面并排 / 上下 / 标签，见 Panes.tsx）
 
 export function CodeMain() {
   const pid = useStore((s) => s.projectId);
-  const projects = useStore((s) => s.projects);
-  const tabs = useStore((s) => s.tabs);
-  const active = useStore((s) => s.active);
-  const files = useStore((s) => s.files);
-  const showAi = useStore((s) => s.showAi);
-  const set = useStore((s) => s.set);
-  const [termOpen, setTermOpen] = useState(true);
   const t = useT();
-  const tab = tabs.find((x) => x.key === active);
-  const proj = projects.find((x) => x.id === pid);
-  useEffect(() => { dropModels(tabs.filter((x) => x.kind === 'file').map((x) => x.path)); }, [tabs.length]);
   if (!pid) {
     return (
       <main className="codemain">
@@ -139,78 +128,7 @@ export function CodeMain() {
       </main>
     );
   }
-  const f = tab && tab.kind === 'file' ? files[tab.path] : null;
-  return (
-    <main className="codemain">
-      <div className="etabs">
-        {tabs.map((x) => {
-          const dirty = x.kind === 'file' && files[x.path] && files[x.path].text !== files[x.path].saved;
-          return (
-            <button key={x.key} type="button" className={'etab' + (x.key === active ? ' on' : '')} onClick={() => set({ active: x.key })} onAuxClick={(e) => { if (e.button === 1) A.closeTab(x.key); }} title={x.path}>
-              <Icon id={x.kind === 'diff' ? 'p-diff' : x.kind === 'web' ? 'p-globe' : 'i-file'} />
-              {x.kind === 'diff' ? t('对比：', 'Diff: ') : ''}{x.title}
-              {dirty ? <span className="dot" /> : null}
-              <span className="tx" role="button" tabIndex={0} aria-label={t('关掉', 'Close')} onClick={(e) => { e.stopPropagation(); A.closeTab(x.key); }}>×</span>
-            </button>
-          );
-        })}
-        <span className="sp" />
-        <button className="hbtn" title={t('用 VS Code 打开', 'Open in VS Code')} aria-label={t('用 VS Code 打开', 'Open in VS Code')} onClick={async () => { const j = await post('code/vscode', { project: pid, path: tab && tab.kind === 'file' ? tab.path : '' }); if (j.error) A.toast(j.error); }}><Icon id="p-vscode" /></button>
-        <button className={'hbtn' + (tab && tab.kind === 'web' ? ' on' : '')} title={t('网页预览', 'Web preview')} aria-label={t('网页预览', 'Web preview')} onClick={() => askPreview()}><Icon id="p-globe" /></button>
-        <button className={'hbtn' + (termOpen ? ' on' : '')} title={t('终端', 'Terminal')} aria-label={t('终端', 'Terminal')} onClick={() => setTermOpen((v) => !v)}><Icon id="p-term" /></button>
-        <button className={'hbtn' + (showAi ? ' on' : '')} title={t('搭子面板', 'Teammate panel')} aria-label={t('搭子面板', 'Teammate panel')} onClick={() => set({ showAi: !showAi })}><Icon id="p-panel" /></button>
-      </div>
-      <div className="crumbs">
-        <span className="cpath">{proj ? proj.name : ''}{tab && tab.kind === 'web' ? t(' › 网页预览', ' › Web preview') : tab ? ' › ' + tab.path.split('/').join(' › ') : ''}{tab && tab.kind === 'diff' ? t(' · 这一轮的改动', ' · changes in this turn') : ''}</span>
-        {f && f.text !== f.saved ? <button className="btn small" onClick={() => A.saveFile(tab!.path)}><Icon id="p-save" />{t('保存', 'Save')} <kbd>Ctrl+S</kbd></button> : null}
-        {f && f.diskChanged ? <span className="warnline">{t('磁盘上的文件被改过了', 'Changed on disk')} <button className="lk" onClick={() => A.loadFile(tab!.path, true)}>{t('用磁盘上的', 'Use disk version')}</button></span> : null}
-      </div>
-      <div className="edarea">
-        {!tab ? <div className="edempty"><Icon id="p-code" className="i big" /></div>
-          : tab.kind === 'diff' ? <DiffView key={tab.key} task={tab.task!} msg={tab.msg!} path={tab.path} />
-          : tab.kind === 'web' ? <WebPreview url={tab.url!} />
-          : !f ? <div className="edempty">…</div>
-          : f.error ? <div className="edempty">{f.error}</div>
-          : f.binary ? <BinaryView path={tab.path} />
-          : f.tooBig ? <div className="edempty">{t('这个文件太大（超过 4 MB），不在编辑器里打开。', 'This file is too big (over 4 MB) to open here.')}</div>
-          : <Editor path={tab.path} />}
-      </div>
-      {termOpen ? <><Grip name="code.term" cssVar="--term-h" axis="y" dir={-1} min={110} max={() => innerHeight * 0.75} target={() => document.querySelector('.codemain .term')} /><TerminalPanel /></> : null}
-    </main>
-  );
-}
-
-// 网页预览：问一个本机网址（默认用终端里最近出现的那个）
-async function askPreview() {
-  const st = S();
-  const cur = st.tabs.find((x) => x.key === 'web');
-  if (cur && st.active !== 'web') { st.set({ active: 'web' }); return; }
-  const v = await ask(tr('预览哪个网址？\n\n填你的项目跑起来的本机地址，比如 localhost:5173 或 5173。', 'Which address?\n\nThe local address your project runs on, e.g. localhost:5173 or 5173.'), { ok: tr('打开', 'Open'), input: (cur && cur.url) || st.lastLocalUrl || 'localhost:5173' });
-  if (typeof v === 'string' && v.trim()) A.openPreview(v);
-}
-
-function WebPreview({ url }: { url: string }) {
-  const t = useT();
-  const [n, setN] = useState(0);
-  const [addr, setAddr] = useState(url);
-  useEffect(() => { setAddr(url); }, [url]);
-  return (
-    <div className="webprev">
-      <form className="wbar" onSubmit={(e) => { e.preventDefault(); if (A.localUrl(addr) === url) setN((x) => x + 1); else A.openPreview(addr); }}>
-        <button type="button" className="ibtn" title={t('刷新', 'Reload')} aria-label={t('刷新', 'Reload')} onClick={() => setN((x) => x + 1)}><Icon id="p-refresh" /></button>
-        <input value={addr} onChange={(e) => setAddr(e.target.value)} spellCheck={false} aria-label={t('网址', 'Address')} />
-        <a className="lk" href={url} target="_blank" rel="noreferrer">{t('在浏览器打开', 'Open in browser')}</a>
-      </form>
-      <iframe key={url + '#' + n} src={url} title={t('网页预览', 'Web preview')} sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-modals allow-downloads" />
-    </div>
-  );
-}
-
-function BinaryView({ path }: { path: string }) {
-  const pid = useStore((s) => s.projectId);
-  const t = useT();
-  if (/\.(png|jpe?g|gif|webp|svg|bmp|ico)$/i.test(path)) return <div className="edimg"><img src={rawUrl(pid, path)} alt={path} /></div>;
-  return <div className="edempty">{t('这是二进制文件，编辑器打不开。', 'Binary file; the editor can’t open it.')}</div>;
+  return <Workbench />;
 }
 
 // ---------------------------------------------------------------- 右边：搭子
@@ -303,6 +221,7 @@ export function AiPanel() {
         ) : task.messages.filter((m: Json) => m.from !== 'system').map((m: Json) => <Msg key={m.id} m={m} task={task} showProc={!!settings.showProcess} />)}
       </div>
       {task && (task.asks || []).length ? <div className="asks">{task.asks.map((a: Json) => <AskCard key={a.id} a={a} />)}</div> : null}
+      <BrowserAsks />
       <div className="composer-wrap">
         <div className="composer"><div className="inrow">
           <textarea id="codeInput" rows={1} value={text} placeholder={t(`跟 ${mate ? mate.name : '搭子'} 说…`, `Tell ${mate ? mate.name : 'your teammate'}…`)} aria-label={t('给搭子的话', 'Message')}
@@ -435,6 +354,30 @@ function AskCard({ a }: { a: Json }) {
         <button className="btn" onClick={() => A.answerAsk(a.id, true, undefined, true)}>{t('这个任务里都同意', 'Allow all in this task')}</button>
         <button className="btn danger" onClick={() => A.answerAsk(a.id, false)}>{t('不行', 'Deny')}</button>
       </div>
+    </div>
+  );
+}
+
+// 搭子想在内置浏览器里点、输入（或用外部工具改东西）：先问你。以前这些卡片只在聊天页里有，编程模式里看不到，搭子只能干等到超时
+function BrowserAsks() {
+  const t = useT();
+  const asks = useBrowserAsks((s) => s.asks);
+  const taskId = useStore((s) => s.taskId);
+  if (!asks.length) return null;
+  const answer = (id: string, how: string) => post('browser/answer', { id, answer: how });
+  return (
+    <div className="asks">
+      {asks.map((a) => (
+        <div key={a.id} className="askcard" data-bask={a.id}>
+          <b>{a.name} {a.kind === 'mcp' ? t('想用外部工具', 'wants to use an external tool') : a.kind === 'cli' ? t('想用飞书 / 钉钉命令改东西', 'wants to change things with a Feishu / DingTalk command') : t('想在内置浏览器里操作', 'wants to act in the built-in browser')}{a.conv !== taskId && a.convTitle ? t(`（来自对话「${a.convTitle}」）`, ` (from "${a.convTitle}")`) : ''}</b>
+          <pre>{a.detail}</pre>
+          <div className="askrow">
+            <button className="btn pri" onClick={() => answer(a.id, 'once')}>{t('允许', 'Allow')}</button>
+            <button className="btn" onClick={() => answer(a.id, 'conv')}>{t('这个对话都允许', 'Allow in this chat')}</button>
+            <button className="btn danger" onClick={() => answer(a.id, 'no')}>{t('不允许', 'Deny')}</button>
+          </div>
+        </div>
+      ))}
     </div>
   );
 }

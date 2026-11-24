@@ -1,0 +1,117 @@
+/* 编程模式的工作区：几栏并排，每栏可上下叠两组，每组一排标签；最下面一条通栏的底栏（默认放终端）。见 Panes.tsx */
+.codemain .ctop{min-height:52px;padding-bottom:4px;gap:6px;overflow:visible}
+.ctop .cproj{display:inline-flex;align-items:center;gap:7px;min-width:0;padding:0 8px;color:var(--ink2);font-size:13px}
+.ctop .cproj b{font-weight:600;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ctop .cproj .i{width:15px;height:15px;color:var(--ink3)}
+.ctop .btn.padd{display:inline-flex;align-items:center;gap:5px;height:32px;padding:0 12px 0 9px;border-radius:11px;font-size:13px}
+.ctop .btn.padd .i{width:15px;height:15px}
+
+.pcols{flex:1;min-height:0;display:flex;padding:0 10px 10px;min-width:0}
+.pcolwrap{display:flex;min-width:0;min-height:0}
+.pcol{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column}
+.pstack{display:flex;flex-direction:column;min-height:0;min-width:0}
+.pgroup{flex:1;min-height:0;min-width:0;display:flex;flex-direction:column;overflow:hidden;position:relative}
+.pgroup:not(.pdock){border-radius:16px;background:var(--paper);box-shadow:inset 0 0 0 .5px var(--line);transition:box-shadow var(--t,.2s) var(--ease,ease)}
+.pgroup.focus:not(.pdock){box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--accent,#2563EB) 42%,transparent)}
+.pgroup.over{box-shadow:inset 0 0 0 2px var(--accent,#2563EB)!important}
+.codemain .pgroup.pdock{flex:none}
+.pgroup.pdock.focus{box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--accent,#2563EB) 42%,transparent)}
+
+/* 一组的标签栏 */
+.ptabs{display:flex;align-items:center;gap:3px;padding:6px 6px 4px 8px;min-height:40px;flex:none;min-width:0}
+.ptabs .etab{height:28px;font-size:12.5px;padding:0 6px 0 10px;border-radius:10px;gap:6px;min-width:0;flex:0 1 auto;max-width:200px;transition:background var(--t-fast,.15s) var(--ease,ease),color var(--t-fast,.15s) var(--ease,ease)}
+.ptabs .etab .tl{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.ptabs .etab svg.i{width:13px;height:13px;flex:none}
+.ptabs .etab .tx{flex:none}
+.ptabs .sp{flex:1;min-width:4px}
+.ptabs .ibtn{width:28px;height:28px;flex:none;border-radius:9px}
+.ptabs .ibtn .i{width:15px;height:15px}
+.ptabs .hint{margin-left:0;white-space:nowrap}
+.pgroup .crumbs{padding:0 14px 6px;min-height:24px;flex:none}
+.pbody{flex:1;min-height:0;position:relative;overflow:hidden}
+.pgroup.pdock .pbody{overflow:hidden}
+.webprev[hidden],.pbody>[hidden]{display:none!important}
+.pbody .xt{position:absolute;inset:6px 10px 6px 14px}
+.pbody .xterm{height:100%}
+.pbody .xterm .xterm-viewport{background:transparent!important}
+.pbody .xterm-screen{background:transparent}
+
+/* 菜单：新开 / 挪到别处 */
+.pwrap{position:relative;display:inline-flex;flex:none}
+.pmenu{top:calc(100% + 4px);left:0;min-width:190px;display:flex;flex-direction:column}
+.pmenu.right{left:auto;right:0;transform-origin:top right}
+.pmenu>button{white-space:nowrap;height:34px;font-size:13px}
+.pmenu>button .i{width:16px;height:16px;color:var(--ink2)}
+.pmenu .pmhint{margin:4px 10px 4px;font-size:11.5px;color:var(--ink3)}
+
+/* 分隔条 */
+.pdiv{flex:none;position:relative;z-index:6;touch-action:none}
+.pdiv.x{width:10px;cursor:col-resize}
+.pdiv.y{height:10px;cursor:row-resize}
+.pdiv::after{content:"";position:absolute;border-radius:1px;background:transparent;transition:background var(--t-fast,.15s) var(--ease,ease)}
+.pdiv.x::after{top:30%;bottom:30%;left:4px;width:2px}
+.pdiv.y::after{left:30%;right:30%;top:4px;height:2px}
+.pdiv:hover::after{background:var(--ink3)}
+.pdiv.drag::after{background:var(--btn,#2563EB)}
+body.dragging-y,body.dragging-y *{cursor:row-resize!important;user-select:none}
+
+/* 还没开任何子界面 */
+.pwelcome{margin:auto;max-width:640px;display:flex;flex-direction:column;align-items:center;gap:8px;padding:24px;text-align:center}
+.pwelcome .i.big{width:38px;height:38px;color:var(--ink3);opacity:.6}
+.pwelcome h3{margin:4px 0 0;font-size:17px;font-weight:600}
+.pwelcome p{margin:0;color:var(--ink2);font-size:13.5px;line-height:1.7}
+.pcards{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;margin-top:12px}
+.pcard{width:176px;display:flex;flex-direction:column;align-items:flex-start;gap:4px;padding:12px 14px;border-radius:14px;text-align:left;background:var(--paper);box-shadow:inset 0 0 0 .5px var(--line);color:var(--ink);transition:background var(--t-fast,.15s) var(--ease,ease),box-shadow var(--t,.2s) var(--ease,ease),transform var(--t,.2s) var(--ease,ease)}
+.pcard:hover{background:var(--sel);box-shadow:var(--selSh)}
+.pcard:active{transform:scale(.98)}
+.pcard:focus-visible{outline:2px solid var(--accent,#2563EB);outline-offset:2px}
+.pcard .i{width:18px;height:18px;color:var(--ink2)}
+.pcard b{font-size:13.5px;font-weight:600}
+.pcard small{font-size:12px;line-height:1.5;color:var(--ink3)}
+
+/* 一格里的空状态（浏览器还没开网页、还没有改动…） */
+.pempty{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:24px;text-align:center;color:var(--ink3)}
+.pempty .i.big{width:34px;height:34px;opacity:.45}
+.pempty b{font-size:14px;font-weight:600;color:var(--ink2)}
+.pempty p{margin:0;max-width:380px;font-size:12.5px;line-height:1.7}
+
+/* 浏览器格子 */
+.webprev .wslot{flex:1;min-height:0;position:relative;background:var(--paper)}
+.webprev .wbar .ibtn:disabled{opacity:.35}
+.webprev .wbar .ibtn .i{width:15px;height:15px}
+.webprev .wbar .wwho{font-size:11.5px;color:var(--ink3);white-space:nowrap}
+.webprev .wbar .ibtn.spin .i{animation:pspin 1s linear infinite}
+@keyframes pspin{to{transform:rotate(360deg)}}
+
+/* 改动、进展：列表 */
+.plist{position:absolute;inset:0;overflow:auto;padding:4px 10px 14px}
+.pturn{margin-top:8px;border-radius:12px;box-shadow:inset 0 0 0 .5px var(--line);overflow:hidden}
+.pturn .ph{display:flex;align-items:center;gap:9px;padding:8px 12px;font-size:12px;color:var(--ink3);background:var(--wash)}
+.pturn .ph b{font-size:12.5px;font-weight:600;color:var(--ink)}
+.pturn .ph .live{color:var(--ok)}
+.plist .a{color:var(--ok);font-family:var(--mono)}
+.plist .d{color:var(--ink3);font-size:11.5px}
+.plist .prow2 .a+.d{color:var(--bad);font-family:var(--mono);font-size:12.5px}
+.pturn .ph .d{color:var(--bad);font-family:var(--mono);font-size:12px}
+.prow2{display:flex;align-items:center;gap:8px;width:100%;height:32px;padding:0 12px;font-size:12.5px;text-align:left;color:var(--ink);box-shadow:inset 0 .5px 0 var(--line);transition:background var(--t-fast,.15s) var(--ease,ease)}
+.prow2:hover{background:var(--wash)}
+.prow2.on{background:var(--sel)}
+.prow2.gone .fn{opacity:.45;text-decoration:line-through}
+.prow2 .fn{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pturn .prow2 .st+.fn{font-family:var(--mono)}
+.prow2 .i{width:14px;height:14px;color:var(--ink3)}
+.prow2 .st{width:18px;height:18px;border-radius:6px;display:grid;place-items:center;font-size:10.5px;font-weight:700;flex:none;background:var(--wash);color:var(--ink2)}
+.prow2 .st-added{color:var(--ok)}.prow2 .st-deleted{color:var(--bad)}.prow2 .st-modified{color:var(--warn)}
+.pdot{width:7px;height:7px;border-radius:50%;background:var(--ink3);opacity:.5;flex:none}
+.pdot.live{background:var(--ok);opacity:1}
+.pnone{margin:0;padding:10px 12px;font-size:12.5px;color:var(--ink3)}
+.psteps{max-height:320px;overflow:auto;padding:8px 12px;display:flex;flex-direction:column;gap:6px;font-size:12.5px;line-height:1.6;color:var(--ink2);white-space:pre-wrap;word-break:break-word}
+.pplan{padding:8px 12px 2px;display:flex;flex-direction:column;gap:5px;font-size:13px}
+.pplan .pl{display:flex;align-items:flex-start;gap:8px;color:var(--ink2)}
+.pplan .pl .bx{width:16px;height:16px;margin-top:2px;border-radius:5px;box-shadow:inset 0 0 0 1px var(--ink3);display:grid;place-items:center;font-size:11px;flex:none}
+.pplan .pl.done{color:var(--ink3);text-decoration:line-through}
+.pplan .pl.done .bx{background:var(--ok);box-shadow:none;color:#fff;text-decoration:none}
+.pplan .pl.doing{color:var(--ink);font-weight:500}
+.pplan .pl.doing .bx{box-shadow:inset 0 0 0 1px var(--accent,#2563EB);color:var(--accent,#2563EB)}
+
+@media (prefers-reduced-motion:reduce){.webprev .wbar .ibtn.spin .i{animation:none}.pcard,.pgroup,.prow2{transition:none}}

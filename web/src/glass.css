@@ -248,7 +248,7 @@ body.own-ctl .splitdock>.split:not(.dock-tr) .sph{padding-right:10px}
 .splitdock:not([data-n="1"])>.split .sph .ibtn{width:28px}
 /* 右上角那一格还要让出窗口按钮的位置：把"新窗口打开 / 下载"两个图标收起来，名字才露得出来 */
 body.own-ctl .splitdock:not([data-n="1"])>.split.dock-tr .sph{padding-right:156px}
-body.own-ctl .splitdock:not([data-n="1"])>.split.dock-tr :is(.xopen,.xdown,#spOpen,#spDown){display:none!important}
+body.own-ctl .splitdock:not([data-n="1"])>.split.dock-tr :is(.xopen,.xwith,.xdown,#spOpen,#spDown){display:none!important}
 /* 经典对话里老板自己那句话（5.6.1，老板 2026-11-10 在 Mac 上看到："你这银色怎么有这种bug"）：原来只垫了一层 5% 的淡色，
    后面是亮的水银时字看不清。和聊天模式一样用实心的深色气泡。 */
 main#main #feed .row.boss .bubble{background:var(--g-me);color:var(--g-me-ink);padding:10px 14px;border-bottom-right-radius:6px;box-shadow:0 8px 22px rgba(12,34,22,.28)}
@@ -374,3 +374,25 @@ main#main #feed .row.boss .bubble a{color:inherit;text-decoration:underline}
 .ntp:hover{color:var(--ink)}
 .ntp.on{background:var(--accent);color:#fff;font-weight:600}
 .ntgo{display:flex;justify-content:flex-end;gap:8px}
+
+/* 5.9.0 预览顶栏"打开"按钮旁边的小箭头：换一个软件打开（openwith.ts） */
+.split .sph .xwith{width:18px;margin-left:-6px;color:var(--ink3)}
+.split .sph .xwith .i{width:12px;height:12px;transform:rotate(90deg)}
+.split .sph .xwith[hidden],.split.web #spWith{display:none}
+
+/* 5.9.0 右边这一块最宽到聊天区还剩 380px 为止（样式上再卡一道：收起 / 展开侧栏、拖侧栏宽度时也管用，不用等脚本）。
+   20 = 窗口两边的留白，20 = 侧栏和聊天区、聊天区和这一块之间的两条缝。多开分屏自己的最小宽度（min-width）比这条优先。 */
+@media (min-width:761px){
+  .splitdock{max-width:calc(100vw - var(--side-w) - 420px)}
+  body.side-off .splitdock{max-width:calc(100vw - 410px)}
+}
+
+/* 5.9.0 右边的面板（文件预览、内置浏览器、多开的格子）出现时滑进来，不再一帧跳出来（老板 2026-11-24："瞬间跳出来的，没有过渡，所以显得生硬"）。
+   只动位移和透明度；做完就放手（backwards），不在面板上留 transform——留着的话里面的磨砂片照不到后面（见上面"面板进场的动画做完就放手"）。
+   开着内置浏览器的那一格只淡入不位移：网页是盖在页面上的一块原生窗口，位置按这一格量出来，格子还在滑的时候量会差十几像素。 */
+@media (min-width:761px){
+  .splitdock>.split:not([hidden]){animation:paneIn var(--t-slow) var(--ease-out) backwards}
+  .splitdock>.split.web:not([hidden]){animation-name:fadeIn}
+}
+@keyframes paneIn{from{opacity:0;transform:translateX(18px)}to{opacity:1;transform:none}}
+.split:not(.web) #spWith:not([hidden]){display:grid}

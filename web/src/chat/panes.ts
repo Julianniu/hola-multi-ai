@@ -55,7 +55,7 @@ function primCtl() {
 
 function paneHtml() {
   return `<div class="sph"><span class="spk xk">${use('i-file')}</span><b class="xname" data-raw></b>`
-    + `<a class="ibtn xopen" target="_blank" rel="noopener" hidden>${use('i-open')}</a><a class="ibtn xdown" hidden>${use('i-down')}</a>`
+    + `<a class="ibtn xopen" target="_blank" rel="noopener" hidden>${use('i-open')}</a><button type="button" class="ibtn xwith" data-openwith hidden>${use('i-chev')}</button><a class="ibtn xdown" hidden>${use('i-down')}</a>`
     + `<span class="xctl">${ctlHtml()}</span><button type="button" class="spx xclose" data-xclose>${use('i-x')}<span></span></button></div>`
     + `<div class="spbar xbar"><button type="button" class="ibtn" data-xnav="back">${use('i-back')}</button><button type="button" class="ibtn" data-xnav="forward">${use('i-fwd')}</button><button type="button" class="ibtn" data-xnav="reload">${use('i-reload')}</button><input class="xurl" spellcheck="false" autocomplete="off"></div>`
     + `<div class="spweb xweb"><p class="xtip"></p></div>`
@@ -72,7 +72,8 @@ function label(p: Pane) {
   q('.xk')!.innerHTML = use(p.kind === 'web' ? 'i-globe' : 'i-file');
   q('.xclose span')!.textContent = t('关闭', 'Close');
   (q('.xclose') as HTMLElement).title = t('关闭这一格', 'Close this pane');
-  (q('.xopen') as HTMLElement).title = t('在新窗口打开', 'Open in a new window');
+  (q('.xopen') as HTMLElement).title = t('用电脑上的软件打开', 'Open in an app on this computer');
+  (q('.xwith') as HTMLElement).title = t('换一个软件打开', 'Open with another app');
   (q('.xdown') as HTMLElement).title = t('下载原文件', 'Download the file');
   (q('.xurl') as HTMLInputElement).placeholder = t('输入网址或要搜索的内容', 'Type an address or something to search');
   q('.xtip')!.textContent = t('在上面输入网址打开网页。这一格是你自己用的；队友用的是第一个浏览器。', 'Type an address above. This pane is yours; teammates use the first browser.');
@@ -90,6 +91,7 @@ function show(p: Pane) {
   q('.xframe').hidden = !(p.kind === 'file' && f && !f.img);
   q('.ximg').hidden = !(p.kind === 'file' && f && f.img);
   q('.xopen').hidden = q('.xdown').hidden = p.kind !== 'file';
+  q('.xwith').hidden = p.kind !== 'file' || !f || !/^\/files\//.test(f.rawUrl);
   label(p);
 }
 
@@ -127,6 +129,7 @@ function putFile(p: Pane, a: FileArg) {
   const q = (s: string) => p.el.querySelector(s) as any;
   q('.xdown').href = a.rawUrl + (a.rawUrl.includes('?') ? '&' : '?') + 'download';
   q('.xopen').href = a.viewUrl;
+  q('.xwith').hidden = !/^\/files\//.test(a.rawUrl);
   if (a.img) { q('.ximg img').src = a.viewUrl; q('.xframe').src = 'about:blank'; } else { q('.xframe').src = a.frame; q('.ximg img').removeAttribute('src'); }
   show(p);
   refresh();

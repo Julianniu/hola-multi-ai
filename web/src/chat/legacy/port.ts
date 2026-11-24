@@ -176,7 +176,7 @@ function openPreviewUrl(name, viewUrl, rawUrl, img, title){
   if(window.__holaPanes&&window.__holaPanes.take({name,viewUrl,rawUrl,img:!!img,title,frame:frameUrl(name,viewUrl,rawUrl)})) return;
   setWebMode(false);
   $('#spName').textContent=name; $('#spName').title=title||name;
-  $('#spDown').href=rawUrl+(rawUrl.includes('?')?'&':'?')+'download'; $('#spOpen').href=viewUrl;
+  $('#spDown').href=rawUrl+(rawUrl.includes('?')?'&':'?')+'download'; $('#spOpen').href=viewUrl; { const w=$('#spWith'); if(w) w.hidden=!/^\/files\//.test(rawUrl) }
   const noPdf=/\.pdf$/i.test(name)&&navigator.pdfViewerEnabled===false;
   $('#spImg').hidden=!img; $('#spFrame').hidden=img||noPdf; $('#spMsg').hidden=!noPdf;
   if(img||noPdf){ if(img) $('#spImg').querySelector('img').src=viewUrl; $('#spFrame').src='about:blank' } else $('#spFrame').src=frameUrl(name, viewUrl, rawUrl);
@@ -422,6 +422,11 @@ const setSideW=px=>{ sideW=Math.round(Math.max(200,Math.min(440,px))); rootStyle
 const setSplitW=px=>{ const side=document.body.classList.contains('side-off')?0:$('#side').offsetWidth; splitW=Math.round(Math.max(300,Math.min(innerWidth-side-380,px))); ($('#splitDock')||$('#split')).style.width=splitW+'px' };
 if(sideW) setSideW(sideW);
 if(splitW) setSplitW(splitW);
+// 5.9.0 右边面板的进场动画做完后，再对一遍内置浏览器的位置
+document.addEventListener('animationend',e=>{ const t=e.target; if(t&&t.closest&&t.closest('.splitdock')&&typeof syncWeb==='function') syncWeb() });
+// 5.9.0 窗口变小（从外接屏拖回来、退出全屏）以后重新卡一遍宽度：以前只在启动和拖分隔线时卡，
+// 大窗口里拖宽过的预览栏在小窗口里还是那么宽，把聊天区挤成一条缝、压到侧栏边上（老板 2026-11-24 截图）。记下的宽度不改，窗口变回大的还是原来那么宽。
+{ let rz=0; addEventListener('resize',()=>{ cancelAnimationFrame(rz); rz=requestAnimationFrame(()=>{ if(!splitW) return; const want=+store.get('hola.splitW')||splitW; setSplitW(want); if(typeof syncWeb==='function') syncWeb() }) }) }
 dragGrip($('#sideGrip'),x=>setSideW(x),()=>store.set('hola.sideW',sideW));
 dragGrip($('#splitGrip'),x=>setSplitW(innerWidth-x),()=>store.set('hola.splitW',splitW));
 $('#sideGrip').ondblclick=()=>{ rootStyle.removeProperty('--side-w'); sideW=0; store.set('hola.sideW','') };
@@ -574,6 +579,8 @@ function closeSet(){
   flushSet();
   PAGE_IDS.forEach(x=>{ const d=$('#'+x); if(d.open) dlgClose.call(d) });
   $('#setPage').hidden=true; document.body.classList.remove('view-set');
+  // 5.9.0 从设置回到聊天：聊天记录淡入（和换对话一样），不再一帧切回来
+  { const f=$('#feed'); if(f){ f.classList.remove('swap'); void f.offsetWidth; f.classList.add('swap') } }
   document.querySelectorAll('.dock .ibtn').forEach(b=>b.classList.remove('on'));
   if(typeof syncWeb==='function') syncWeb();
 }
