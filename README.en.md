@@ -9,9 +9,13 @@
 </p>
 
 <p align="center">
-  Put Claude, Codex (ChatGPT) and Gemini in one group chat:<br>
-  they <b>answer independently, at the same time</b>, then <b>discuss and challenge each other</b>,<br>
-  and hand you a <b>team conclusion</b> once they agree. You just play the foreman.
+  Turn Claude, Codex (ChatGPT) and Gemini into a team on your own computer:<br>
+  tell the main brain <b>Hola</b> what you need, and it answers or hands the job to the right teammate, who <b>starts right away</b>;<br>
+  for the hard calls, have them <b>meet and discuss</b> and give you a <b>team conclusion</b>. You just play the foreman.
+</p>
+
+<p align="center">
+  Current version <b>5.9.0</b> · Website and downloads: <a href="https://hola-ai.app">hola-ai.app</a>
 </p>
 
 <p align="center">
@@ -27,16 +31,25 @@
 
 ## Why
 
-Ask the same question and Claude says one thing, ChatGPT another, Gemini a third. You copy and paste between them, and in the end you still have to decide who's right.
+You already pay for several AIs, and you still do the work yourself: ask Claude one thing, ChatGPT another, copy and paste between them, then build the spreadsheet, write the draft and answer the messages.
 
-Hola takes a different approach: **let them argue it out**. Each model has different training and a different "personality". They think on their own first, then read each other's views, adopt what they agree with and push back with reasons where they don't, until they reach consensus. That process of judging and debating often produces a more complete answer than any one of them alone.
+Hola makes them a team. You tell the main brain, Hola, what you need. It answers, or gives the job to the right teammate, who does it and hands back the files. Messages for you in DingTalk and Feishu are sorted first, with replies drafted. It gets to know you: the rules you set and the preferences you state are remembered by every teammate.
+
+When three models give three answers and someone has to judge, **let them argue it out**: they answer on their own first, then read each other's views, adopt what they agree with and push back with reasons where they don't, until they reach consensus.
 
 The name means *union of light*: red, green and blue light combined make white light.
 
 ## Features
 
+- **DingTalk and Feishu assistants (5.7 / 5.9)**: messages that @ you or DM you in DingTalk and Feishu each go to their own assistant, not into the main chat. Hola writes a one-line result for each and drafts the replies; edit a draft and click Send. Cards show no long links or ids: links become buttons such as Approve, Join, Open event and Open minutes. A meeting invite is a meeting card, and unless you declined, Hola reminds you 10 minutes before it starts. When a DingTalk meeting has AI minutes, Hola turns them into a minutes card: conclusions, to-dos and owners. In Feishu groups you can @ your bot directly.
+- **Tasks live in projects; a four-part sidebar (5.8)**: the sidebar has Messages (the two assistants), Teammates, Groups and Tasks, each collapsible. Every task belongs to a project. The main brain knows your projects and tasks, the work it hands out shows up under Tasks, and you can ask it to move a task to another project.
+- **Quote (5.8)**: choose Quote from the "⋯" next to an answer or from the right-click menu, then type; the main brain knows which message you mean. Single DingTalk and Feishu items can be quoted too.
+- **The split pane follows the conversation (5.7)**: a built-in browser or file opened in one conversation stays in that conversation. It closes when you switch away, comes back as it was when you return, and survives a restart. Each conversation has its own built-in browser, so teammates in different conversations can browse at the same time.
+- **Files ready to hand on (5.9)**: the folder button on a file card selects the file in its folder, ready to drag into another app. The button above a preview opens the file in a desktop app (WPS, Word and so on); the small arrow next to it picks a different app and remembers it.
+- **Hand over what the main brain is holding (5.6)**: tell the main brain "hand the launch material over to Claude" and that teammate shares the main brain's memory of the matter, with the matching files picked by keyword and copied over.
+- **Images on your ChatGPT plan (5.5)**: if Codex is signed in on this computer, Create gets a "Codex (your ChatGPT plan)" provider, with no key to fill in.
 - **Three modes (5.0)**: switch between Chat, Create and Code at the top left. All three share the same teammates, settings and file library.
-  - **Code**: open a code folder on your computer and you get a built-in IDE. The file tree is on the left, the editor (Monaco, the one in VS Code) and a terminal are in the middle, and your teammate is on the right. The teammate can be Claude Code, Codex, Gemini or CodeBuddy if you are signed in to them on this computer (they use their own tools), or an API model you set up (run by Hola's Wick engine). You pick one per task. Every file changed in a turn is listed, and you can compare it or undo one file or the whole turn. To get a second opinion, click Review. With Hands-off on, the teammate edits and runs commands directly; turn it off and each command waits for your OK. Your project's CLAUDE.md and AGENTS.md stay where they are, and Hola passes them to the teammate.
+  - **Code**: open a code folder on your computer and you get a built-in IDE. The file tree is on the left, the workbench is in the middle, and your teammate is on the right. The workbench holds several panes at once (5.9): files (Monaco, the editor in VS Code), diffs, a browser, terminals, the files changed in this turn and the teammate's progress, side by side, stacked or as tabs, with the layout remembered per project; the browser pane appears on its own when the teammate opens a page. The teammate can be Claude Code, Codex, Gemini or CodeBuddy if you are signed in to them on this computer (they use their own tools), or an API model you set up (run by Hola's Wick engine). You pick one per task. Every file changed in a turn is listed, and you can compare it or undo one file or the whole turn. To get a second opinion, click Review. With Hands-off on, the teammate edits and runs commands directly; turn it off and each command waits for your OK. Your project's CLAUDE.md and AGENTS.md stay where they are, and Hola passes them to the teammate.
   - **Create**: an infinite canvas. Drop in product shots, write a few notes, wire them into image or video generator nodes, and generate with your own keys from Volcengine Ark, Alibaba Bailian, SiliconFlow, Kling, MiniMax, Zhipu, Tencent Hunyuan, OpenAI, Google or a relay. Every result stays in its node, is downloaded to your computer, and can feed the next node as a reference or first frame.
 - **Gets work done, not just chat (5.1)**: tell the main brain, Hola, what you need: it answers, or hands the work to the right teammate, who **starts right away** (no plan card to approve). Whoever does the work owns it, and the result comes back to the main chat. Groups work the same way: just say what you need and Hola picks one owner to do it in the group; click Meeting or write @all only when you want the team to reach a conclusion. Only actions like sending messages, changing outside data or clicks in the built-in browser ask you one by one. For the old way (confirm the plan first, the main brain reviews deliveries), set Settings → Meetings & work → How work is handed out to "Confirm first".
 - **Each teammate has its own memory (5.1)**: tell a teammate "remember: always use the company template for expense forms" and it keeps that rule in its own memory, in every group and task; the work it has done is logged by date too. See, change or delete the rules under Teammates → Edit → Rules they remember.
@@ -75,15 +88,15 @@ The name means *union of light*: red, green and blue light combined make white l
 - **Pinned team materials**: pin files in the library (brand voice, banned words, product facts…) and every teammate refers to them in every chat. The library shows the character count so you don't pin too much.
 - **A folder of your own for each chat (3.2)**: click the Folder button in the header to switch the chat to a folder already on your PC (for example one with your campaign files); teammates read, write and save their work right there. Existing files are not moved, and deleting the chat removes only what Hola put there (.hola, the chat memory, text versions), never your files.
 - **Reach Hola from Feishu (5.1)**: under **Settings → Connections → Feishu**, install Feishu's official CLI in one click, create your bot by confirming with Feishu (or enter a custom app's App ID / App Secret), then send the bot the 6-digit pairing code in Feishu. From then on, messaging the bot is talking to Hola in the main chat: reply "go" to start a plan, "A" / "B" to decide when the team couldn't agree; task results and reminders arrive in Feishu too. By default only things that need you are sent, and only while you're away from the computer; only the paired person can use it. The work still runs on this computer, so Hola can't answer while it's off. The keys are kept by the Feishu CLI in the system keychain; HolaBot doesn't store them.
-- **Messages for you in DingTalk / Feishu go to Hola (5.1)**: when someone @s you, DMs you or DINGs you, Hola sorts it first: a one-line digest for you, simple ones like "got it?" answered in your name, the rest drafted for you to click Send (or say "send #13 as is"), and requests for something handed to a teammate, with the reply drafted for your approval once it's done. DingTalk: sign in under Settings → Connections → DingTalk (an admin of your organization must turn on "CLI access" first); Feishu: click Authorize in the Feishu card.
+- **Messages for you in DingTalk / Feishu go to Hola (5.1)**: when someone @s you, DMs you or DINGs you, Hola takes it into the DingTalk or Feishu assistant and sorts it first: a one-line digest for you, simple ones like "got it?" answered in your name, the rest drafted for you to click Send (or say "send #13 as is"), and requests for something handed to a teammate, with the reply drafted for your approval once it's done. DingTalk: sign in under Settings → Connections → DingTalk (an admin of your organization must turn on "CLI access" first); Feishu: click Authorize in the Feishu card.
 - **Tell Hola what to make in Create (5.1)**: the Create canvas has a "Hola" chat on the right. Say "a cover for this headphone" and Hola adds a generator node, writes the prompt, wires your product photo in as a reference and generates with your own key; the images appear in the chat. Say "make the background blue" and it runs that node again. You can also say "make me a poster" in the main chat: Hola opens a canvas (your attached images become assets), works there, posts the results back to the main chat, and "Open canvas" takes you there.
 - **Reminders (5.1)**: tell the main brain "remind me to send the weekly report tomorrow at 9" or "every weekday at 6 remind me to write my daily report": a "Reminder set" card appears under the answer (you can cancel it); when it's due the main brain reminds you in the main chat, the system shows a notification (Mac and Windows), and it's sent to Feishu if linked. Reminders missed while HolaBot was closed come the next time it opens, with the original time.
 - **Outside tools (MCP, 3.1)**: under **Settings → Connections**, connect tools that offer an MCP server (DingTalk, Feishu, databases, in-house systems…) for your teammates. DingTalk has a ready template (enter the Client ID and Secret from its open platform); you can also import from Claude, Claude Code, Codex, Cursor or Gemini on this PC, or paste the config from the server's docs. Hola connects to the server and teammates use it through Hola while they work: actions that change outside data (sending messages, creating tasks…) ask you first, and you choose which teammates may use it. Local-command servers need Node.js on the PC.
 - **Feishu CLI and DingTalk dws**: install and sign in to these two official command-line tools from **Settings → Connections → market**. Teammates that can run commands (full access) then read and change things in Feishu and DingTalk as you, with the official skills ready. Read-only by default; with Allow changes on, changing docs asks you first (not again inside an approved plan); messages to other people and deletions always ask; meetings are read-only. DingTalk can also send live alerts: @ mentions, new approvals and to-dos assigned to you, as system notifications that teammates can see too. Needs Node.js; DingTalk needs your admin to enable CLI access management.
 - **Built-in browser (desktop app)**: "Browser" in the header opens a real browser in the split pane on the right. You can use it yourself, and teammates (Claude, Codex and API teammates) can use it to open pages, read them, take screenshots, click buttons and fill in forms. Teammates ask you in Hola before they click or type (you can choose "Allow for this chat", or turn the question off in Settings).
-- **"Silver mercury + layered glass" interface (3.0)**: silver and white only, in light and dark. The sidebar, the chat and the preview are three floating rounded glass panels over a still liquid-silver backdrop, layer on layer; icons replace text wherever possible, with a tooltip when you hover. Teammate avatars are each vendor's own logo in silver (Claude, OpenAI, Gemini, DeepSeek, Qwen, Kimi and more, 22 in all), recognised automatically from the API address and model name. Mercury only moves when something happens: in the header each teammate is a drop of mercury placed on a regular shape (triangle, square…) that breathes slowly when idle, merges and splits again during a meeting and melts into one pool at the conclusion; the send button and the switches are mercury too, still until you touch them; and when the main brain approves a delivery, a drop flows into a check mark. Every dialog is drawn by Hola.
+- **"Textured glass + mercury" interface (5.4)**: the whole window is a sheet of textured glass with a moving scene behind it; the sidebar, header and composer are frosted panels on the glass. Looks: light, dark, garden, pure white, pure black, or a picture of your own, and you can adjust the glass finish, texture depth and grain. Icons replace text wherever possible, with a tooltip when you hover. Teammate avatars are each vendor's own logo in silver (Claude, OpenAI, Gemini, DeepSeek, Qwen, Kimi and more, 22 in all), recognised automatically from the API address and model name. Mercury only moves when something happens: in the header each teammate is a drop of mercury placed on a regular shape (triangle, square…) that breathes slowly when idle, merges and splits again during a meeting and melts into one pool at the conclusion; the send button and the switches are mercury too, still until you touch them; and when the main brain approves a delivery, a drop flows into a check mark. Every dialog is drawn by Hola.
 - **Reads Office documents**: Word, Excel and PowerPoint files get an automatic text version (headings, paragraphs, tables, multiple sheets, dates, slides and speaker notes), so every teammate can read them, including API-based ones. Click "Preview" to open documents, PDFs and images in a split pane next to the chat; the divider and sidebar can be dragged, and the chat area switches between standard, wide and full width.
-- **Projects**: group related chats into projects in the sidebar. Each chat is a task you can tick off or drag between projects, with progress shown next to the project. Teammates on every task see the project brief and take into account what the project's other tasks decided, so work stays consistent.
+- **Projects**: every task belongs to a project. Tick tasks off or drag them between projects, with progress shown next to the project. Teammates on every task see the project brief and take into account what the project's other tasks decided, so work stays consistent.
 - **Shared skill library**: turn what worked into a *skill* (steps, who does what, standards, templates, lessons learned) that every chat and every teammate shares. Click "Save as skill" next to a team conclusion and a teammate writes it up; next time a similar task comes in, teammates read the skill before starting, and the message shows which skill was used. The format matches Claude Skills (SKILL.md). "Import" lists skills already installed for Claude Code, Codex and others on this PC and copies the ones you tick, scripts and tools included; you can also pick a skill folder, a SKILL.md or a zip.
 - **Pick models, see usage**: under Teammates → Edit, choose the model for Claude, Codex and Gemini (say, Opus or Sonnet for Claude) and the thinking effort (low / medium / high…); the lists come straight from each company's command-line tool. Each reply shows the model it used and its usage (input / output tokens), and the teammate status at the top right shows this conversation's total per teammate. On a subscription, usage counts toward your plan's quota and nothing extra is billed.
 - **Delete means delete**: deleting a conversation permanently removes its history, memory, attachments and output files.
@@ -115,13 +128,13 @@ To see how it works first, use **demo mode**: teammates follow a scripted reply 
 
 ## Install the desktop app (recommended)
 
-Download the installer from the [Releases page](https://github.com/Julianniu/hola-multi-ai/releases/latest):
+Download the installer from the website, [hola-ai.app](https://hola-ai.app), or from the [Releases page](https://github.com/Julianniu/hola-multi-ai/releases/latest):
 
 | System | Download |
 |---|---|
 | Windows 10 / 11 | `Hola-Setup-x.y.z.exe` |
-| Mac (Apple silicon: M1 / M2 / M3 / M4…) | `Hola-x.y.z-mac-arm64.dmg` (beta) |
-| Mac (Intel) | `Hola-x.y.z-mac-x64.dmg` (beta) |
+| Mac (Apple silicon: M1 / M2 / M3 / M4…) | `Hola-x.y.z-mac-arm64.dmg` |
+| Mac (Intel) | `Hola-x.y.z-mac-x64.dmg` (not used on a real Intel Mac; on the Releases page only) |
 
 - Double-click to install; no need to install Node.js first. Hola then appears on your desktop and in the Start menu.
 - **The first launch shows a system warning** (Hola doesn't use a paid developer certificate). On Windows, when you see "Windows protected your PC", click "More info" → "Run anyway". On Mac, if it says the developer can't be verified, right-click Hola in Applications → "Open" (on newer macOS: System Settings → Privacy & Security → "Open Anyway"). This is only needed once.
@@ -150,9 +163,9 @@ Download the installer from the [Releases page](https://github.com/Julianniu/hol
 >
 > **CodeBuddy (works from China)**: the fourth built-in teammate is Tencent's CodeBuddy CLI (`codebuddy`). It shares the account and credits with WorkBuddy, needs no VPN in China, and offers Hunyuan, DeepSeek, GLM, Kimi and other models (no Claude). Double-click `Login-CodeBuddy.bat` to install and sign in. Its full-access mode still blocks commands it considers high risk; in safe mode it cannot run commands at all, so Word / Excel work is slow. Turn on full access under Teammates → Edit.
 
-## Zip version (Mac, beta)
+## Zip version (Mac)
 
-> The Mac version is the same app as the Windows one; only installing and launching differ. **It hasn't been fully tested on a real Mac yet.** Please report problems in Issues.
+> The Mac version is the same app as the Windows one; only installing and launching differ. The author uses the desktop app on an Apple-silicon Mac every day; the zip install gets less use, so please report problems in Issues.
 
 **You need:** macOS, [Node.js](https://nodejs.org/) LTS (18 or later), and the same subscriptions as on Windows.
 
@@ -169,7 +182,7 @@ Linux: the core also works there. Run `node server.js` and open <http://localhos
 
 **From 4.0 you sign in first**: HolaBot asks for your email and sends a code; you stay signed in until you sign out in Settings → Account, where you can also see and sign out your other computers.
 
-**From 4.0, Hola works like a chat app**: the main brain sits at the top of the sidebar (called Hola by default; you can rename it), with **Groups** and **Teammates** below.
+**From 4.0, Hola works like a chat app**: the main brain sits at the top of the sidebar (called Hola by default; you can rename it), with four sections below: **Messages** (the DingTalk and Feishu assistants), **Teammates**, **Groups** and **Tasks**.
 
 | You want | Where to say it |
 |---|---|
@@ -179,13 +192,13 @@ Linux: the core also works there. Run `node server.js` and open <http://localhos
 | A dedicated bot | Tell the main brain "make me a marketing-expert bot based on DeepSeek": it's created at once with its own private chat; it joins no group until you add it |
 | One teammate directly | Click them in the sidebar to open their private chat; work the main brain gave them shows up folded as "N messages with Hola" |
 | Reach Hola from your phone | Settings → Connections → Feishu: install the CLI, create the bot, send it the pairing code in Feishu; then messaging it is talking to the main brain ("go" starts a plan, "A" decides) |
-| Someone needs me in DingTalk / Feishu | Settings → Connections: sign in to DingTalk, click Authorize in the Feishu card; then messages that @ you, DM you or DING you come to the main chat, sorted and drafted by Hola; simple ones are answered, the rest wait for Send or "send #N as is" |
+| Someone needs me in DingTalk / Feishu | Settings → Connections: sign in to DingTalk, click Authorize in the Feishu card; then messages that @ you, DM you or DING you come to the DingTalk or Feishu assistant, sorted and drafted by Hola; simple ones are answered, the rest wait for you to edit and click Send, or quote one and say how to reply |
 | A picture or a poster | Say it in the "Hola" chat on the Create canvas, or in the main chat ("make me a poster"): Hola opens a canvas and works there; "Open canvas" takes you there |
 | A reminder | Tell the main brain "remind me at 9 tomorrow to…": a "Reminder set" card appears (cancel it there); when due you get a notification, and a Feishu message if linked |
 | DingTalk, Feishu, WeCom and more | **Connect apps** (bottom left) → **Add app**: pick by category, follow the card to get a key or URL and paste it in; keys stay on your PC and are hidden on the page; links that expire after 7 days (Feishu personal URL, WeCom) remind you |
 | To change your mind | Keep talking in the main chat while work runs: the main brain decides whether you're changing a running job and, if so, replans it there |
 
-Your earlier conversations are still there, in **Groups**, marked "Classic", and work as before:
+Your earlier conversations are still there, under **Tasks** in the "新建" project, and work as before:
 
 | You want | Send |
 |---|---|
@@ -258,7 +271,7 @@ Helpers never join meetings; they only take work. Meetings are for the "brains".
 
 ## Contributing
 
-Issues and pull requests are welcome (by submitting one you agree that the author may use your changes under this project's license), especially for: testing the Mac version on a real Mac, launchers for Linux, more AI presets, and more interface languages.
+Issues and pull requests are welcome (by submitting one you agree that the author may use your changes under this project's license), especially for: testing on an Intel Mac, launchers for Linux, more AI presets, and more interface languages.
 
 To work on the interface and flow without signing in to anything, use demo mode: `node server.js --demo` (the teammates' script is in `demo/fake-ai.js`). Interface strings live in `public/i18n.js`.
 
