@@ -115,7 +115,13 @@ describe('密码保存器（真的在内置浏览器里登录一次）', { skip 
     // 删掉第一条
     await page.locator('#vaultBox .vrow', { hasText: '127.0.0.1' }).locator('[data-vdel]').click();
     await page.waitForSelector('#askDlg[open]');
-    await page.click('#askDlg .btn.pri, #askDlg [data-ok]', { delay: 1400 }); // 6.0.0 删除要按住约一秒
+    // 5.9.1 删除要按住约一秒
+    { // 按住到按钮自己变成"已确认"再松手（不按固定的毫秒数：窗口在后台时计时器会被系统放慢，GitHub 的 Windows 机器上 1.4 秒不够）
+      const b = await page.locator('#askDlg .btn.pri, #askDlg [data-ok]').first().boundingBox();
+      await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await page.mouse.down();
+      await page.waitForFunction(() => { const k = document.querySelector('#askDlg [data-ok]'); return !k || k.dataset.done !== undefined || !document.querySelector('#askDlg').open; }, null, { timeout: 20000 });
+      await page.mouse.up();
+    }
     await page.waitForFunction(() => document.querySelectorAll('#vaultBox .vrow').length === 1);
     assert.ok(!file().includes('13800000000'));
   });

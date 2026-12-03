@@ -594,7 +594,12 @@ describe('桌面版', { skip }, () => {
     // 6.0.0 删除要按住约一秒才执行：点一下不算数
     await page.click('#askDlg [data-ok]');
     assert.equal(await page.locator('#askDlg').evaluate((d) => d.open), true, '点一下不删');
-    await page.click('#askDlg [data-ok]', { delay: 1400 });
+    { // 按住到按钮自己变成"已确认"再松手（不按固定的毫秒数：窗口在后台时计时器会被系统放慢，GitHub 的 Windows 机器上 1.4 秒不够）
+      const b = await page.locator('#askDlg [data-ok]').first().boundingBox();
+      await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await page.mouse.down();
+      await page.waitForFunction(() => { const k = document.querySelector('#askDlg [data-ok]'); return !k || k.dataset.done !== undefined || !document.querySelector('#askDlg').open; }, null, { timeout: 20000 });
+      await page.mouse.up();
+    }
     await page.waitForFunction(() => ![...document.querySelectorAll('.team-row')].some((r) => /TmpBot/.test(r.textContent)), null, { timeout: 10000 });
     await page.click('#setBack');
   });
