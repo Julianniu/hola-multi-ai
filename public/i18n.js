@@ -249,7 +249,7 @@
     '低': 'Low', '中': 'Medium', '高': 'High', '很高': 'Very high', '最高': 'Max', '极限': 'Ultra',
     '标准宽度': 'Standard width', '加宽': 'Wide', '铺满': 'Full width', '聊天区宽度：标准 / 宽 / 铺满': 'Chat width: standard / wide / full',
     '拖动调整侧栏宽度，双击恢复': 'Drag to resize the sidebar; double-click to reset', '拖动调整预览宽度，双击恢复': 'Drag to resize the preview; double-click to reset',
-    '在新窗口打开': 'Open in a new window', '用电脑上的软件打开': 'Open in an app on this computer', '换一个软件打开': 'Open with another app', '关闭预览': 'Close preview', '收起 / 展开对话列表': 'Hide / show the chat list',
+    '在新窗口打开': 'Open in a new window', '滑到头发送': 'Slide to send', '滑到头允许': 'Slide to allow', '这个对话里都允许': 'Allow for this whole chat', '用电脑上的软件打开': 'Open in an app on this computer', '换一个软件打开': 'Open with another app', '关闭预览': 'Close preview', '收起 / 展开对话列表': 'Hide / show the chat list',
     '这次没有可以干活的队友：要么都没勾选参与，要么不在线。在输入框下方的"参与"里选几位，或者点右上角的光点看原因。': 'No teammate can take this: none are selected, or none are online. Pick some under "Working" below the input box, or click the lights at the top right to see why.',
     '大家会在下一轮讨论里看到老板这条消息。': 'The team will see this message in the next discussion round.',
     '有值得讨论的地方，进入内部讨论 · 第 1 轮': 'Worth discussing: internal discussion · round 1',

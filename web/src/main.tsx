@@ -10,6 +10,8 @@ import './styles.css';
 import './polish.css';
 import './settings.css';
 import './glass.css';
+import './motion.css';
+import { startMotion } from './motion.ts';
 import { bootLook } from './glass/look.ts';
 import { startSelects } from './ui/select.ts';
 import { startPresence } from './presence.ts';
@@ -101,3 +103,4 @@ function syncTitleBar() {
 }
 
 boot();
+startMotion();

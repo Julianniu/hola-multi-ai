@@ -1,0 +1,248 @@
+/* 动效层（试验，分支 motion-proto，老板 2026-12-03："用实际的画面来弄"）。
+   只管"怎么动"，不改样子；全部挂在 <html class="m2"> 下面，去掉这个类就回到原样。
+   两条曲线、三个时长，照 UI Moments（github.com/guanmo-ai/ui-moments，MIT）量的；只动 transform / opacity / scale，平时没有东西在转。 */
+:root{--m2-spring:cubic-bezier(.3,1.45,.5,1);--m2-ease:cubic-bezier(.16,1,.3,1)}
+@property --m2r{syntax:'<length>';inherits:false;initial-value:0px}
+@property --m2p{syntax:'<percentage>';inherits:false;initial-value:0%}
+
+/* ---------- 1 选中的底块只有一块，点别处时滑过去（侧栏的对话、设置的分类、分段选择、左下角的模式）。位置由 motion.ts 摆 */
+html.m2 :is(#convs,.setnav,.seg,.seg2,.modes){position:relative;isolation:isolate}
+.m2-pill{position:absolute;left:0;top:0;z-index:-1;pointer-events:none;border-radius:16px;background:var(--sel);box-shadow:var(--selSh);opacity:0;
+  transition:transform .32s var(--m2-spring),width .25s var(--m2-ease),height .25s var(--m2-ease),opacity .2s}
+.m2-pill::before{content:"";position:absolute;inset:0;border-radius:inherit;padding:1px;background:var(--rim);-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude}
+.modes>.m2-pill{background:var(--g-panel-hi,var(--sel))}
+html:not(.m2) .m2-pill,#guide .m2-pill{display:none}
+.seg2>.m2-pill{border-radius:10px}
+html.m2 :is(#convs .conv.on,.setnav button.on,.seg button.on,.seg2 button.on,.seg2 [data-chatw],.modes button.on):not(#guide *){background:none!important;box-shadow:none!important}
+html.m2 :is(#convs .conv.on,.setnav button.on,.seg button.on,.seg2 button.on,.seg2 [data-chatw],.modes button.on):not(#guide *)::before{display:none!important}
+
+/* ---------- 2 按下去有回应 */
+html.m2 :is(.ibtn,.btn,.spx,.secadd,.meet,.lg-btn){transition:background .2s,color .2s,box-shadow .2s,opacity .2s,scale .2s var(--m2-spring)}
+html.m2 :is(.ibtn,.spx,.secadd,.meet):active{scale:.9}
+html.m2 :is(.btn,.lg-btn):active{scale:.96}
+html.m2 .conv .av2{transition:scale .2s var(--m2-spring)}
+html.m2 .conv:active .av2{scale:.93}
+html.m2 .hubcard{transition:scale .35s var(--m2-spring),box-shadow .25s}
+html.m2 .hubcard:active{scale:.985}
+
+/* ---------- 3 发出去的那条从输入框那边升起来；队友的回答轻一点；文件卡片弹一下出来 */
+html.m2 #feed .row.boss.enter{animation:m2-rise .3s var(--m2-ease) both}
+@keyframes m2-rise{from{opacity:0;transform:translateY(18px) scale(.97)}to{opacity:1;transform:none}}
+html.m2 #feed .enter .att,html.m2 #feed .enter .tile{animation:m2-popin .42s var(--m2-spring) .16s backwards}
+@keyframes m2-popin{from{opacity:0;scale:.92}}
+
+/* ---------- 4 等回复：三根小条起伏（原来是三个点） */
+html.m2 .typing .dots{align-items:center;height:14px;gap:3px}
+html.m2 .typing .dots i{width:3px;height:12px;border-radius:2px;background:currentColor;opacity:.75;animation:m2-lv 1s ease-in-out infinite!important;transform-origin:center}
+html.m2 .typing .dots i:nth-child(2){animation-delay:-.22s!important}
+html.m2 .typing .dots i:nth-child(3){animation-delay:-.44s!important}
+@keyframes m2-lv{0%,100%{transform:scaleY(.35)}50%{transform:scaleY(1)}}
+
+/* ---------- 5 谁在干活，谁的头像外面有一段弧在转；干完的那一刻右上角冒一个对勾（motion.ts 加 m2-done） */
+html.m2 .conv .appav{position:relative}
+html.m2 .conv:has(.pv.busy) :is(.av2,.appav)::after{content:"";position:absolute;inset:-4px;border-radius:50%;border:2px solid var(--wash2);border-top-color:var(--ink);animation:m2-spin .9s linear infinite;pointer-events:none}
+html.m2 .conv .av2 .avc{transition:scale .35s var(--m2-spring)}
+html.m2 .conv:has(.pv.busy) .av2 .avc{scale:.9}
+@keyframes m2-spin{to{rotate:1turn}}
+html.m2 :is(.av2,.appav).m2-done::after{content:"";position:absolute;right:-3px;top:-3px;width:17px;height:17px;border-radius:50%;background:var(--ok,#16A34A);pointer-events:none;
+  -webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.800 6.400l2.200 2.200 4.200-5'/%3E%3C/svg%3E") center/62% no-repeat,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude;
+  animation:m2-done 1.6s var(--m2-ease) both}
+@keyframes m2-done{0%{scale:.2;opacity:0}14%{scale:1.2;opacity:1}24%,80%{scale:1;opacity:1}100%{scale:.8;opacity:0}}
+
+/* ---------- 6 设置里的开关：颜色从水银珠底下铺开（原来是整条一起变色） */
+html.m2 dialog input[type=checkbox]{background:radial-gradient(circle at 12px 50%,var(--trackOn) var(--m2r),var(--track) calc(var(--m2r) + .5px))!important;transition:--m2r .45s var(--m2-ease)}
+html.m2 dialog input[type=checkbox]:checked{--m2r:58px}
+
+/* ---------- 7 下载：图标收起，一圈进度走完，冒一个对勾，图标回来（点下载时 motion.ts 加 m2-dl；真实下载进度拿不到，这一圈是固定时长） */
+html.m2 .aa a.m2-dl{position:relative}
+html.m2 .aa a.m2-dl .i{animation:m2-dlicon 1.5s both}
+html.m2 .aa a.m2-dl::after{content:"";position:absolute;inset:4px;border-radius:50%;background:conic-gradient(var(--ink) var(--m2p),var(--wash2) 0);
+  -webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 2.600px),#000 calc(100% - 2.100px));mask:radial-gradient(farthest-side,transparent calc(100% - 2.600px),#000 calc(100% - 2.100px));animation:m2-ring 1.5s var(--m2-ease) both}
+html.m2 .aa a.m2-dl::before{content:"";position:absolute;inset:6px;background:var(--ok,#16A34A);
+  -webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.500 6.400l2.400 2.400 4.600-5.400'/%3E%3C/svg%3E") center/contain no-repeat;animation:m2-chk 1.5s both}
+@keyframes m2-dlicon{0%{opacity:1;scale:1}10%,88%{opacity:0;scale:.5}100%{opacity:1;scale:1}}
+@keyframes m2-ring{0%{--m2p:0%;opacity:1}55%{--m2p:100%;opacity:1}66%,100%{--m2p:100%;opacity:0}}
+@keyframes m2-chk{0%,58%{opacity:0;scale:.4}68%{opacity:1;scale:1.2}76%,88%{opacity:1;scale:1}100%{opacity:0;scale:.8}}
+
+/* ---------- 8 大面积的切换（上一版只动了小东西，老板："感觉变化不大"）。换对话、进出设置、设置里换分类由 motion.ts 一行一行错开放出来，这里把原来那几个整块淡入关掉 */
+html.m2 #feed.swap{animation:none}
+html.m2 body.view-set .setpage{animation:m2-fade .18s both!important}
+@keyframes m2-fade{from{opacity:0}}
+/* 队友的回答、"正在输入"：从下面浮上来，幅度比原来大 */
+html.m2 #feed .row:not(.boss).enter,html.m2 #feed .tcard.enter,html.m2 #typing.enter{animation:m2-in .28s var(--m2-ease) both}
+@keyframes m2-in{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+/* 右边的面板不另外加动效：5.9.0 已有滑入；这里再加位移，多开分屏量位置的时候会量到滑到一半的位置（测试因此失败过） */
+/* 弹出的菜单、文件面板：带一点回弹 */
+html.m2 .popmenu:not([hidden]),html.m2 .fpanel{animation-timing-function:var(--m2-spring);animation-duration:.32s}
+
+/* ================================================================ 6.0.0 改视觉（老板 2026-12-03："改视觉！整体改！多用！甚至这就是 6.0.0 版本的要求"）
+   这一段把 UI Moments 的控件连造型一起搬进来（MIT，署名在 THIRD_PARTY_NOTICES.md）。仍然挂在 html.m2 下面。 */
+@property --m2d{syntax:'<length>';inherits:false;initial-value:4px}
+#m2Fx{position:fixed;inset:0;z-index:300;pointer-events:none;overflow:hidden}
+#m2Fx>i{position:absolute;border-radius:50%;pointer-events:none}
+.m2-bring{border:2px solid var(--ink);opacity:0}
+.m2-spark{width:6px;height:6px;margin:-3px;background:var(--ink)}
+.m2-spark.s{width:4px;height:4px;margin:-2px;background:var(--ink3)}
+.m2-drop{width:4px;height:4px;margin:-2px;background:var(--trackOn,var(--ink));opacity:0}
+
+/* ---------- 墨滴开关（Ink Switch）：白色滑块中间一滴墨，打开时墨从滑块底下铺满整条，滑块压扁再弹回，溅出三滴 */
+html.m2 dialog input[type=checkbox]{width:48px!important;height:28px;border-radius:14px;overflow:hidden;--m2x:34px;
+  background:radial-gradient(circle at var(--m2x) 50%,var(--trackOn) var(--m2r),var(--track) calc(var(--m2r) + .5px))!important;transition:--m2r .55s var(--m2-ease)}
+html.m2 dialog input[type=checkbox]:checked{--m2x:14px;--m2r:62px}
+html.m2 dialog input[type=checkbox]::before{top:3px;left:3px;width:22px;height:22px;border-radius:50%;transform:none;
+  background:radial-gradient(circle,var(--trackOn) var(--m2d),transparent calc(var(--m2d) + .5px)),#fff;box-shadow:0 1px 2px rgba(0,0,0,.25),0 3px 8px rgba(0,0,0,.16);
+  transition:left .52s var(--m2-spring),--m2d .42s var(--m2-spring) .26s}
+html.m2 dialog input[type=checkbox]:checked::before{left:23px;--m2d:0px;transition:left .52s var(--m2-spring),--m2d .22s}
+html.m2 dialog input[type=checkbox]:active::before{transform:none}
+html.m2 dialog input[type=checkbox]:hover::before{box-shadow:0 1px 2px rgba(0,0,0,.25),0 3px 8px rgba(0,0,0,.16),0 0 0 4px var(--wash2)}
+
+/* ---------- 翻页标签（Leaf Tabs）：分段选择、左下角模式的选中块像一页纸翻过去（翻的动作在 motion.ts） */
+html.m2 :is(.seg,.seg2,.modes){perspective:260px}
+:is(.seg,.seg2,.modes)>.m2-pill{transition:width .3s var(--m2-ease),height .3s var(--m2-ease),opacity .2s;backface-visibility:visible}
+
+/* ---------- 划线清单（Stroke Checklist）：任务板每一步前面是一个方框，做完打勾、文字被划掉变淡；正在做的是一个转着的圈 */
+html.m2 .board .bitem i{position:relative;width:16px;height:16px;border-radius:5.5px;background:none;box-shadow:inset 0 0 0 1.5px var(--ink3);animation:none;transition:background .25s,box-shadow .25s}
+html.m2 .board .bitem i::after{content:"";position:absolute;inset:2px;background:var(--paper,#fff);clip-path:inset(0 100% 0 0);transition:clip-path .3s var(--m2-ease) .08s;
+  -webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%23000' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.5 6.4l2.4 2.4 4.6-5.4'/%3E%3C/svg%3E") center/contain no-repeat}
+html.m2 .board .bitem.s-done i{background:var(--ink);box-shadow:none;animation:m2-pop .4s var(--m2-spring)}
+html.m2 .board .bitem.s-done i::after{clip-path:inset(0)}
+html.m2 .board .bitem.s-running i{box-shadow:none;border:1.5px solid var(--wash2);border-top-color:var(--ink);border-radius:50%;animation:m2-spin .8s linear infinite}
+html.m2 .board .bitem .what{text-decoration:line-through;text-decoration-thickness:1.5px;text-decoration-color:transparent;transition:text-decoration-color .35s var(--m2-ease) .12s,color .3s}
+html.m2 .board .bitem.s-done .what{text-decoration-color:currentColor;color:var(--ink3)}
+@keyframes m2-pop{50%{scale:1.3}}
+
+/* ---------- 双星环绕（Orbit Pair）：谁在干活，谁的头像外面有两颗小点绕着转（替换上一版的那段弧） */
+html.m2 .conv:has(.pv.busy) :is(.av2,.appav)::after{inset:-6px;border:0;animation:m2-spin 1.5s cubic-bezier(.5,.1,.5,.9) infinite;
+  background:radial-gradient(circle at 50% 3px,var(--ink) 2.6px,transparent 3.1px),radial-gradient(circle at 50% calc(100% - 3px),var(--ink3) 2px,transparent 2.5px)}
+
+/* ---------- 浮起的药丸按钮（图鉴里所有按钮的造型）：白底、细边、一层浅影；主按钮是墨色 */
+html.m2 .btn:not(.pri):not(.solid){background:var(--float);box-shadow:0 1px 2px rgba(0,0,0,.10),0 6px 18px rgba(0,0,0,.07),inset 0 0 0 1px var(--line)}
+html.m2 .btn:not(.pri):not(.solid):hover{background:var(--float);box-shadow:0 1px 2px rgba(0,0,0,.12),0 8px 22px rgba(0,0,0,.10),inset 0 0 0 1px var(--wash2)}
+
+/* ---------- 输入时外面一圈柔光（Chip Input 的聚焦） */
+
+/* ---------- 弹出菜单：每一项依次弹出来（Radial Menu 的出场）；新建按钮的加号转 45° */
+html.m2 .popmenu:not([hidden])>:is(button,a){animation:m2-item .24s var(--m2-spring) backwards}
+html.m2 .popmenu:not([hidden])>:nth-child(2){animation-delay:18ms}
+html.m2 .popmenu:not([hidden])>:nth-child(3){animation-delay:36ms}
+html.m2 .popmenu:not([hidden])>:nth-child(4){animation-delay:54ms}
+html.m2 .popmenu:not([hidden])>:nth-child(5){animation-delay:72ms}
+html.m2 .popmenu:not([hidden])>:nth-child(n+6){animation-delay:90ms}
+@keyframes m2-item{from{opacity:0;transform:translateY(-8px) scale(.94)}}
+html.m2 #newConv svg{transition:rotate .4s var(--m2-spring)}
+html.m2 #side:has(#plusMenu:not([hidden])) #newConv svg{rotate:45deg}
+
+/* ---------- 验证码（Code Shake）：聚焦有柔光，填一格跳一下，错了整排左右晃、变成虚线 */
+html.m2 #loginGate .lg-otp input{transition:border-color .2s,box-shadow .2s,color .2s}
+html.m2 #loginGate .lg-otp input:focus{box-shadow:0 0 0 4px var(--wash2)}
+html.m2 #loginGate .lg-otp.m2-err input{border-style:dashed;border-color:var(--bad,#D23B32);color:var(--bad,#D23B32)}
+
+/* ================================================================ 6.0.0 第三批 */
+@property --m2s{syntax:'<percentage>';inherits:false;initial-value:10%}
+
+/* ---------- 档位滑块（Notch Slider）：一条圆角的槽，里面一颗白色的长圆滑块，按住时变宽 */
+html.m2 #setBody input[type=range]{-webkit-appearance:none;appearance:none;height:28px;border-radius:14px;background:var(--wash2);padding:0 3px;margin:0;cursor:pointer;box-sizing:border-box}
+html.m2 #setBody input[type=range]::-webkit-slider-runnable-track{height:28px;background:none}
+html.m2 #setBody input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:34px;height:22px;margin-top:3px;border-radius:11px;background:#fff;
+  box-shadow:0 1px 2px rgba(0,0,0,.2),0 3px 8px rgba(0,0,0,.14);transition:width .3s var(--m2-spring),scale .2s}
+html.m2 #setBody input[type=range]:active::-webkit-slider-thumb{width:46px;scale:1 .92}
+html.m2 #setBody input[type=range]:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+
+/* ---------- 滚轮数字（Odometer）：滑块旁边的数字一位一位滚到位（motion.ts 在原来的数字旁边放一份会滚的） */
+.m2-odo{display:inline-flex;justify-content:flex-end;min-width:2.2em;font-variant-numeric:tabular-nums;font-size:13px;font-weight:600;line-height:1.2;color:var(--ink)}
+.m2-odo b{display:inline-block;height:1.2em;overflow:hidden;font-weight:inherit}
+.m2-odo b>i{display:block;font-style:normal;transition:transform .5s var(--m2-ease)}
+html:not(.m2) .m2-odo{display:none}
+html.m2 .grange:has(.m2-odo) output{display:none}
+
+/* ---------- 呼吸球（Breath Orb）：空白对话里的那个标志慢慢一呼一吸（只动缩放） */
+html.m2 #feed .empty .glow{animation:m2-breathe 8s ease-in-out infinite}
+@keyframes m2-breathe{0%,100%{scale:.86}50%{scale:1}}
+
+/* ---------- 标签输入（Chip Input）：加进来的附件弹一下出现；还在上传的那个右边是一圈涨落的潮环（Tide Ring） */
+html.m2 .tray .item{animation:m2-chip .38s var(--m2-spring)}
+@keyframes m2-chip{from{scale:.6;opacity:0}}
+html.m2 .tray .item.up{opacity:1}
+html.m2 .tray .item.up .rm{opacity:0}
+html.m2 .tray .item.up::after{content:"";position:absolute;right:6px;top:50%;width:14px;height:14px;margin-top:-7px;border-radius:50%;border:2px solid var(--ink);box-sizing:border-box;
+  -webkit-mask:conic-gradient(#000 var(--m2s),transparent 0);mask:conic-gradient(#000 var(--m2s),transparent 0);animation:m2-tide 1.6s cubic-bezier(.55,.1,.35,.95) infinite,m2-spin 2.4s linear infinite}
+@keyframes m2-tide{0%,100%{--m2s:8%}50%{--m2s:72%}}
+
+/* ---------- 步骤条（Step Track）：首次使用指引顶上的几步，走过的连线变实、圆点填满，当前那一步弹一下 */
+html.m2 #guide .gd-steps li+li::before{height:2px;border-radius:1px;transition:background .5s var(--m2-ease)}
+html.m2 #guide .gd-steps li.on::before,html.m2 #guide .gd-steps li.done+li::before{background:var(--btn)}
+html.m2 #guide .gd-steps .n{transition:background .3s,border-color .3s,color .3s}
+html.m2 #guide .gd-steps li.done .n{background:var(--btn);border-color:var(--btn);color:var(--btnTx)}
+html.m2 #guide .gd-steps li.on .n{animation:m2-steppop .45s var(--m2-spring)}
+@keyframes m2-steppop{50%{scale:1.35}}
+
+/* ---------- 电平条（Level Bars）：编程 / 创作第一次打开时的等待，从三条灰条换成三根起伏的小条 */
+html.m2 .skel-main .skel{flex-direction:row;align-items:center;justify-content:center;gap:5px;height:44px;max-width:none;margin:34vh auto 0;padding:0}
+html.m2 .skel-main .skel i{width:5px!important;height:28px;border-radius:3px;background:var(--ink);animation:m2-lv 1s ease-in-out infinite;transform-origin:center}
+html.m2 .skel-main .skel i:nth-child(2){animation-delay:-.22s}
+html.m2 .skel-main .skel i:nth-child(3){animation-delay:-.44s}
+
+/* ================================================================ 6.0.0 改交互（老板 2026-12-03："可以，改交互"） */
+/* ---------- 长按确认（Hold to Confirm）：删除这类不能恢复的操作，按住约一秒才执行（逻辑在 ui/ask.ts） */
+#askDlg .btn.m2-hold{position:relative;overflow:hidden;min-width:112px;text-align:center;background:color-mix(in srgb,var(--bad,#D23B32) 12%,transparent);color:var(--bad,#D23B32);
+  box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--bad,#D23B32) 30%,transparent);touch-action:none;user-select:none;-webkit-user-select:none;cursor:pointer;transition:scale .15s,background .3s,color .3s}
+#askDlg .btn.m2-hold:hover{opacity:1}
+#askDlg .btn.m2-hold[data-holding]{scale:.965}
+.m2-hold .hf{position:absolute;inset:0;background:color-mix(in srgb,var(--bad,#D23B32) 28%,transparent);transform-origin:left center;scale:0 1;pointer-events:none}
+.m2-hold .hl{position:relative;display:inline-block;pointer-events:none;transition:opacity .2s,filter .2s}
+.m2-hold .hc{position:absolute;inset:0;margin:auto;width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:24;stroke-dashoffset:24;pointer-events:none;transition:stroke-dashoffset .4s var(--m2-ease) .1s}
+#askDlg .btn.m2-hold[data-done]{background:var(--bad,#D23B32);color:#fff}
+.m2-hold[data-done] .hl{opacity:0;filter:blur(3px)}
+.m2-hold[data-done] .hf{opacity:0}
+.m2-hold[data-done] .hc{stroke-dashoffset:0}
+
+/* ---------- 滑动确认（Swipe to Confirm）：替你发给别人的消息，把圆钮拖到头才发 */
+.m2-swipe{position:relative;flex:none;width:196px;height:34px;border-radius:17px;background:var(--wash2);overflow:hidden;touch-action:pan-y;--x:0;--progress:0}
+.m2-swipe::before{content:"";position:absolute;inset:0;border-radius:17px;background:var(--wash2);transform:scaleX(calc(.19 + .81 * var(--progress)));transform-origin:left;transition:transform .45s var(--m2-spring)}
+.m2-swipe .sh{position:absolute;inset:0 0 0 38px;display:flex;align-items:center;justify-content:center;gap:3px;color:var(--ink2);opacity:calc(1 - var(--progress));font-size:12px;pointer-events:none}
+.m2-swipe .sh span{margin-right:5px;white-space:nowrap}
+.m2-swipe .sh i{width:5px;height:5px;border-right:1.6px solid currentColor;border-top:1.6px solid currentColor;rotate:45deg;opacity:.45}
+.m2-swipe:hover .sh i{animation:m2-swhint 1.6s ease-in-out calc(var(--n) * .16s) infinite}
+@keyframes m2-swhint{0%,100%{opacity:.2}40%{opacity:1}}
+.m2-swipe .sk{position:absolute;top:3px;left:3px;width:28px;height:28px;padding:0;border:0;border-radius:50%;background:var(--btn);color:var(--btnTx);display:grid;place-items:center;cursor:grab;touch-action:none;
+  transform:translateX(calc(var(--x) * 1px));transition:transform .45s var(--m2-spring),scale .13s}
+.m2-swipe[data-drag] .sk,.m2-swipe[data-drag]::before{transition:none}
+.m2-swipe[data-drag] .sk{scale:.96;cursor:grabbing}
+.m2-swipe .sk svg{grid-area:1/1;width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;transition:opacity .2s,scale .3s var(--m2-spring)}
+.m2-swipe .sk .dn{opacity:0;scale:.4}
+.m2-swipe[data-done] .sk .go{opacity:0;scale:.4}
+.m2-swipe[data-done] .sk .dn{opacity:1;scale:1}
+html:not(.m2) .m2-swipe{display:none}
+html.m2 .ibbtns>[data-ibsend]{display:none}
+html.m2 .ibbtns{align-items:center}
+
+/* ---------- 复制按钮（Copy Button）：回答旁边直接复制，点了图标变成对勾 */
+.mcopy{flex:none;width:28px;height:28px;border-radius:8px;display:grid;place-items:center;color:var(--ink3);opacity:0;transition:opacity .15s,color .2s}
+#feed .mcopy{background:var(--g-bubble);box-shadow:inset 0 0 0 .5px var(--g-rim)}
+.row:hover .mcopy,.mcopy:focus-visible,.mcopy[data-done]{opacity:1}
+.mcopy:hover{color:var(--ink)}
+.mcopy svg{grid-area:1/1;width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;transition:scale .35s var(--m2-spring),opacity .2s}
+.mcopy .check{stroke-width:2.2;stroke-dasharray:16;stroke-dashoffset:16;transition:stroke-dashoffset .35s var(--m2-ease) .1s}
+.mcopy[data-done]{color:var(--ok,#16A34A)}
+.mcopy[data-done] .clip{scale:.4;opacity:0}
+.mcopy[data-done] .check{stroke-dashoffset:0}
+html:not(.m2) .mcopy{display:none}
+
+/* ---------- 队友要动外部东西时的确认：把圆钮拖到头才算允许；"这个对话里都允许"是旁边的一个勾 */
+html.m2 .bask .bb{align-items:center}
+html.m2 .bask .bb>[data-bans="once"],html.m2 .bask .bb>[data-bans="conv"]{display:none}
+.m2-also{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:var(--ink2);cursor:pointer;user-select:none;-webkit-user-select:none}
+.m2-also input{width:15px;height:15px;margin:0;accent-color:var(--ink)}
+html:not(.m2) .m2-also{display:none}
+
+/* ---------- 滚轮步进器（Odometer Stepper） */
+.m2-step{display:inline-flex;align-items:center;gap:4px;padding:3px;border-radius:19px;background:var(--wash2);vertical-align:middle}
+.m2-step button{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font-size:18px;line-height:1;color:var(--ink);background:var(--float);box-shadow:0 1px 2px rgba(0,0,0,.14),0 3px 8px rgba(0,0,0,.08);transition:scale .2s var(--m2-spring),opacity .2s}
+.m2-step button:active{scale:.9}
+.m2-step button:disabled{opacity:.35;cursor:default}
+.m2-step .rl{display:inline-flex;padding:0 8px;border-radius:10px;font-size:19px;font-weight:650;font-variant-numeric:tabular-nums;line-height:1.3;color:var(--ink);outline-offset:2px}
+.m2-step .rl b{display:inline-block;height:1.3em;overflow:hidden;font-weight:inherit;transition:opacity .25s}
+.m2-step .rl b[data-zero]{opacity:.28}
+.m2-step .rl b>i{display:block;font-style:normal}
+html:not(.m2) .m2-step{display:none}
+html.m2 input.m2-stepped{display:none!important}

@@ -341,7 +341,16 @@ describe('桌面版', { skip }, () => {
       const card = page.locator('.bask');
       await card.waitFor({ timeout: 10000 });
       assert.match(await card.innerText(), /Claude[\s\S]*降噪耳机/);
-      await card.locator('[data-bans="once"]').click();
+      // 6.0.0 允许要把圆钮拖到头（点一下、拖一半都不算）
+      const slide = async (track, part = 1) => {
+        const k = await track.locator('.sk').boundingBox(), t = await track.boundingBox(), y = k.y + k.height / 2;
+        await page.mouse.move(k.x + k.width / 2, y); await page.mouse.down();
+        await page.mouse.move(k.x + k.width / 2 + (t.width - k.width - 6) * part, y, { steps: 12 }); await page.mouse.up();
+      };
+      await slide(card.locator('.m2-swipe'), 0.5);
+      await page.waitForTimeout(700);
+      assert.equal(await page.locator('.bask:not(.done)').count(), 1, '拖一半松手不算允许');
+      await slide(card.locator('.m2-swipe'));
       assert.match(textOf(await typing), /已输入/);
       // 不允许：队友收到"没有同意"
       const denied = mcp.call('click', { ref: ref(read, '提交') });
@@ -349,7 +358,8 @@ describe('桌面版', { skip }, () => {
       assert.match(textOf(await denied), /没有同意/);
       // 这个对话都允许：之后不再问
       const clicking = mcp.call('click', { ref: ref(read, '提交') });
-      await page.locator('.bask:not(.done) [data-bans="conv"]').click();
+      await page.locator('.bask:not(.done) [data-alsoconv]').check();
+      await slide(page.locator('.bask:not(.done) .m2-swipe'));
       assert.match(textOf(await clicking), /已点击「提交」/);
       const r2 = textOf(await mcp.call('read'));
       assert.match(r2, /已提交：降噪耳机/);
@@ -581,7 +591,10 @@ describe('桌面版', { skip }, () => {
     await page.waitForSelector('[data-tdel]');
     assert.equal(await page.locator('.team-row').filter({ hasText: 'Claude' }).locator('[data-tdel]').count(), 0, '内置的没有删除按钮');
     await page.locator('.team-row').filter({ hasText: 'TmpBot' }).locator('[data-tdel]').click();
+    // 6.0.0 删除要按住约一秒才执行：点一下不算数
     await page.click('#askDlg [data-ok]');
+    assert.equal(await page.locator('#askDlg').evaluate((d) => d.open), true, '点一下不删');
+    await page.click('#askDlg [data-ok]', { delay: 1400 });
     await page.waitForFunction(() => ![...document.querySelectorAll('.team-row')].some((r) => /TmpBot/.test(r.textContent)), null, { timeout: 10000 });
     await page.click('#setBack');
   });

@@ -103,7 +103,7 @@ function inboxHTML(m: Json) {
     const where = x.kind === 'ding' ? 'DING' : x.kind === 'dm' ? '私聊' : '';
     const open = x.status === 'draft' || x.status === 'failed';
     const edRows = String(x.draft || '').split('\n').reduce((n: number, l: string) => n + Math.max(1, Math.ceil(l.length / 34)), 0);
-    const reply = open ? `<textarea class="ibdraft ibed" rows="${Math.max(1, edRows)}" data-ibbody="${esc(x.id)}" aria-label="回复内容，可以直接改" title="可以直接改" data-raw>${esc(x.draft)}</textarea>${x.status === 'failed' && x.note ? `<div class="ibnote" data-raw>${esc(x.note)}</div>` : ''}<div class="ibbtns"><button type="button" class="btn pri small" data-ibsend="${esc(x.id)}">发送</button><button type="button" class="btn small" data-ibskip="${esc(x.id)}">不用回</button></div>`
+    const reply = open ? `<textarea class="ibdraft ibed" rows="${Math.max(1, edRows)}" data-ibbody="${esc(x.id)}" aria-label="回复内容，可以直接改" title="可以直接改" data-raw>${esc(x.draft)}</textarea>${x.status === 'failed' && x.note ? `<div class="ibnote" data-raw>${esc(x.note)}</div>` : ''}<div class="ibbtns"><button type="button" class="btn pri small" data-ibsend="${esc(x.id)}">发送</button><div class="m2-swipe" data-ibswipe="${esc(x.id)}"><span class="sh" aria-hidden="true"><span>滑到头发送</span><i style="--n:0"></i><i style="--n:1"></i><i style="--n:2"></i></span><button type="button" class="sk" title="滑到头发送" aria-label="滑到头发送"><svg class="go" viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h12m-4-4 4 4-4 4"/></svg><svg class="dn" viewBox="0 0 20 20" aria-hidden="true"><path d="M4.5 10.5l3.5 3.5 7.5-8"/></svg></button></div><button type="button" class="btn small" data-ibskip="${esc(x.id)}">不用回</button></div>`
       : x.status === 'replied' ? `<div class="ibsent"><span>${x.auto ? '已自动回' : '已回'}</span>：<span data-raw>${esc(x.sent)}</span></div>`
       : x.note ? `<div class="ibnote" data-raw>${esc(x.note)}</div>` : '';
     // 钉钉图片 / 文件：下载进主脑对话的"附件"后直接显示（lib/im/inbox.ts fetchMedia）；只有"[图片]"两个字时不再重复写
@@ -303,6 +303,8 @@ export function msgHTML(m: Json, conv?: string): string {
   const showBubble = (m.text || running || m.from !== 'boss') && !quietWait;
   const canMeet = m.reason === 'main' && m.status === 'done' && !m.escalated;
   const more = !running && m.text && memb0 && m.from !== 'system' ? `<button class="mmore" type="button" data-mmore="${m.id}" data-meet="${canMeet ? '1' : ''}" title="更多" aria-label="更多"><svg class="i"><use href="#p-dots"/></svg></button>` : '';
+  // 6.0.0 回答旁边直接放一个复制（以前要先点 ⋯ 再点复制）。点了图标变成一个对勾（UI Moments 的 Copy Button）
+  const copyB = more ? `<button class="mcopy" type="button" data-mcopy="${m.id}" title="复制" aria-label="复制"><svg class="clip" viewBox="0 0 20 20" aria-hidden="true"><rect x="6.5" y="6.5" width="10" height="10" rx="2.5"/><path d="M13.5 6.5V5a1.5 1.5 0 0 0-1.5-1.5H5A1.5 1.5 0 0 0 3.5 5v7A1.5 1.5 0 0 0 5 13.5h1.5"/></svg><svg class="check" viewBox="0 0 20 20" aria-hidden="true"><path d="M4.5 10.5l3.5 3.5 7.5-8"/></svg></button>` : '';
   const memb = m.from !== 'boss';
   const pf = C().profile;
   const bossPic = !memb && pf.avatar ? ` pic" style="background-image:url('${pf.avatar}')` : '';
@@ -313,7 +315,7 @@ export function msgHTML(m: Json, conv?: string): string {
   const qref = q && q.text ? `<button type="button" class="qref" data-qjump="${esc(q.id || '')}" data-qconv="${esc(q.conv || '')}"${q.n ? ` data-qrow="${Number(q.n)}"` : ''} title="跳到原消息"><b data-raw>${esc(qlabel)}</b><span data-raw>${esc(String(q.text).replace(/\s+/g, ' ').slice(0, 200))}</span></button>` : '';
   return `<div class="row ${memb ? 'mem' : 'boss'}${concl ? ' concl' : ''}${quietWait ? ' waiting' : ''}" data-conv="${conv || cur}" data-ts="${m.ts}"${quietWait ? ` data-wait="${esc(m.from)}"` : ''}${memb ? ` style="--mc:${colorOf(m.from)}"` : ''}><span class="av ${memb ? 'mem' : 'boss'}${bossPic}">${memb ? avStillHTML(m.from) : ''}</span><div class="col">
     <div class="meta"><span class="who${isMain(m.from) ? ' mname' : ''}">${esc(nameOf(m.from))}</span>${tag ? `<span>${tag}</span>` : ''}${stance}${reviewTag}${(m.skills || []).map((k: Json) => `<span class="skilltag" data-openskill="${esc(k.id)}" title="用了技能库里的这个技能"><svg class="i"><use href="#i-book"/></svg><span data-raw>${esc(k.name)}</span></span>`).join('')}<span>${fmtTime(m.ts) + state}</span></div>
-    ${files}${pre}${qref}${showBubble ? `<div class="bline"><div class="bubble${m.status === 'error' ? ' err' : ''}${!memb0 && viaIco ? ' has-via' : ''}">${body}${latest}${!memb0 ? viaIco : ''}</div>${more}</div>` : ''}${out}${proc}</div></div>`;
+    ${files}${pre}${qref}${showBubble ? `<div class="bline"><div class="bubble${m.status === 'error' ? ' err' : ''}${!memb0 && viaIco ? ' has-via' : ''}">${body}${latest}${!memb0 ? viaIco : ''}</div>${copyB}${more}</div>` : ''}${out}${proc}</div></div>`;
 }
 
 // ---------------------------------------------------------------- 往 #feed 里放消息
@@ -487,7 +489,7 @@ export function setAsks(list: Json[]) { asksNow = list || []; drawAsks(); }
 export const asksElsewhere = () => asksNow.filter((a) => !askMine(a));
 const ASK_WHAT: Record<string, string> = { mcp: '想用外部工具', cli: '想用飞书 / 钉钉命令改东西' };
 function askHTML(a: Json) {
-  return `<div class="bask hcard" data-id="${esc(a.id)}"><div class="bq"><b data-raw>${esc(a.name)}</b> <span>${esc(tz(ASK_WHAT[a.kind] || '想在内置浏览器里操作'))}</span><span class="tag">${esc(tz('等你点头'))}</span></div><div class="bd" data-raw>${esc(a.detail)}</div><div class="bb"><button class="btn pri" data-bans="once">${esc(tz('允许'))}</button><button class="btn" data-bans="conv">${esc(tz('这个对话都允许'))}</button><button class="btn" data-bans="no">${esc(tz('不允许'))}</button></div></div>`;
+  return `<div class="bask hcard" data-id="${esc(a.id)}"><div class="bq"><b data-raw>${esc(a.name)}</b> <span>${esc(tz(ASK_WHAT[a.kind] || '想在内置浏览器里操作'))}</span><span class="tag">${esc(tz('等你点头'))}</span></div><div class="bd" data-raw>${esc(a.detail)}</div><div class="bb"><button class="btn pri" data-bans="once">${esc(tz('允许'))}</button><div class="m2-swipe" data-btn='[data-bans="once"]'><span class="sh" aria-hidden="true"><span>${esc(tz('滑到头允许'))}</span><i style="--n:0"></i><i style="--n:1"></i><i style="--n:2"></i></span><button type="button" class="sk" aria-label="滑到头允许"><svg class="go" viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h12m-4-4 4 4-4 4"/></svg><svg class="dn" viewBox="0 0 20 20" aria-hidden="true"><path d="M4.5 10.5l3.5 3.5 7.5-8"/></svg></button></div><button class="btn" data-bans="conv">${esc(tz('这个对话都允许'))}</button><label class="m2-also"><input type="checkbox" data-alsoconv><span>${esc(tz('这个对话里都允许'))}</span></label><button class="btn" data-bans="no">${esc(tz('不允许'))}</button></div></div>`;
 }
 function drawAsks() {
   const f = feedEl();
@@ -750,6 +752,12 @@ export function onFeedClick(e: MouseEvent, h: FeedHooks) {
   const t = e.target as Element;
   const ban = t.closest('#askCards [data-bans]') as HTMLElement | null;
   if (ban) { const card = ban.closest('.bask') as HTMLElement; card.classList.add('done'); post('browser/answer', { id: card.dataset.id, answer: ban.dataset.bans }); return; }
+  const mc = t.closest('[data-mcopy]') as HTMLElement | null;
+  if (mc) {
+    const msg = (convMsgs(convAt(mc)) || []).find((x) => x.id === mc.dataset.mcopy);
+    navigator.clipboard.writeText(String((msg && msg.text) || '')).then(() => { mc.dataset.done = ''; setTimeout(() => { delete mc.dataset.done; }, 1500); }, () => toast('复制不了'));
+    return;
+  }
   const mm = t.closest('[data-mmore]') as HTMLElement | null;
   if (mm) { msgMenu(mm); return; }
   const qj = t.closest('[data-qjump]') as HTMLElement | null;

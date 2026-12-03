@@ -115,7 +115,7 @@ describe('密码保存器（真的在内置浏览器里登录一次）', { skip 
     // 删掉第一条
     await page.locator('#vaultBox .vrow', { hasText: '127.0.0.1' }).locator('[data-vdel]').click();
     await page.waitForSelector('#askDlg[open]');
-    await page.click('#askDlg .btn.pri, #askDlg [data-ok]');
+    await page.click('#askDlg .btn.pri, #askDlg [data-ok]', { delay: 1400 }); // 6.0.0 删除要按住约一秒
     await page.waitForFunction(() => document.querySelectorAll('#vaultBox .vrow').length === 1);
     assert.ok(!file().includes('13800000000'));
   });
