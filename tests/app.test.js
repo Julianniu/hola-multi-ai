@@ -732,6 +732,94 @@ describe('桌面版', { skip }, () => {
     assert.deepEqual([...leftovers].filter((t) => !allowed.test(t)), []);
   });
 
+  // 2026-12-05 GitHub 上 Windows 那台机器撞出来的：页面一连上后台，就会自己回到上次的对话（不是老板点的），要去后台取两趟。
+  // 这两趟还没回来时老板已经点开了图片库，它一到就把人带回聊天页，图片库里什么都没有。断线重连时也走这一步。
+  // 这里把"取上次那个对话"按住，等图片库开好了再放行，稳定复现"晚到一步"
+  it('资料库开着时，自动回到上次的对话（刚连上后台、断线重连）不会把资料库关掉；老板自己点开对话才回聊天', async () => {
+    const CONV = /\/api\/conv\/[^/?]+$/;
+    let release; const gate = new Promise((r) => { release = r; });
+    let held = 0;
+    const hold = async (route) => { if (route.request().method() === 'GET') { held++; await gate; } await route.continue().catch(() => {}); };
+    await page.route(CONV, hold);
+    try {
+      await page.reload();
+      await page.waitForSelector('body[data-ready="1"]');
+      await click('#openImages');
+      await page.waitForSelector('.libcard');
+      for (let i = 0; i < 200 && !held; i++) await page.waitForTimeout(50);
+      assert.ok(held >= 1, '自动回到上次的对话那一步这时应该还在路上');
+      const back = page.waitForResponse((r) => CONV.test(r.url()) && r.request().method() === 'GET');
+      release();
+      await back;
+      await page.waitForTimeout(500);
+      assert.equal(await page.evaluate(() => document.body.classList.contains('view-lib')), true, '图片库还开着，没被带回聊天页');
+      assert.equal(await page.locator('.libcard').first().isVisible(), true, '图片库里的图片还在');
+    } finally { release(); await page.unroute(CONV, hold); }
+    await newClassic();
+    await page.waitForFunction(() => !document.body.classList.contains('view-lib'));
+  });
+
+  // 2026-12-05 在 GitHub 的 Windows 云电脑上量的（没有显卡，4 个逻辑处理器）：窗口停在空白页什么都不干，Hola 一直占 0.6~0.9 个处理器核，
+  // 全花在"头像每秒流动 30 次"上（每一帧都是处理器硬算的）。现在这类电脑上水银平时歇着，干活 / 开会才流动；有显卡的电脑照旧一直流动。
+  // 这里自己放一个头像、一组顶栏水银，用 Merc.calm 指定"当成没有显卡"，数它们被重画了几次（哪种电脑上跑都测得到）
+  it('水银：没有显卡加速的电脑上平时歇着，干活、开会才流动；有显卡的照旧一直流动', async () => {
+    const { softwareRenderer } = await import('../web/src/glass/soft.ts');
+    const names = ['Google SwiftShader', 'ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)', 'llvmpipe (LLVM 15.0.7, 256 bits)', 'softpipe',
+      'Microsoft Basic Render Driver', 'ANGLE (Microsoft, Microsoft Basic Render Driver Direct3D11 vs_5_0 ps_5_0, D3D11)', 'Apple Software Renderer',
+      'ANGLE (Apple, ANGLE Metal Renderer: Apple M2, Unspecified Version)', 'ANGLE (NVIDIA, NVIDIA GeForce RTX 3060 Direct3D11 vs_5_0 ps_5_0, D3D11)', 'ANGLE (Intel, Intel(R) UHD Graphics 620 Direct3D11 vs_5_0 ps_5_0, D3D11)', 'Mali-G78', ''];
+    assert.deepEqual(await page.evaluate((n) => n.map((x) => window.Merc.softName(x)), names), names.map((n) => softwareRenderer(n)), '水银和玻璃按同一条规则认"没有显卡加速"');
+    const r = await page.evaluate(async () => {
+      const M = window.Merc, wait = (ms) => new Promise((done) => setTimeout(done, ms));
+      const mk = (left) => { const c = document.createElement('canvas'); c.style.cssText = 'position:fixed;top:60px;left:' + left + 'px;width:40px;height:40px;z-index:99999;pointer-events:none'; document.body.appendChild(c); return c; };
+      const counts = new Map(), proto = CanvasRenderingContext2D.prototype, orig = proto.drawImage;
+      proto.drawImage = function (...a) { counts.set(this.canvas, (counts.get(this.canvas) || 0) + 1); return orig.apply(this, a); };
+      const av = mk(60), lg = mk(110), team = [{ id: 'a', on: true, join: true }, { id: 'b', on: true, join: true }];
+      // 一段时间里这两块各被重画了几次
+      const draws = async (ms) => { const a0 = counts.get(av) || 0, l0 = counts.get(lg) || 0; await wait(ms); return [(counts.get(av) || 0) - a0, (counts.get(lg) || 0) - l0]; };
+      const out = { auto: M.soft(), renderer: '' };
+      try { const g = document.createElement('canvas').getContext('webgl'); if (g) { const d = g.getExtension('WEBGL_debug_renderer_info'); out.renderer = String(g.getParameter(d ? d.UNMASKED_RENDERER_WEBGL : g.RENDERER) || ''); const lose = g.getExtension('WEBGL_lose_context'); if (lose) lose.loseContext(); } } catch (_) {}
+      try {
+        out.fps = await new Promise((done) => { let n = 0; const t0 = performance.now(); const tick = (t) => { n++; if (t - t0 >= 1000) done(n); else requestAnimationFrame(tick); }; requestAnimationFrame(tick); });
+        M.calm(true);
+        const A = M.avatar(av), L = M.lights(lg);
+        L.set(team, 'idle');
+        await wait(1500);
+        out.painted = [counts.get(av) || 0, counts.get(lg) || 0];
+        out.rest = await draws(1500);
+        A.set(true); L.set(team, 'meet');
+        await wait(300);
+        out.busy = await draws(1500);
+        A.set(false); L.set(team, 'idle');
+        await wait(4500);                        // 缓下来：头像 1 秒多，顶栏那组（融在一起的要分开）3 秒左右
+        out.after = await draws(1500);
+        M.calm(false);
+        await wait(900);
+        out.lively = await draws(1500);
+      } finally { proto.drawImage = orig; M.calm(null); av.remove(); lg.remove(); }
+      // 空白页那颗光晕：没有显卡加速（<html data-glass="0">）时不呼吸
+      const de = document.documentElement, glow = document.querySelector('#feed .empty .glow'), was = de.dataset.glass;
+      if (glow) {
+        const name = () => getComputedStyle(glow).animationName;
+        de.dataset.glass = '1'; out.glowOn = name(); de.dataset.glass = '0'; out.glowOff = name();
+        if (was === undefined) delete de.dataset.glass; else de.dataset.glass = was;
+      }
+      out.m2 = de.classList.contains('m2') && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+      return out;
+    });
+    const need = Math.max(2, Math.min(8, Math.floor(r.fps / 4)));   // 这台电脑画得慢的话，门槛跟着放低
+    const note = JSON.stringify(r);
+    assert.equal(r.auto, softwareRenderer(r.renderer), '这台电脑有没有显卡加速，水银自己认得对：' + note);
+    assert.ok(r.painted[0] >= 1 && r.painted[1] >= 1, '歇着也先画上一张：' + note);
+    assert.deepEqual(r.rest, [0, 0], '平时歇着，一张都不重画：' + note);
+    assert.ok(r.busy[0] >= need && r.busy[1] >= need, '干活 / 开会时流动：' + note);
+    assert.deepEqual(r.after, [0, 0], '干完缓下来又歇着：' + note);
+    assert.ok(r.lively[0] >= need && r.lively[1] >= Math.max(2, Math.floor(need / 2)), '有显卡的电脑：平时也一直流动：' + note);
+    if (WEB) {
+      assert.equal(r.glowOff, 'none', '没有显卡加速：空白页的光晕不呼吸');
+      if (r.m2) assert.equal(r.glowOn, 'm2-breathe', '有显卡：照旧呼吸');
+    }
+  });
+
   it('工作文件夹：顶栏的文件夹按钮打开选择窗口，外壳 5 起有"选择文件夹…"，换好后按钮亮起', async () => {
     const dir = fs.mkdtempSync(path.join(require('os').tmpdir(), 'hola-ui-folder-'));
     try {

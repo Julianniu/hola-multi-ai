@@ -1,14 +1,14 @@
 // 桌面版自动更新，从头到尾真跑一遍：本机假装成 GitHub 发新版本 → 应用下载、核对 → 重启后用上新版本；
 // 再发一个坏的新版本 → 启动失败 → 自动退回上一个能用的版本。用测试钥匙签名（只有开发版允许换钥匙）。
 'use strict';
-const { describe, it, before, after } = require('node:test');
+const { describe, it, before, after, afterEach } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const http = require('http');
 const crypto = require('crypto');
-const { ROOT, freePort, launchApp } = require('./helpers');
+const { ROOT, freePort, launchApp, closeApps } = require('./helpers');
 const { makeZip } = require('../tools/zip');
 const { RELEASE_FILES, fileHash, hashBuffer, signedBody } = require('../tools/release-files');
 
@@ -61,6 +61,8 @@ describe('桌面版自动更新（真跑一遍）', { skip }, () => {
       res.writeHead(404); res.end();
     }).listen(port, '127.0.0.1');
   });
+  // 某一条中途失败时应用还开着：不关掉的话，后面几条再启动会被"只开一个 Hola"挡回去，跟着一起失败
+  afterEach(closeApps);
   after(() => { gh.close(); fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10 }); });
 
   it('发现新版本：后台下载、核对，准备好下次用', async () => {

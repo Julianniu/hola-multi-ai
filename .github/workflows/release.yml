@@ -36,7 +36,18 @@ jobs:
             console.log('版本', pkg);"
       - name: 全部测试（必须是作者签好的正式版，桌面版测试不许跳过）
         shell: bash
-        run: node --test --test-timeout=180000 --test-reporter=spec --test-reporter-destination=stdout --test-reporter=tap --test-reporter-destination=test-results.tap "tests/*.test.js"
+        # 正常 6 到 10 分钟。真卡住时在这里就算失败（下一步还能把原因写出来），不用等到整个任务 45 分钟被掐掉、什么都看不到
+        timeout-minutes: 30
+        # 分两段跑，一条不少：
+        # 1) 会真的打开 Hola 窗口的桌面测试（tests/app*.test.js）一个文件一个文件地跑；
+        # 2) 其余的照旧几个文件一起跑。两段都跑完再算成败。
+        # 为什么（2026-12-05 在这台云电脑上量的，数字记在 CLAUDE.md）：它只有 2 个处理器核、没有显卡，窗口里的画面全靠处理器算。
+        # 以前 3 个文件一起跑 = 3 个 Hola 窗口同时开，处理器占满；赶上分到慢的那种处理器，30 秒的等待都不够，然后整轮卡住不动。
+        run: |
+          rc=0
+          node --test --test-concurrency=1 --test-timeout=180000 --test-reporter=spec --test-reporter-destination=stdout --test-reporter=tap --test-reporter-destination=test-results-app.tap "tests/app*.test.js" || rc=1
+          node --test --test-timeout=180000 --test-reporter=spec --test-reporter-destination=stdout --test-reporter=tap --test-reporter-destination=test-results.tap $(ls tests/*.test.js | grep -v '^tests/app') || rc=1
+          exit $rc
         env:
           HOLA_RELEASE_CHECK: '1'
           HOLA_REQUIRE_APP: '1'
@@ -45,14 +56,16 @@ jobs:
       - name: 测试失败时，把原因写成公开的错误提示
         if: failure()
         shell: bash
-        run: node tools/ci-annotate.js test-results.tap
+        run: node tools/ci-annotate.js test-results-app.tap test-results.tap
       - name: 打包 Windows 安装包
         run: npx electron-builder --win --publish never
       - name: 打包程序更新包
         run: node tools/pack-app.js
       - name: 测打出来的东西：安装版能用、更新包能通过签名核对并运行
         shell: bash
-        run: node --test --test-timeout=180000 --test-reporter=spec --test-reporter-destination=stdout --test-reporter=tap --test-reporter-destination=test-results.tap tests/app.test.js tests/update.test.js
+        timeout-minutes: 20
+        # 一个文件一个文件地跑（原因同上：验更新包那个文件很吃处理器，不和开着窗口的桌面测试抢）
+        run: node --test --test-concurrency=1 --test-timeout=180000 --test-reporter=spec --test-reporter-destination=stdout --test-reporter=tap --test-reporter-destination=test-results.tap tests/app.test.js tests/update.test.js
         env:
           HOLA_APP_EXE: ${{ github.workspace }}\dist\win-unpacked\Hola.exe
           HOLA_BUNDLE_DIR: ${{ github.workspace }}\dist
@@ -85,13 +98,19 @@ jobs:
       - name: 下载 Electron
         run: node node_modules/electron/install.js
       - name: 全部测试（在真的 Mac 上跑）
-        run: node --test --test-timeout=180000 --test-reporter=spec --test-reporter-destination=stdout --test-reporter=tap --test-reporter-destination=test-results.tap "tests/*.test.js"
+        timeout-minutes: 30
+        # 和 Windows 那边同一个排法：桌面测试一个文件一个文件地跑，其余的一起跑
+        run: |
+          rc=0
+          node --test --test-concurrency=1 --test-timeout=180000 --test-reporter=spec --test-reporter-destination=stdout --test-reporter=tap --test-reporter-destination=test-results-app.tap "tests/app*.test.js" || rc=1
+          node --test --test-timeout=180000 --test-reporter=spec --test-reporter-destination=stdout --test-reporter=tap --test-reporter-destination=test-results.tap $(ls tests/*.test.js | grep -v '^tests/app') || rc=1
+          exit $rc
         env:
           HOLA_RELEASE_CHECK: '1'
           HOLA_REQUIRE_APP: '1'
       - name: 测试失败时，把原因写成公开的错误提示
         if: failure()
-        run: node tools/ci-annotate.js test-results.tap
+        run: node tools/ci-annotate.js test-results-app.tap test-results.tap
       - name: 打包 Mac 安装包（Apple 芯片、Intel 各一个，免费临时签名）
         run: npx electron-builder --mac --publish never
       - uses: actions/upload-artifact@v5

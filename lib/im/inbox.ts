@@ -73,9 +73,14 @@ function ingest(o: Omit<Item, 'id' | 'n' | 'status'>) {
   if (it.media) jobs.push(fetchMedia(it));
   if (it.meeting) jobs.push(lookMeeting(it));
   if (it.minutes) jobs.push(fetchMinutes(it));
-  if (jobs.length) Promise.allSettled(jobs).finally(() => soon(it.urgent ? 0 : BATCH_MS()));
+  // 2026-12-05：这几样还没备好的先不整理（见 preparing）。以前它一到就算"新消息"，逐字稿读到一半刚好轮到整理这一批，
+  // 就被当成"没读到逐字稿"整理掉了，读回来以后也不会再整理；图片没下载完、会议邀请没查完日历也一样
+  if (jobs.length) { preparing.add(it.id); Promise.allSettled(jobs).finally(() => { preparing.delete(it.id); soon(it.urgent ? 0 : BATCH_MS()); }); }
   else soon(it.urgent ? 0 : BATCH_MS());
 }
+// 正在备料的消息（下载图片 / 查日历 / 读逐字稿）：整理时跳过，备好了再整理。只记在内存里：每一样都有超时，一定会结束；
+// 中途关掉 Hola 的，重开后照现有的样子整理（逐字稿那时算没读到）
+const preparing = new Set<string>();
 
 // ---------------------------------------------------------------- 正文整理：链接变按钮、内部编号不显示（lib/im/tidy.ts）
 // orig = 钉钉 / 飞书推过来的原文。整理后和原文不一样的，原文留在 raw 里（查问题、以后重新整理用），页面和主脑看到的都是整理过的
@@ -341,7 +346,7 @@ ${bad.map(minutesBlock).join('\n')}
 export function sortNew() {
   // 钉钉的交给钉钉助手、飞书的交给飞书助手，各整理各的
   for (const src of ['dingtalk', 'feishu'] as const) {
-    const items = db.items.filter((x) => x.status === 'new' && x.src === src);
+    const items = db.items.filter((x) => x.status === 'new' && x.src === src && !preparing.has(x.id));
     if (!items.length) continue;
     const box = ensureAssist(src);
     const who = engine.mainBrain(box);

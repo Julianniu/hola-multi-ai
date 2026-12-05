@@ -157,6 +157,8 @@ html.m2 .grange:has(.m2-odo) output{display:none}
 
 /* ---------- 呼吸球（Breath Orb）：空白对话里的那个标志慢慢一呼一吸（只动缩放） */
 html.m2 #feed .empty .glow{animation:m2-breathe 8s ease-in-out infinite}
+/* 没有显卡加速的电脑（<html data-glass="0">，见 glass/soft.ts）：不呼吸。2026-12-05 在 GitHub 的 Windows 云电脑上量过，这类电脑上光这一个动画就一直占着 0.1 个处理器核 */
+html.m2[data-glass="0"] #feed .empty .glow{animation:none}
 @keyframes m2-breathe{0%,100%{scale:.86}50%{scale:1}}
 
 /* ---------- 标签输入（Chip Input）：加进来的附件弹一下出现；还在上传的那个右边是一圈涨落的潮环（Tide Ring） */

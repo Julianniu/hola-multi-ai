@@ -1190,7 +1190,8 @@ function onEvent(ev){
 document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='n'){e.preventDefault();$('#newClassic')?$('#newClassic').click():api('conv/new').then(j=>openConv(j.id))} if(e.key==='Escape'){if(!document.querySelector('dialog[open]')&&!$('#split').hidden&&!$('#lightbox').classList.contains('show')&&!$('#drawer').classList.contains('show'))closePreview();$('#lightbox').classList.remove('show');$('#drawer').classList.remove('show');$('#memBtn').classList.remove('on')}},true); // 先于"Esc 关设置页"看（老页面里它也排在前面）
 $('#lightbox').onclick=()=>$('#lightbox').classList.remove('show');
 // 新页面：打开一个对话以后（老页面写在 openConv 里）：从资料库回到聊天、对话记忆抽屉换成这个对话的、规矩建议
-function onConvOpen(){ if(LIB.kind) setView('chat'); if($('#drawer').classList.contains('show')&&S.conv) $('#memText').value=S.conv.memory||''; renderHints() }
+// 2026-12-05：自动回到上次的对话（刚连上后台、断线重连，不是老板点的）不把资料库关掉。以前刚启动就点开图片库，会被晚到的这一步带回聊天页
+function onConvOpen(auto){ if(LIB.kind&&!auto) setView('chat'); if($('#drawer').classList.contains('show')&&S.conv) $('#memText').value=S.conv.memory||''; renderHints() }
 afterOpen.push(onConvOpen);
 // 新页面：后台刚连上（init）时老页面要做的几件事
 function onInit(ev){ renderBuild(ev.build); renderAccount(ev.account); whatsNew(); renderBrowser(); if(window.hideSplash) window.hideSplash() }

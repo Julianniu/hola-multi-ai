@@ -322,8 +322,9 @@ function renderUnder(){
 }
 
 // ---------- conversation view
-async function openConv(id){
-  setView('chat');
+// auto（2026-12-05）：不是老板点的（刚连上后台、断线重连时自动回到上次的对话）——这时候资料库开着就让它开着
+async function openConv(id, auto){
+  if(!auto) setView('chat');
   // 待发送的附件是传到上一个对话里的：换对话时清掉，免得带到别的对话里找不到文件
   if(id!==S.cur && S.pending.length){ S.pending=[]; renderTray(); updateSend() }
   S.cur=id; store.set('hola.cur',id||''); nodes.clear(); S.conv=null; S.kids=new Map(); markSeen(id); renderConvs();
@@ -1953,7 +1954,7 @@ function connect(){
       if(!S.settings.uiLang){ api('settings',{uiLang:window.HOLA_LANG}); S.settings.uiLang=window.HOLA_LANG; }
       else if(S.settings.uiLang!==window.HOLA_LANG){ window.setHolaLang(S.settings.uiLang); location.reload(); return; }
       renderConvs();
-      const pick=()=>{ const want=S.cur||store.get('hola.cur'); openConv(S.convs.some(c=>c.id===want)?want:(S.hub||S.convs[0]?.id||null)) };
+      const pick=()=>{ const want=S.cur||store.get('hola.cur'); openConv(S.convs.some(c=>c.id===want)?want:(S.hub||S.convs[0]?.id||null), true) };
       api('hub').then(j=>{ S.hub=j.hub; S.group=j.group; pick() }).catch(pick);
       loadConnIcons();
     }

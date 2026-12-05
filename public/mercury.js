@@ -75,6 +75,20 @@ void main(){
   const dprOf = () => Math.min(window.devicePixelRatio || 1, 2);
   const OFF = [-9, 0, 0];
 
+  // ---------- 没有显卡加速的电脑（5.9.2）：水银平时不流动
+  // 这类电脑上每一帧水银都是处理器硬算出来的（云桌面、虚拟机、有的远程桌面、显卡驱动被浏览器内核拉黑的机器）。
+  // 2026-12-05 在 GitHub 的 Windows 云电脑上量过（4 个逻辑处理器，三台不同的机器结果一致）：窗口停在空白的新对话页、什么都不干，
+  // Hola 一直占着 0.6~0.9 个处理器核；把头像的循环停掉 = 0。也就是全花在"头像每秒流动 30 次"上。
+  // 所以这类电脑上：头像、顶栏那组水银平时停在当前这一帧，队友干活 / 开会时照常流动，干完缓下来再停。
+  // 有显卡的电脑一切照旧（老板定的：头像要"灵动"）。系统里开了"减少动态效果"的也一样歇着（本来就不流动，以前却照样每秒重画 30 张一样的）。
+  // 显卡名字的认法和 web/src/glass/soft.ts 的 softwareRenderer 是同一条（tests/app.test.js 看着两边一致）；认不出来的一律当有显卡。
+  const softName = (name) => /swiftshader|llvmpipe|softpipe|software|basic render driver/i.test(String(name || ''));
+  let softSeen = false, softForce = null;   // softSeen：这台电脑的 WebGL 是处理器硬算的；softForce：Merc.calm(true/false) 指定的（测试用）
+  const isSoft = () => (softForce == null ? softSeen : softForce);
+  // 连 WebGL 都没有的电脑（水银根本画不出来，头像显示的是底下那张图）：更没必要一直转
+  const noGl = () => broken && !painter;
+  const REST_MS = 400;   // 歇着的时候隔多久看一眼"要不要重画一张"（大小变了、换了深浅色、刚露出来）
+
   // ---------- 共用的 WebGL
   let glc = null, gl = null, progs = {}, wallProg = null, broken = false;
   // 新页面（压花玻璃界面，2026-11-10）：水银改由 three.js 来画（web/src/glass/merc3.ts 用 Merc.setPainter 接进来）。
@@ -109,6 +123,7 @@ void main(){
       glc = document.createElement('canvas');
       gl = glc.getContext('webgl', { premultipliedAlpha: true, antialias: true, alpha: true, preserveDrawingBuffer: true });
       if (!gl) throw new Error('no webgl');
+      try { const dbg = gl.getExtension('WEBGL_debug_renderer_info'); softSeen = softName(gl.getParameter(dbg ? dbg.UNMASKED_RENDERER_WEBGL : gl.RENDERER)); } catch (_) { softSeen = false; }
       par = gl.getExtension('KHR_parallel_shader_compile');
       gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
       gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
@@ -242,7 +257,7 @@ void main(){
   // 三种状态：idle = 各自分开、很慢地呼吸；meet = 开会中，参会的几颗融在一起又分开、反复；merge = 得出结论，融成一滩。
   // 不在线的那颗缩小；不参会的（帮手、这次没选上的）开会时待在原地。
   function lights(el) {
-    let drops = [], mode = 'idle', last = 0, raf = 0, clock = 0;
+    let drops = [], mode = 'idle', last = 0, raf = 0, clock = 0, timer = 0, drawn = '';
     const t0 = performance.now();
     const shape = (n) => {
       if (n <= 1) return { ang: [Math.PI / 2], rad: 0, ds: 1.15 };
@@ -255,18 +270,22 @@ void main(){
       raf = 0;
       if (!el.isConnected) return;
       const idle = mode === 'idle' && drops.every((d) => d.k < 0.002);
+      // 歇着（没有显卡加速的电脑、或系统开了"减少动态效果"，见最上面的说明）：平时不流动，样子该变时才重画一张
+      const rest = idle && (isSoft() || reduce() || noGl());
       // 平时一秒画 15 次就够了（动得很慢）；开会、合并时 30 次
       if (!document.hidden && now - last > (idle ? 66 : 33)) {
         const dt = Math.min(0.1, (now - (last || now)) / 1000); last = now;
-        clock += dt * (reduce() ? 0 : mode === 'idle' ? 0.35 : 1);
+        if (!rest) clock += dt * (reduce() ? 0 : mode === 'idle' ? 0.35 : 1);
         const t = (now - t0) / 1000, cyc = 0.5 - 0.5 * Math.cos((2 * Math.PI * t) / 4.2);
         for (const d of drops) {
           const target = !d.join || mode === 'idle' ? 0 : mode === 'merge' ? 1 : cyc;
           d.k += (target - d.k) * (1 - Math.exp(-dt * (mode === 'meet' ? 6 : 2.4)));
         }
-        draw();
+        const sig = rest ? [el.clientWidth, el.clientHeight, dprOf(), isDark() ? 1 : 0, drops.map((d) => d.id + (d.on ? '+' : '-')).join(',')].join('|') : '';
+        if (!rest || sig !== drawn) { draw(); drawn = sig; }
       }
-      raf = requestAnimationFrame(tick);
+      if (!rest) raf = requestAnimationFrame(tick);
+      else if (!timer) timer = setTimeout(() => { timer = 0; if (!raf) raf = requestAnimationFrame(tick); }, REST_MS);
     }
     function draw() {
       if (!drops.length || !fit(el)) return;
@@ -430,15 +449,16 @@ void main(){
   // 老板定的（2026-11-02）：头像要"灵动"，所以这里平时也动，幅度按原型里调过的来。聊天记录里的头像用 avatarStill 画一张静止的图。
   const AV = { idleAmp: 1.15, busyAmp: 1.7, idleSpeed: 0.9, busySpeed: 2.0, size: 0.9 };
   const avs = new Set();
-  let avRaf = 0, avLast = 0;
+  let avRaf = 0, avLast = 0, avTimer = 0, avMoving = true;
   function avatar(el, opt) {
     const a = { el, trio: !!(opt && opt.trio), n: Math.min(4, (opt && opt.n) | 0), busy: false, clk: Math.random() * 20, bv: 0 };
     avs.add(a);
+    avMoving = true;
     avWake();
     return {
-      set(busy) { a.busy = !!busy; avWake(); },
+      set(busy) { a.busy = !!busy; avMoving = true; avWake(); },
       // 头像从页面上拿下来又放回去（侧栏重画）时，重新登记
-      revive() { avs.add(a); avWake(); },
+      revive() { avs.add(a); a.sig = ''; avWake(); },
       frame(t, busy) { a.clk = t; a.bv = busy ? 1 : 0; avDraw(a); },
     };
   }
@@ -448,17 +468,30 @@ void main(){
     const dt = Math.min(0.05, (now - (avLast || now)) / 1000);
     if (now - avLast >= 32) {
       avLast = now;
+      // 歇着（没有显卡加速的电脑、或系统开了"减少动态效果"，见最上面的说明）：不干活的头像停在当前这一帧，
+      // 样子该变时（大小、深浅色、刚露出来、还没画上）才重画一张；干活的照常流动，干完缓下来（bv 回到 0）再停
+      const calm = isSoft() || reduce(), dead = noGl();
+      let moving = false;
       for (const a of [...avs]) {
         if (!a.el.isConnected) { avs.delete(a); continue; }
         a.bv += ((a.busy ? 1 : 0) - a.bv) * (1 - Math.exp(-dt * 3));
-        if (!reduce()) a.clk += dt * (AV.idleSpeed + (AV.busySpeed - AV.idleSpeed) * a.bv);
+        const rest = dead || (calm && !a.busy && a.bv < 0.02);
+        if (!rest) moving = true;
+        if (!rest && !reduce()) a.clk += dt * (AV.idleSpeed + (AV.busySpeed - AV.idleSpeed) * a.bv);
         if (document.hidden) continue;
         const r = a.el.getBoundingClientRect();
         if (r.bottom < 0 || r.top > innerHeight || !r.width) continue;
-        avDraw(a);
+        if (!rest) { a.sig = ''; avDraw(a); continue; }
+        const sig = [a.el.clientWidth, a.el.clientHeight, dprOf(), isDark() ? 1 : 0].join('|');
+        // 还没画上（比如着色器还在后台编译）：先别歇，下一帧接着试，免得头像晚出来
+        if (a.sig !== sig) { if (avDraw(a)) a.sig = sig; else if (!dead) moving = true; }
       }
+      avMoving = moving;
     }
-    if (avs.size) avRaf = requestAnimationFrame(avLoop);
+    if (!avs.size) return;
+    // 都歇着：不再一帧一帧地转，隔一会儿看一眼（有队友开始干活时 set() 会马上叫醒）
+    if (avMoving) avRaf = requestAnimationFrame(avLoop);
+    else if (!avTimer) avTimer = setTimeout(() => { avTimer = 0; avWake(); }, REST_MS);
   }
   // 画布比头像大 60%（四周留出流动的空间，不会被画布边切掉）
   function avList(trio, t, bv, n) {
@@ -490,10 +523,11 @@ void main(){
     return { s: 0, list: out };
   }
   function avDraw(a) {
-    if (!fit(a.el)) return;
+    if (!fit(a.el)) return false;
     const { s, list } = avList(a.trio, a.clk, a.bv, a.n);
     const ok = !s ? paint(a.el, list, { time: 1.2, persp: 0.35, lazy: true }) : paint(a.el, list, { time: 1.2, s, lazy: true });
     if (ok) a.el.dataset.ok = '1';
+    return ok;
   }
   // 静止的一张（聊天记录里每条消息的头像）：每种只画一次，记下来反复用
   const stills = new Map();
@@ -514,6 +548,11 @@ void main(){
   }
   const bars = new Set();
   window.Merc = {
+    // 这台电脑是不是"没有显卡加速"（水银平时歇着）；softName = 按显卡名字认的那条规则
+    soft: isSoft,
+    softName,
+    // 指定歇不歇：true / false；null = 按这台电脑的显卡来（平时就是它）。测试用，也留给以后做"省电"开关
+    calm(v) { softForce = v == null ? null : !!v; },
     lights,
     avatar,
     avatarStill,
@@ -543,6 +582,8 @@ void main(){
         document.querySelectorAll('canvas.merc').forEach((el) => { if (el._merc) frame(el, now); });
         for (const m of buttons) m.key = '';
         wake();
+        for (const a of avs) a.sig = '';
+        avWake();
         bars.forEach((b) => b.redraw());
       } catch (_) {}
     },

@@ -92,6 +92,9 @@ const logged = () => fs.existsSync(file('login'));
     fs.appendFileSync(file('calls.ndjson'), JSON.stringify({ cmd: 'minutes', id: flag('--id'), artifacts: flag('--artifacts') }) + '\n');
     const m = all[flag('--id')];
     if (!m) fail(1, '没有权限访问该听记');
+    // 测试可以让这一步慢一点（slow-minutes 里写毫秒数）：真的 dws 读一份逐字稿要几秒
+    let slow = 0; try { slow = Number(fs.readFileSync(file('slow-minutes'), 'utf8')) || 0; } catch (_) {}
+    if (slow) await sleep(slow);
     out({ taskUuid: flag('--id'), complete: true, failureCount: 0,
       basic: { success: true, result: { taskUuid: flag('--id'), title: m.title, duration: m.duration || 0 } },
       summary: { success: 'true', result: { fullSummary: m.summary || '' } },

@@ -224,6 +224,29 @@ describe('外部消息：链接变按钮、会议卡和提醒、纪要卡（5.9.
     assert.deepEqual(bad.links.map((l) => l.label), ['看听记']);
   });
 
+  // 2026-12-05 GitHub 的 Windows 云电脑上，上面那条等了 20 秒没等到纪要。原因在程序：听记通知一到就算"新消息"，
+  // 逐字稿这时还在读（真的 dws 要几秒）；读到一半刚好轮到"整理这一批"（别的消息带起来的，或者启动 5 秒后那一次），
+  // 这条就被当成"没读到逐字稿"整理掉了，读回来以后也不会再整理。图片（还没下载完）、会议邀请（还没查日历）同理。
+  it('逐字稿还在读的时候轮到整理：这条等读完再整理，不会被当成"没读到"；别的消息不用等它', async () => {
+    const dd = fs.mkdtempSync(path.join(os.tmpdir(), 'hola-dws-'));
+    fs.writeFileSync(path.join(dd, 'minutes.json'), JSON.stringify({ [MID]: { title: '机场投放讨论', duration: 437000, summary: '讨论了机场广告的投放。', paragraphs: [['杨丰宁', '机场这块我来跟进报价'], ['曾成', '那就定首都机场T3，下周三前给方案']], todos: ['下周三前出投放方案'] } }));
+    fs.writeFileSync(path.join(dd, 'slow-minutes'), '4000');
+    const t = await dingLinked({ dd });
+    ding(t, { conversation_id: 'cid_min', sender: 'AI听记', content: msgMinutes('机场投放讨论') });
+    await until(() => lines(path.join(dd, 'calls.ndjson')).some((x) => x.cmd === 'minutes'), 20000, '开始读逐字稿');
+    // 读到一半，来了一条普通消息：它带起一次整理
+    ding(t, { conversation_id: 'cid_he', sender: '何香', content: '下午的样品我放你桌上了' });
+    const plain = await until(async () => (await t.items()).find((x) => x.fromName === '何香' && x.status !== 'new' && x.status !== 'sorting'), 20000, '普通消息整理完');
+    assert.ok(plain, '别的消息不用等逐字稿');
+    const ok = await until(async () => (await t.items()).find((x) => x.minutes && x.minutes.sum), 30000, '纪要');
+    assert.equal(ok.minutes.state, 'ok');
+    assert.deepEqual(ok.minutes.sum.conclusions, ['那就定首都机场T3，下周三前给方案']);
+    assert.ok(!/没读到逐字稿/.test(ok.note || ''), '没有说"没读到"');
+    const prompts = fs.readFileSync(path.join(t.h.workspace, await t.box('dingtalk'), '.hola', 'prompts.log'), 'utf8');
+    assert.ok(!/逐字稿没读到/.test(prompts), '没有把还在读的那条当成"没读到"交给主脑');
+    assert.match(prompts, /曾成：那就定首都机场T3/, '逐字稿读完后交给了主脑');
+  });
+
   it('飞书：一样整理（长链接变按钮、会议邀请出会议卡）；妙记读不了就照实说', async () => {
     const t = await boot();
     await t.h.post('inbox/feishu-auth');

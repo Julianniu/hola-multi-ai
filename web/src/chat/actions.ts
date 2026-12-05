@@ -14,7 +14,7 @@ export async function openConv(id: string | null, auto?: boolean) {
   st.set({ cur: id, conv: null, kids: new Map(), pending });
   store.set('hola.cur', id || '');
   markSeen(id);
-  const after = () => { for (const f of afterOpen) { try { f(); } catch (e) { console.error(e); } } };
+  const after = () => { for (const f of afterOpen) { try { f(!!auto); } catch (e) { console.error(e); } } };
   if (!id) { renderFeed(); bump(); after(); return; }
   const r = await fetch('/api/conv/' + id);
   if (!r.ok) { C().set({ cur: null }); renderFeed(); bump(); after(); return; }
@@ -25,8 +25,8 @@ export async function openConv(id: string | null, auto?: boolean) {
   bump();
   after();
 }
-// 打开对话以后还要做的事（搬来的老代码登记：资料库切回聊天、对话记忆抽屉、规矩建议）
-export const afterOpen: (() => void)[] = [];
+// 打开对话以后还要做的事（搬来的老代码登记：资料库切回聊天、对话记忆抽屉、规矩建议）。auto = 这次不是老板点的
+export const afterOpen: ((auto: boolean) => void)[] = [];
 export async function openHub() {
   const st = C();
   if (st.hub) return openConv(st.hub);

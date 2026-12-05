@@ -151,6 +151,32 @@ async function startHola(opts = {}) {
   return { token, api, base, port, dir, workspace: env.HOLA_WORKSPACE, dataDir: env.HOLA_DATA_DIR, post, conv, newConv, waitIdle, ask, go, init, upload, stop, kill, log: () => log };
 }
 
+// 还没退出的应用。某条测试中途失败、没走到 app.close() 时，应用会一直开着：
+// 1) 这个测试文件的进程就永远不退出（它还连着那个应用），整轮测试停在那儿不动，也不报是哪条失败——
+//    5.9.2 发版时 GitHub 的 Windows 那一轮就这样空等了 28 分钟，日志里一个错字都没有；
+// 2) 同一个文件里后面的测试再启动应用会被"只开一个 Hola"挡回去，一条失败变成一串失败。
+// 所以：每个测试文件跑完都收尾一次（下面的 after，写在最外层，对所有 require 了这个文件的测试都生效）；
+// 一个文件里要多次启动应用的（app-update），每条测试后也收一次（afterEach(closeApps)）。
+const liveApps = new Set();
+async function closeApps() {
+  for (const app of [...liveApps]) {
+    const proc = app.process();
+    const gone = new Promise((r) => { if (proc.exitCode !== null || proc.signalCode !== null) r(true); else proc.once('exit', () => r(true)); });
+    // 等它退出，最多等 ms 毫秒；等到了要把计时器撤掉，不然这个计时器自己又会让测试文件的进程多活这么久
+    const within = (ms) => { let t; return Promise.race([gone, new Promise((r) => { t = setTimeout(() => r(false), ms); })]).finally(() => clearTimeout(t)); };
+    app.close().catch(() => {});   // 先让它正常退出
+    if (await within(15000)) continue;
+    // 不肯退：整棵进程树强行结束（Windows 上测试工具是隔着一层 cmd 启动的，只杀这一个进程杀不到应用本身）
+    try {
+      if (process.platform === 'win32') require('child_process').execFileSync('taskkill', ['/PID', String(proc.pid), '/T', '/F'], { stdio: 'ignore' });
+      else proc.kill('SIGKILL');
+    } catch (_) {}
+    await within(5000);
+    liveApps.delete(app);
+  }
+}
+require('node:test').after(closeApps);
+
 // 启动桌面版（真的 Electron），桌面测试都从这里启动。pw 是 playwright-core，options 原样交给它。
 // 平时窗口不露面（HOLA_TEST_HIDDEN），免得打扰正在用电脑的人。但在 GitHub 的 Windows 云电脑上，不露面的窗口每秒只出一帧画面
 // （2026-12-05 量的：出 10 帧要 9.7 秒，自己电脑上 0.06 秒），每点一下要等两帧也就是 2 秒，整套桌面测试要跑七八分钟，
@@ -159,6 +185,8 @@ async function startHola(opts = {}) {
 // 所以只在发版的云电脑上亮出来（HOLA_TEST_SHOW=1，写在 .github/workflows/release.yml 里）；自己电脑上跑测试，窗口照旧不露面。
 async function launchApp(pw, options) {
   const app = await pw._electron.launch(options);
+  liveApps.add(app);
+  app.process().once('exit', () => liveApps.delete(app));
   if (process.env.HOLA_TEST_SHOW) {
     // 已经建好的窗口马上亮出来，之后才建的窗口一建好就亮出来；应用正好在退出（更新测试里会自己重启）就算了，亮不出来只是慢，不影响对错
     await app.evaluate(({ BrowserWindow, app }) => {
@@ -179,4 +207,4 @@ function makeDocx(paragraphs) {
   });
 }
 
-module.exports = { ROOT, sleep, startHola, makeZip, makeDocx, freePort, launchApp };
+module.exports = { ROOT, sleep, startHola, makeZip, makeDocx, freePort, launchApp, closeApps };
