@@ -13,10 +13,14 @@ export const dock = () => useDock.getState().layout;
 
 const KEY = (project: string) => 'hola5.dock.' + project;
 let saveT: ReturnType<typeof setTimeout> | null = null;
+// 这个项目的摆法读完、终端也对完了没有。没对完之前不往本机记：
+// 5.9.2 以前，刚打开项目就重开页面（切模式就是重开）或者马上换到别的项目，记下的是"还没开出终端"的半截摆法，
+// 下次打开它不算第一次用、后台也没有它的终端，于是这个项目从此一个终端都没有（GitHub 上"编程模式"那条测试时过时不过就是这个）
+let ready = false;
 function saveNow() {
   if (saveT) { clearTimeout(saveT); saveT = null; }
   const { project, layout } = useDock.getState();
-  if (!project) return;
+  if (!project || !ready) return;
   try { localStorage.setItem(KEY(project), JSON.stringify(L.dump(layout))); } catch (_) {}
 }
 // 老的 tabs / active（文件树高亮、关标签时清文件、编辑器的模型清理都看它们）跟着新的摆法走
@@ -113,9 +117,12 @@ let loadSeq = 0;
 export async function loadProject(project: string) {
   const my = ++loadSeq;
   saveNow();
+  ready = false;
   let l = L.empty(), first = true;
   if (project) {
     try { const raw = localStorage.getItem(KEY(project)); if (raw) { l = L.restore(JSON.parse(raw)); first = false; } } catch (_) {}
+    // 记下的摆法里一格都没有（以前记下的半截摆法就是这样）：当第一次用，下面会在底栏补一个终端
+    if (!Object.keys(l.panes).length) first = true;
   }
   // 搭子的浏览器跟着任务走，对比是某一轮的：都照样留着；外壳没有内置浏览器时，那几格也留着（格子里会说明）
   useDock.setState({ project, layout: l });
@@ -149,6 +156,8 @@ export async function loadProject(project: string) {
   }
   if (keep) apply((y) => L.focusGroup(y, keep));
   terms.setState({ list: live });
+  ready = true;
+  saveNow();
 }
 useStore.subscribe((s, prev) => { if (s.projectId !== prev.projectId) loadProject(s.projectId); });
 if (S().projectId) loadProject(S().projectId);

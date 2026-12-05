@@ -15,7 +15,7 @@
 </p>
 
 <p align="center">
-  Current version <b>5.9.1</b> · Website and downloads: <a href="https://hola-ai.app">hola-ai.app</a>
+  Current version <b>5.9.2</b> · Website and downloads: <a href="https://hola-ai.app">hola-ai.app</a>
 </p>
 
 <p align="center">

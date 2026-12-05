@@ -44,10 +44,24 @@ async function startHola(opts = {}) {
   let log = '';
   child.stdout.on('data', (d) => { log += d; });
   child.stderr.on('data', (d) => { log += d; });
+  let closed = false;
+  child.once('close', () => { closed = true; });
   const base = `http://127.0.0.1:${port}`;
-  for (let i = 0; ; i++) {
-    try { const r = await fetch(base + '/api/ping'); if (r.ok) break; } catch (_) {}
-    if (i > 150 || child.exitCode !== null) { child.kill(); throw new Error('Hola 没能启动：\n' + log); }
+  // 平时 0.2 秒就起来，等 15 秒。只有一种情况多等（最多 60 秒）：进程还活着、一个字都还没输出，也就是还没轮到它跑。
+  // GitHub 的 Mac 上出过一次：同一时刻在跑的两个测试文件各卡了五十多秒（其余三百多条和平时一样快），是那台机器整个顿住了，不是 Hola 的事。
+  // 起不来时把等了多久、进程还在不在、退出码都写出来，下次不用猜
+  const t0 = Date.now();
+  for (;;) {
+    try { const r = await fetch(base + '/api/ping', { signal: AbortSignal.timeout(5000) }); if (r.ok) break; } catch (_) {}
+    const dead = child.exitCode !== null || child.signalCode !== null;
+    const waited = Date.now() - t0;
+    if (dead || waited > (log ? 15000 : 60000)) {
+      const how = dead ? `进程已经退出（退出码 ${child.exitCode}，信号 ${child.signalCode}）` : '进程还在，但一直不应答';
+      if (!dead) child.kill();
+      // 等它的输出收完再报（刚退出那一下，最后几行可能还没读到）
+      if (!closed) await Promise.race([new Promise((r) => child.once('close', r)), sleep(2000)]);
+      throw new Error(`Hola 没能启动：等了 ${waited} 毫秒，${how}，端口 ${port}。它的输出：\n` + (log || '（一个字都没有）'));
+    }
     await sleep(100);
   }
 

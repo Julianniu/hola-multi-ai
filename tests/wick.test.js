@@ -127,7 +127,9 @@ describe('Wick', () => {
         if (c.messages.some((m) => m.from === 'codex' && m.reason === 'initial' && m.status === 'done')) break;
         await new Promise((ok) => setTimeout(ok, 50));
       }
-      initial = fs.readFileSync(path.join(dir(), '.hola', 'prompts-seen.log'), 'utf8').split('<<<<<').filter((x) => x.startsWith('codex-json') && /独立作答|同时、独立作答/.test(x)).pop() || '';
+      // 只认第一轮那一份。讨论轮的提示词里带着群聊记录，记录里每条回答都标着"· 独立作答"、"· 主脑直接回答"，
+      // 以前只按"独立作答"四个字挑最后一份：读日志时会已经开到讨论轮了（整套一起跑、机器忙的时候），就挑成了讨论轮那一份
+      initial = fs.readFileSync(path.join(dir(), '.hola', 'prompts-seen.log'), 'utf8').split('<<<<<').filter((x) => x.startsWith('codex-json') && /同时、独立作答/.test(x) && !/内部讨论第 \d+ 轮/.test(x)).pop() || '';
       assert.ok(initial, '记下了 Codex 第一轮的提示词');
       assert.ok(!initial.includes('主脑直接回答'), '第一轮看不到主脑那一版');
       await h.waitIdle(id);

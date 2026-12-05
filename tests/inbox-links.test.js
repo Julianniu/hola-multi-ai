@@ -138,6 +138,12 @@ describe('外部消息：链接变按钮、会议卡和提醒、纪要卡（5.9.
     assert.equal(rs.length, 1);
     assert.equal(rs[0].at, start - 10 * 60000);
     assert.match(rs[0].text, /机场投放讨论/);
+    // 卡片一显示出来就已经存到硬盘上了（5.9.2）：下面是强关，不给 Hola 再存盘的机会。
+    // 以前这时卡片多半还没存上，重开后要等 Hola 过 5 秒重新整理一遍才回来——电脑慢一点，下面"取消"那一步就等不到
+    const boxId = await t.box('dingtalk');
+    const onDisk = (f) => JSON.parse(fs.readFileSync(f, 'utf8'));
+    assert.ok(onDisk(path.join(env.HOLA_WORKSPACE, boxId, '.hola', 'chat.json')).messages.some((m) => (m.inbox || []).some((x) => x.id === a.id && x.meeting.rem)), '卡片已经在 chat.json 里');
+    assert.ok(onDisk(path.join(env.HOLA_DATA_DIR, 'inbox.json')).items.some((x) => x.id === a.id && (x.shown || []).length && x.meeting.rem), '这条"已经显示过、设了提醒"已经在 inbox.json 里');
     // 重开：提醒还在
     await t.h.stop();
     const saved = JSON.parse(fs.readFileSync(path.join(env.HOLA_DATA_DIR, 'reminders.json'), 'utf8'));

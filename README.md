@@ -15,7 +15,7 @@
 </p>
 
 <p align="center">
-  当前版本 <b>5.9.1</b> · 官网和下载：<a href="https://hola-ai.app">hola-ai.app</a>
+  当前版本 <b>5.9.2</b> · 官网和下载：<a href="https://hola-ai.app">hola-ai.app</a>
 </p>
 
 <p align="center">

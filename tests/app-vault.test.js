@@ -19,9 +19,23 @@ const SECRET = 'S3cret-测试-9f2';
 
 describe('密码保存器（真的在内置浏览器里登录一次）', { skip }, () => {
   let dir, site, app, page, base;
-  // 内置浏览器那个网页（在外壳里找到它，在里面执行脚本：填表、读表单里的值）
-  const inSite = (js) => app.evaluate(({ webContents }, [js, base]) => { const w = webContents.getAllWebContents().find((x) => x.getURL().startsWith(base)); return w ? w.executeJavaScript(js, true) : '(没找到网页)'; }, [js, base]);
-  const go = async (p) => { await page.fill('#bUrl', base + p); await page.press('#bUrl', 'Enter'); await page.waitForFunction((u) => document.querySelector('#bUrl').value === u, base + p, { timeout: 15000 }); };
+  // 内置浏览器那个网页（在外壳里找到它，在里面执行脚本：填表、读表单里的值）。
+  // 找不到就报错：5.9.2 以前找不到只回一句话，"点登录"其实没点上，测试却接着等保存条，一直等到超时（GitHub 的 Windows 机器上出过）
+  const inSite = async (js) => {
+    const r = await app.evaluate(({ webContents }, [js, base]) => { const w = webContents.getAllWebContents().find((x) => x.getURL().startsWith(base)); return w ? w.executeJavaScript(js, true).then((v) => ({ v })) : null; }, [js, base]);
+    if (!r) throw new Error('内置浏览器里没找到测试网站的网页');
+    return r.v;
+  };
+  // 在地址栏输网址回车，等那个网页真的打开、加载完。
+  // 不能只看地址栏：里面的字是自己刚打进去的，网页还没开出来时它就已经"对上了"
+  const opened = async (u) => {
+    for (let i = 0; ; i++) {
+      if (await app.evaluate(({ webContents }, u) => webContents.getAllWebContents().some((x) => x.getURL() === u && !x.isLoading()), u)) return;
+      if (i > 150) throw new Error('内置浏览器没打开 ' + u);
+      await page.waitForTimeout(100);
+    }
+  };
+  const go = async (p) => { await page.fill('#bUrl', base + p); await page.press('#bUrl', 'Enter'); await opened(base + p); await page.waitForFunction((u) => document.querySelector('#bUrl').value === u, base + p, { timeout: 15000 }); };
   const signIn = (user, pass) => inSite(`document.getElementById('u').value=${JSON.stringify(user)};document.getElementById('p').value=${JSON.stringify(pass)};document.getElementById('go').click();1`);
   const file = () => { try { return fs.readFileSync(path.join(dir, 'userdata', 'logins.json'), 'utf8'); } catch (_) { return ''; } };
 

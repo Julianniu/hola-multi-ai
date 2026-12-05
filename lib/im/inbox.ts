@@ -36,7 +36,12 @@ type Store = { seq: number; items: Item[]; seen: string[]; cfg: { feishu: boolea
 let db: Store = { seq: 0, items: [], seen: [], cfg: { feishu: false, dingtalk: false, ding: true, autoReply: true, feishuSince: 0 }, autoLog: [] };
 try { const j = JSON.parse(fs.readFileSync(FILE, 'utf8')); db = { ...db, ...j, cfg: { ...db.cfg, ...(j.cfg || {}) } }; } catch (_) {}
 let saveT: any = null;
-function save() { clearTimeout(saveT); saveT = setTimeout(() => { try { db.items = db.items.slice(-500); db.seen = db.seen.slice(-3000); fs.writeFileSync(FILE + '.tmp', JSON.stringify(db)); fs.renameSync(FILE + '.tmp', FILE); } catch (_) {} }, 200); }
+function write() { saveT = null; try { db.items = db.items.slice(-500); db.seen = db.seen.slice(-3000); fs.writeFileSync(FILE + '.tmp', JSON.stringify(db)); fs.renameSync(FILE + '.tmp', FILE); } catch (_) {} }
+// 0.2 秒内的改动合成一次存，不往后拖（5.9.2 以前每改一次就重新等 0.2 秒：消息接连来的时候会一直不存）
+function save() { if (!saveT) saveT = setTimeout(write, 200); }
+// 马上存：卡片刚显示出来、回复刚发出去、正常退出前
+function flush() { if (saveT) { clearTimeout(saveT); write(); } }
+core.atExit(flush);
 export const cfg = () => db.cfg;
 export const pending = () => db.items.filter((x) => x.status === 'draft');
 const pub = (x: Item) => ({ id: x.id, n: x.n, src: x.src, kind: x.kind, chat: x.chat, fromName: x.fromName, text: clip(x.text, 400), ts: x.ts, status: x.status, draft: x.draft || '', sent: x.sent || '', auto: !!x.auto, urgent: !!x.urgent, note: x.note || '',
@@ -397,7 +402,10 @@ export function takeTags(hub: any, msg: any, job: any) {
   for (const it of touched) { if (it.conv && it.conv !== hub.id) it.shown = []; it.conv = hub.id; it.shown = [...new Set([...(it.shown || []), msg.id])]; }
   msg.inbox = [...touched].sort((a, b) => a.n - b.n).map(pub);
   update(hub, msg);
-  save();
+  // 卡片和"这几条已经整理过"两边马上都存，先存卡片。5.9.2 以前各等各的零点几秒：这中间 Hola 被强制关掉，
+  // 要么卡片没存上（重开后过几秒重新整理一遍才回来），要么记成了"整理过"而卡片丢了——老板就再也看不到这几条
+  convsMod.saveConv(hub, true);
+  save(); flush();
   for (const [it, body] of sends) if (it.status !== 'skipped') send(it, body, isSort);
 }
 
@@ -418,6 +426,8 @@ export async function send(it: Item, text: string, auto?: boolean) {
   if (r && r.ok) { it.status = 'replied'; it.sent = text; it.auto = !!auto; it.note = ''; }
   else { it.status = 'failed'; it.draft = text; it.note = clip(String((r && r.error) || 'error'), 200); }
   refresh(it);
+  // 已经发给对方了：马上记下来，免得这会儿被强制关掉、重开后以为没回过又回一遍
+  flush();
 }
 function refresh(it: Item) {
   save();

@@ -4,12 +4,32 @@
 const { describe, it, after } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
+const { spawnSync } = require('child_process');
 const { startHola, sleep } = require('./helpers');
 
 let sqliteOk = true;
 try { require('node:sqlite'); } catch (_) { sqliteOk = false; }
 const find = async (h, q) => (await (await fetch(h.base + '/api/search?q=' + encodeURIComponent(q))).json());
+// 数据库的几个文件里还找不找得到这句话；找到了就说清楚在哪个文件、哪张表（搜索接口只给还在的对话，"搜不到"不等于"没留着"）
+function leftovers(dataDir, pieces) {
+  const db = path.join(dataDir, 'hola.db'), out = [];
+  for (const f of [db, db + '-journal', db + '-wal', db + '-shm']) {
+    if (!fs.existsSync(f)) continue;
+    const bytes = fs.readFileSync(f);
+    for (const piece of pieces) { const at = bytes.indexOf(Buffer.from(piece, 'utf8')); if (at >= 0) out.push(`${path.basename(f)} 里还留着「${piece}」（第 ${at} 字节）`); }
+  }
+  if (out.length) {
+    try {
+      const d = new (require('node:sqlite').DatabaseSync)(db, { readOnly: true });
+      const like = '%' + pieces[0] + '%';
+      for (const t of ['msgs', 'vecs']) { try { const n = d.prepare(`SELECT count(*) n FROM ${t} WHERE text LIKE ?`).get(like).n; out.push(`${t} 表里有 ${n} 行`); } catch (_) {} }
+      d.close();
+    } catch (e) { out.push('数据库没打开：' + e.message); }
+  }
+  return out;
+}
 async function until(fn, ms = 10000) { const t = Date.now(); let v; while (Date.now() - t < ms) { v = await fn(); if (v) return v; await sleep(100); } return v; }
 
 describe('搜索所有对话', { skip: !sqliteOk && '这个 Node 没有 node:sqlite' }, () => {
@@ -48,13 +68,48 @@ describe('搜索所有对话', { skip: !sqliteOk && '这个 Node 没有 node:sql
     await h.post('conv/delete', { conv: id });
     assert.equal((await find(h, token)).results.length, 0, '删了就搜不到');
     await sleep(300);
-    const db = path.join(h.dataDir, 'hola.db');
-    assert.ok(fs.existsSync(db));
-    for (const f of [db, db + '-journal', db + '-wal', db + '-shm']) {
-      if (!fs.existsSync(f)) continue;
-      const bytes = fs.readFileSync(f);
-      for (const piece of [token, token.slice(0, 6), token.slice(-6)]) assert.equal(bytes.indexOf(Buffer.from(piece, 'utf8')), -1, `${path.basename(f)} 里还留着「${piece}」`);
-    }
+    assert.ok(fs.existsSync(path.join(h.dataDir, 'hola.db')));
+    const left = leftovers(h.dataDir, [token, token.slice(0, 6), token.slice(-6)]);
+    assert.deepEqual(left, [], left.join('；') + '\nHola 的输出：\n' + h.log().slice(-1500));
+  });
+
+  it('删除就是删除：队友还在干活时删对话，文件夹不会又冒出来、重开也不会回到列表里，数据库里也没有', async () => {
+    const h = await startHola({ env: { HOLA_DEMO_FAST: '' } }); hs.push(h); // 队友慢一点：删的时候它们还在干
+    const id = await h.newConv();
+    const token = '海豚港口口令' + Date.now().toString(36).toUpperCase();
+    await h.post('send', { conv: id, text: '记住这个：' + token });
+    assert.equal((await h.conv(id)).running, true, '删的时候队友还在干活');
+    assert.equal((await h.post('conv/delete', { conv: id })).status, 200);
+    await sleep(2500); // 对话存盘最多晚 1.5 秒：以前就是这一下把刚删掉的文件夹又写了回来
+    assert.ok(!fs.existsSync(path.join(h.workspace, id)), '对话的文件夹没有又冒出来');
+    assert.deepEqual(leftovers(h.dataDir, [token]), []);
+    await h.kill();
+    const h2 = await startHola({ env: { HOLA_DATA_DIR: h.dataDir, HOLA_WORKSPACE: h.workspace } }); hs.unshift(h2); // 先关它：它占着第一个的数据文件夹
+    assert.equal((await h2.conv(id)).status, 404, '重开后这个对话没有回来');
+  });
+
+  it('删除就是删除：后台补索引的人手里拿着旧名单，轮到时对话已经删了——不会把它的内容又写回数据库', () => {
+    // 直接用 lib/db.js（另起一个进程，数据放临时文件夹）：对账（syncAll）拿走名单 → 对话被删 → 才轮到它
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hola-db-'));
+    const token = '白鹭码头暗号' + Date.now().toString(36).toUpperCase();
+    const script = `
+      const db = require('./lib/db');
+      const c = { id: '20260101-000000-aaaa', messages: [{ id: 'm-1', from: 'boss', ts: 1, status: 'done', text: '记住这个：${token}' }] };
+      db.indexConv(c);
+      const later = { ...c, messages: [...c.messages, { id: 'm-2', from: 'claude', ts: 2, status: 'done', text: '好的：${token}' }] };
+      db.syncAll([later], () => {
+        db.noteConv(later);   // 删掉以后还有人拿着它来登记
+        db.indexConv(later);
+        db.vecWrite(c.id, [{ msg: 'm-1', part: 0, hash: 'h', ts: 1, who: 'boss', text: '${token}', scale: 1, v: new Int8Array(4) }], []); // 记忆向量算完才发现对话没了
+        db.close();
+      });
+      db.dropConv(c.id);      // 名单已经拿走、还没轮到它
+    `;
+    const r = spawnSync(process.execPath, ['-e', script], { cwd: path.join(__dirname, '..'), encoding: 'utf8', env: { ...process.env, HOLA_DATA_DIR: path.join(dir, 'data'), HOLA_WORKSPACE: path.join(dir, 'workspace') } });
+    assert.equal(r.status, 0, r.stderr);
+    assert.ok(fs.existsSync(path.join(dir, 'data', 'hola.db')));
+    assert.deepEqual(leftovers(path.join(dir, 'data'), [token]), []);
+    fs.rmSync(dir, { recursive: true, force: true });
   });
 
   it('索引能重建：数据库文件坏了、被删了，重启后自己从对话文件补回来', async () => {

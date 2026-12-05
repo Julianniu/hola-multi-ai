@@ -792,6 +792,17 @@ describe('桌面版', { skip }, () => {
         assert.ok(fr, '预览框打开了本机网址');
         await fr.waitForSelector('#hi:has-text("项目首页")', { timeout: 20000 });
       } finally { site.close(); }
+      // 5.9.2 这个项目记下的摆法是空的、后台也没有它的终端（页面在第一个终端开出来之前就重开过，比如刚打开项目就切了模式）：
+      // 再打开时要补一个终端。以前会从此一个终端都没有（这条测试在 GitHub 上时过时不过，就是撞上了这个）
+      await page.evaluate(async (token) => {
+        const pid = localStorage.getItem('hola5.project');
+        const H = { 'Content-Type': 'application/json', 'X-Hola': '1', 'X-Hola-Token': token };
+        const j = await (await fetch('/api/code/term/list?project=' + encodeURIComponent(pid), { headers: H })).json();
+        for (const x of j.terms || []) await fetch('/api/code/term/kill', { method: 'POST', headers: H, body: JSON.stringify({ id: x.id }) });
+        const D = window.__holaDock; D.apply(() => D.L.empty());
+      }, token);
+      await page.reload();
+      await page.waitForSelector('.term .xterm', { timeout: 20000 });
       // 回到聊天
       // 从列表里拿掉项目：终端和文件监听一起关掉（不然文件夹删不掉）
       await page.evaluate(async (token) => { const st = await (await fetch('/api/code/state', { headers: { 'X-Hola-Token': token } })).json(); for (const p of st.projects) await fetch('/api/code/forget', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Hola': '1', 'X-Hola-Token': token }, body: JSON.stringify({ project: p.id }) }); }, token);

@@ -10,6 +10,16 @@ const path = require('path');
 const http = require('http');
 const { ROOT, freePort } = require('./helpers');
 
+// 等地址栏的"加载中"消失。等不到就把现场一起报出来：页面最后收到的几条浏览器状态（时间、哪一间、网址、是否加载中、编号），
+// 和外壳里各个网页窗口的真实状态——在 GitHub 上挂了，能直接看出是网页真没加载完，还是页面这头的进度条没跟上。
+const watchStates = (page) => page.evaluate(() => { if (window.__brLog) return; window.__brLog = []; window.holaDesktop.browser.onState((x) => window.__brLog.push([Math.round(performance.now()), x.room, x.url, x.loading, x.seq])); });
+const scene = async (app, page) => JSON.stringify({
+  bar: await page.evaluate(() => ({ cls: document.querySelector('#spBar').className, url: document.querySelector('#bUrl').value, back: !document.querySelector('#bBack').disabled, now: Math.round(performance.now()), states: (window.__brLog || []).slice(-12) })),
+  views: await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].contentView.children.map((v) => ({ url: v.webContents.getURL(), loading: v.webContents.isLoading(), visible: v.getVisible() }))),
+});
+const withScene = (app, page) => async (e) => { throw new Error(e.message + '\n现场：' + await scene(app, page).catch((x) => '(没拿到：' + x.message + ')')); };
+const loaded = (app, page) => page.waitForFunction(() => !document.querySelector('#spBar').classList.contains('loading'), null, { timeout: 15000 }).catch(withScene(app, page));
+
 let electronPath = null, pw = null;
 try { electronPath = require('electron'); pw = require('playwright-core'); } catch (_) {}
 const skip = !electronPath || !pw || !fs.existsSync(String(electronPath)) ? '没装 electron / playwright-core'
@@ -21,6 +31,8 @@ describe('多开分屏', { skip }, () => {
   const rect = (sel) => page.evaluate((s) => { const r = document.querySelector(s).getBoundingClientRect(); return { x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height) }; }, sel);
   const dockState = () => page.evaluate(() => { const d = document.querySelector('#splitDock'); return { hidden: d.hidden, n: d.dataset.n, layout: d.dataset.layout, panes: window.__holaPanes.list(), active: window.__holaPanes.active(), prim: !document.querySelector('#split').hidden, web: document.querySelector('#split').classList.contains('web'), name: document.querySelector('#spName').textContent }; });
   const views = () => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].contentView.children.map((v) => ({ visible: v.getVisible(), ...v.getBounds(), url: v.webContents.getURL() })));
+  // 5.9.0 起新开的一格是滑进来的（0.25 秒）：量位置之前等它停稳，不然电脑快的时候量到的是滑到一半的位置
+  const still = () => page.waitForFunction(() => [...document.querySelectorAll('#splitDock > .split')].every((el) => !el.getAnimations().length), null, { timeout: 5000 });
   const preview = async (name) => { await page.locator('#libItems .librow', { hasText: name }).locator('[data-lpv]').click(); };
 
   before(async () => {
@@ -37,6 +49,7 @@ describe('多开分屏', { skip }, () => {
     page = await app.firstWindow();
     page.on('pageerror', (e) => errors.push(String(e)));
     await page.waitForSelector('body[data-ready="1"]', { timeout: 30000 });
+    await watchStates(page);
     // 资料库里放三份文件，拿来点
     await page.evaluate(async () => { for (const n of ['甲方案.md', '乙报价.md', '丙纪要.md']) await fetch('/api/library/upload?name=' + encodeURIComponent(n), { method: 'POST', headers: { 'X-Hola': '1', 'Content-Type': 'application/octet-stream' }, body: '# ' + n + '\n\n内容' }); });
     await page.click('#meBtn'); await page.click('#openFiles');
@@ -63,6 +76,7 @@ describe('多开分屏', { skip }, () => {
     s = await dockState();
     assert.equal(s.name, '甲方案.md', '第一格的文件没被顶掉');
     assert.equal(s.panes[0].name, '乙报价.md');
+    await still();
     const a = await rect('#split'), b = await rect('.xpane');
     assert.ok(b.x > a.x + a.w - 2 && Math.abs(a.y - b.y) < 3 && Math.abs(a.w - b.w) < 40, '并排：' + JSON.stringify([a, b]));
   });
@@ -70,6 +84,7 @@ describe('多开分屏', { skip }, () => {
   it('换排列：上下；点第一格，文件又开回第一格', async () => {
     await page.click('#split [data-xlay]', { timeout: 5000 });
     await page.waitForFunction(() => document.querySelector('#splitDock').dataset.layout === 'col', null, { timeout: 5000 });
+    await still();
     const a = await rect('#split'), b = await rect('.xpane');
     assert.ok(b.y > a.y + a.h - 2 && Math.abs(a.x - b.x) < 3, '上下：' + JSON.stringify([a, b]));
     await page.click('#split .sph #spName', { timeout: 5000 });
@@ -133,7 +148,7 @@ describe('多开分屏', { skip }, () => {
     await page.fill('#bUrl', u); await page.press('#bUrl', 'Enter');
     for (let i = 0; i < 150 && !(await viewOf(u)); i++) await page.waitForTimeout(100);
     await urlIs(u);
-    await page.waitForFunction(() => !document.querySelector('#spBar').classList.contains('loading'), null, { timeout: 15000 });
+    await loaded(app, page);
   };
   // 在某个网页窗口里跑一段脚本（按它现在的网址找）
   const inView = (u, js) => app.evaluate(({ BrowserWindow }, a) => { const v = BrowserWindow.getAllWindows()[0].contentView.children.find((x) => x.webContents.getURL() === a.u); return v ? v.webContents.executeJavaScript(a.js) : 'no view'; }, { u, js });
@@ -320,6 +335,7 @@ describe('多开分屏：老外壳上每个对话也各开各的', { skip }, () 
     });
     page = await app.firstWindow();
     await page.waitForSelector('body[data-ready="1"]', { timeout: 30000 });
+    await watchStates(page);
     await page.evaluate(() => { window.__holaNoRooms = true; });
   });
   after(async () => {
@@ -335,7 +351,7 @@ describe('多开分屏：老外壳上每个对话也各开各的', { skip }, () 
       await page.fill('#bUrl', u); await page.press('#bUrl', 'Enter');
       for (let i = 0; i < 150 && !(await views()).some((v) => v.url === u); i++) await page.waitForTimeout(100);
       await urlIs(u);
-      await page.waitForFunction(() => !document.querySelector('#spBar').classList.contains('loading'), null, { timeout: 15000 });
+      await loaded(app, page);
     };
     await page.waitForFunction(() => !!window.S.cur && !!window.S.conv, null, { timeout: 15000 });
     const A = await page.evaluate(() => window.S.cur);
@@ -374,6 +390,7 @@ describe('多开分屏：关掉应用再打开还在', { skip }, () => {
     try {
       const page = await app.firstWindow();
       await page.waitForSelector('body[data-ready="1"]', { timeout: 30000 });
+      await watchStates(page);
       await page.waitForFunction(() => !!window.S.cur && !!window.S.conv, null, { timeout: 15000 });
       return { app, page };
     } catch (e) { try { await app.close(); } catch (_) {} throw e; }
@@ -400,7 +417,7 @@ describe('多开分屏：关掉应用再打开还在', { skip }, () => {
       await page.click('#browserBtn');
       await page.waitForSelector('#split.web:not([hidden])');
       await page.fill('#bUrl', base + '/keep'); await page.press('#bUrl', 'Enter');
-      await page.waitForFunction(() => !document.querySelector('#bBack').disabled || /keep/.test(document.querySelector('#bUrl').value) && !document.querySelector('#spBar').classList.contains('loading'), null, { timeout: 15000 });
+      await page.waitForFunction(() => !document.querySelector('#bBack').disabled || /keep/.test(document.querySelector('#bUrl').value) && !document.querySelector('#spBar').classList.contains('loading'), null, { timeout: 15000 }).catch(withScene(app, page));
       await page.waitForTimeout(800);
       await page.click('#meBtn'); await page.click('#openFiles');
       await page.waitForFunction(() => document.querySelectorAll('#libItems .librow').length === 2);

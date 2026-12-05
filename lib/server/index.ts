@@ -24,7 +24,7 @@ const { startEnvProbe, envNotes, setEnvNote } = m103;
 import m104 from '../wick-cards.js';
 const { allCards, cardLine, recommendTeam, runHealth } = m104;
 import m105 from '../core.js';
-const { DEMO, wick } = m105;
+const { DEMO, wick, noFlush } = m105;
 import m106 from '../wick-guard.js';
 const { findTraps } = m106;
 import m107 from '../wick-trace.js';
@@ -129,6 +129,7 @@ async function otherInstance() {
 otherInstance().then((other) => {
   if (other) {
     console.error(`ANOTHER_INSTANCE：这份数据（${DATA_DIR}）已经有一个 Hola 在用了：http://localhost:${other}`);
+    noFlush();
     process.exit(3);
   }
   server.listen(PORT, '127.0.0.1', onListening);
@@ -171,6 +172,7 @@ function onListening() {
 server.on('error', (e: any) => {
   if (e.code === 'EADDRINUSE') console.log(`端口 ${PORT} 已被占用：Hola 可能已经在运行了，直接打开 http://localhost:${PORT} 即可。`);
   else console.error(e);
+  if (e.code === 'EADDRINUSE') noFlush();
   process.exit(e.code === 'EADDRINUSE' ? 0 : 1);
 });
 

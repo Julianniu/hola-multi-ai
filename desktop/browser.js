@@ -59,9 +59,13 @@ function createBrowser(getWin, vault) {
   const okKey = (k) => (typeof k === 'string' && /^[\w.-]{0,80}$/.test(k) ? k : '');
   const alive = (v) => { try { return !!v && !!v.webContents && !v.webContents.isDestroyed(); } catch (_) { return false; } };
   const EMPTY = { url: '', title: '', loading: false, canBack: false, canForward: false };
-  const stateOf = (v) => { const wc = v.webContents, h = wc.navigationHistory; return { url: wc.getURL(), title: wc.getTitle(), loading: wc.isLoading(), canBack: h.canGoBack(), canForward: h.canGoForward() }; };
+  // 每算一次状态编一个号（seq），越新越大，页面那头（preload.js）靠它认新旧。"打开网页"的回信是网页刚加载完那一下算的，
+  // 这时候还算"加载中"；紧跟着推出去的"加载完了"走的是另一条路，谁先到页面不一定。5.9.2 以前回信晚到就把进度条盖回"加载中"，
+  // 从此不消失（电脑越慢越容易碰上；GitHub 上"多开分屏"那几条测试时过时不过就是这个）
+  let stateSeq = 0;
+  const stateOf = (v) => { const wc = v.webContents, h = wc.navigationHistory; return { url: wc.getURL(), title: wc.getTitle(), loading: wc.isLoading(), canBack: h.canGoBack(), canForward: h.canGoForward(), seq: ++stateSeq }; };
   const roomView = (key) => { const r = rooms.get(key); return r && alive(r.view) ? r.view : null; };
-  const state = (key) => { const v = roomView(key); return { ...(v ? stateOf(v) : EMPTY), room: key }; };
+  const state = (key) => { const v = roomView(key); return { ...(v ? stateOf(v) : { ...EMPTY, seq: ++stateSeq }), room: key }; };
   const send = (key, extra) => { const w = getWin(); if (w && !w.isDestroyed()) w.webContents.send('hola:browser-state', { ...state(key), ...extra }); };
 
   // 造一个网页窗口（各间和多开的都用它）：onChange = 网页有变化时告诉 Hola 的页面
@@ -110,7 +114,7 @@ function createBrowser(getWin, vault) {
   // 分屏里多出来的浏览器格子，每格一个自己的网页窗口，和各间共用同一份登录。队友用的始终是对话的那一间。
   // 外壳 9 起：换对话时页面只把它们收起（setBounds null），不关；回来还是原来那个网页窗口。
   const tabView = (id) => { const t = tabs.get(id); return t && alive(t.view) ? t.view : null; };
-  const tabState = (id) => { const v = tabView(id); return v ? stateOf(v) : { ...EMPTY }; };
+  const tabState = (id) => { const v = tabView(id); return v ? stateOf(v) : { ...EMPTY, seq: ++stateSeq }; };
   const tabSend = (id) => { const w = getWin(); if (w && !w.isDestroyed()) w.webContents.send('hola:browser-tab-state', { id, ...tabState(id) }); };
   function tabEnsure(id) {
     id = String(id || '');

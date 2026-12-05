@@ -6,7 +6,7 @@ import crypto from 'node:crypto';
 import office from '../../office.js';
 import { spawn } from 'node:child_process';
 import m81 from '../core.js';
-const { EN, ATTACH_DIR, DATA_DIR, HIDDEN, IS_WIN, MEMORY_NAME, PORT, PROFILE_FIELDS, ROOT, T, WORKSPACE, avatarFile, broadcast, clients, fileExists, profile, publicProfile, saveProfile, saveSettings, settings, syncLang } = m81;
+const { EN, ATTACH_DIR, DATA_DIR, HIDDEN, IS_WIN, MEMORY_NAME, PORT, PROFILE_FIELDS, ROOT, T, WORKSPACE, avatarFile, broadcast, clients, fileExists, flushAll, profile, publicProfile, saveProfile, saveSettings, settings, syncLang } = m81;
 import m82 from '../members.js';
 const { EFFORTS, MODEL_RE, ORDER, PALETTE, PARSERS, RELAY_PARSERS, buildMembers, checkAll, checkChanged, customMembers, members, modelChoices, publicMembers, relays, saveCustomMembers, saveRelays, splitArgs } = m82;
 import m83 from '../convs.js';
@@ -227,7 +227,8 @@ export async function handle(req: any, res: any, url: URL, json: (o: any, code?:
         for (const cc of convs.values()) if (cc.rt && cc.rt.running) stopConv(cc);
         mcp.closeAll();
         officeCli.shutdownOfficeCli();
-        setTimeout(() => process.exit(0), 300);
+        // 走之前把还没存盘的对话、外部消息存掉（刚停下来的队友、刚说的话都在这零点几秒里）
+        setTimeout(() => { flushAll(); process.exit(0); }, 300);
         return true;
   }
   return false;
