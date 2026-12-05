@@ -478,6 +478,20 @@ describe('桌面版', { skip }, () => {
     assert.deepEqual([v3.claude, v3.codex], [true, true], '头像是 Claude、OpenAI 的标志');
   });
 
+  // 5.9.2：没有显卡加速的电脑不画玻璃背景（web/src/glass/soft.ts）。两头都在真机器上测：
+  // 自己的电脑和 GitHub 的 Mac 有显卡 → 画；GitHub 的 Windows 云电脑没有（显卡一栏是 Microsoft Basic Render Driver）→ 不画、留纯色底
+  it('玻璃背景：有显卡加速的电脑才画，没有的留纯色底', { skip: !WEB && '老页面没有玻璃' }, async () => {
+    const { softwareRenderer } = await import('../web/src/glass/soft.ts');
+    const name = await page.evaluate(() => {
+      try { const gl = document.createElement('canvas').getContext('webgl'); if (!gl) return null; const e = gl.getExtension('WEBGL_debug_renderer_info'); return String(gl.getParameter(e ? e.UNMASKED_RENDERER_WEBGL : gl.RENDERER)); } catch (_) { return null; }
+    });
+    // 玻璃是页面出来以后才启动的：等它定下来画还是不画
+    await page.waitForFunction(() => document.documentElement.dataset.glass !== undefined, null, { timeout: 20000 });
+    const got = await page.evaluate(() => ({ flag: document.documentElement.dataset.glass, canvas: !!document.querySelector('#glass') }));
+    const draw = name !== null && !softwareRenderer(name);
+    assert.deepEqual(got, { flag: draw ? '1' : '0', canvas: draw }, '这台电脑的显卡：' + name);
+  });
+
   it('5.7.4 引用：回答旁边的 ⋯ 或右键点"引用"，输入框上方出一条小条；发出去后气泡上方带着引用，点了跳回原消息；自己气泡里的 @名字 看得见', { skip: !WEB && '新页面才有' }, async () => {
     await newClassic();
     await ask('@Claude 新品耳机怎么推广');

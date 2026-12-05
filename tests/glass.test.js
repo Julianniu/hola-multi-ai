@@ -62,6 +62,34 @@ describe('压花玻璃界面', () => {
     for (const l of ['white', 'black', 'garden', 'light', 'dark', 'photo']) assert.match(look, new RegExp(l + ': (FROSTED|PEBBLED)'), l + ' 有默认质感');
   });
 
+  // 5.9.2：没有显卡加速的电脑不画玻璃（不然刚打开的头十秒一顿一顿地卡）。按显卡的名字认；认不出来的一律照常画
+  it('没有显卡加速的电脑认得出来：CPU 硬算的那几种不画，正常显卡和没见过的名字照常画', async () => {
+    const { softwareRenderer, rendererName } = await import('../web/src/glass/soft.ts');
+    for (const n of [
+      'ANGLE (Microsoft, Microsoft Basic Render Driver (0x0000008C) Direct3D11 vs_5_0 ps_5_0, D3D11)', // GitHub 的 Windows 云电脑，2026-12-05 实测
+      'ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)',
+      'Google SwiftShader', 'llvmpipe (LLVM 15.0.7, 256 bits)', 'Mesa/X.org softpipe', 'Apple Software Renderer',
+    ]) assert.equal(softwareRenderer(n), true, n);
+    for (const n of [
+      'ANGLE (Apple, ANGLE Metal Renderer: Apple M2 Pro, Unspecified Version)',
+      'ANGLE (NVIDIA, NVIDIA GeForce RTX 3060 (0x00002504) Direct3D11 vs_5_0 ps_5_0, D3D11)',
+      'ANGLE (Intel, Intel(R) UHD Graphics 620 (0x00003EA0) Direct3D11 vs_5_0 ps_5_0, D3D11)',
+      'ANGLE (AMD, AMD Radeon(TM) Graphics (0x00001638) Direct3D11 vs_5_0 ps_5_0, D3D11)',
+      'ANGLE (Apple, ANGLE Metal Renderer: Apple Paravirtual device, Unspecified Version)',
+      'Mali-G78', 'Adreno (TM) 730', '', '某个没见过的名字',
+    ]) assert.equal(softwareRenderer(n), false, n || '(空)');
+    assert.equal(softwareRenderer(undefined), false);
+    // 名字从画布上拿：有扩展用扩展给的真名，没有就用普通的那个；拿不到、出错都当成空的（= 照常画）
+    const gl = (ext, names) => ({ RENDERER: 1, getExtension: (x) => (x === 'WEBGL_debug_renderer_info' ? ext : null), getParameter: (k) => names[k] });
+    assert.equal(rendererName(gl({ UNMASKED_RENDERER_WEBGL: 2 }, { 1: 'WebKit WebGL', 2: 'Microsoft Basic Render Driver' })), 'Microsoft Basic Render Driver');
+    assert.equal(rendererName(gl(null, { 1: 'llvmpipe' })), 'llvmpipe');
+    assert.equal(rendererName(null), '');
+    assert.equal(rendererName({ getExtension() { throw new Error('lost'); } }), '');
+    // 玻璃启动的地方真的问了这一声
+    const engine = fs.readFileSync(path.join(ROOT, 'web', 'src', 'glass', 'engine.ts'), 'utf8');
+    assert.match(engine, /if \(softwareRenderer\(rendererName\(renderer\.getContext\(\)\)\)\) \{[^\n]*return null; \}/);
+  });
+
   it('页面上：玻璃的样式和代码都打进了新页面；老页面不受影响；水银留了"换人画"的口子', async () => {
     const html = await (await fetch(h.base + '/')).text();
     assert.match(html, /data-scene/, '首屏就按外观定底色');

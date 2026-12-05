@@ -187,7 +187,8 @@ export function bootLook() {
       (wall && wall.parentNode ? wall.parentNode : document.body).insertBefore(canvas, wall ? wall.nextSibling : document.body.firstChild);
       const sw = (window as any).__holaSwap;
       const g = createGlass(canvas, sceneOf(look), sw && sw.scene === sceneOf(look) && sw.theme === themeNow() && typeof sw.clock === 'number' ? { clock: sw.clock } : null, texOf(look));
-      if (!g) { canvas.remove(); return; }
+      // <html data-glass>：'1' = 玻璃在画；'0' = 定下来不画（开不了 WebGL，或这台电脑没有显卡加速，见 soft.ts），页面留着纯色底。还没有这个标记 = 还没轮到
+      if (!g) { canvas.remove(); de.dataset.glass = '0'; return; }
       glass = g;
       de.dataset.glass = '1';
       (window as any).__holaGlass = g;
@@ -200,7 +201,7 @@ export function bootLook() {
         const paint = createPainter();
         if (paint) { M.setPainter(paint); fillStills(true); }
       }
-    } catch (e) { console.warn('glass', e); }
+    } catch (e) { console.warn('glass', e); if (!glass) de.dataset.glass = '0'; }
   };
   (window.requestIdleCallback || ((f: () => void) => setTimeout(f, 200)))(() => { start(); }, { timeout: 1500 });
 }

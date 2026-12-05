@@ -1,6 +1,6 @@
 // 压花玻璃背景（three.js）。整扇窗口是一块压花玻璃，后面是会动的东西：水银（浅色 / 深色）、绿植，或者老板自己的图片。
 // 2026-11-10 老板看过原型定的方向（https://claude.ai/artifact/DV2c7jx7hxFLNuE4gnQwtQ）。这个文件连同 three 是按需加载的一块，
-// 页面先出来，它后到；开不了 WebGL 就不启动，页面用纯色底（glass.css 里的 --wall）。
+// 页面先出来，它后到；开不了 WebGL、或者这台电脑没有显卡加速（soft.ts）就不启动，页面用纯色底（glass.css 里的 --wall）。
 // 不卡的规矩：
 // - 着色器在后台编译（compileAsync），编译好了才第一次画：合在一起同步编译要一秒多，会把页面卡住。三种景是三个小程序，用哪个编译哪个。
 // - 每秒最多 30 张；窗口看不见就停；系统设了"减少动态效果"只画静止的一张。
@@ -11,6 +11,7 @@ import { GARDEN, MERCURY, PEBBLE, PHOTO, VERT } from './shaders.ts';
 import { PLAIN } from './plain.ts';
 import { PANE } from './pane.ts';
 import { FROST_GRAIN, PEBBLE_TILE, type Texture } from './texture.ts';
+import { rendererName, softwareRenderer } from './soft.ts';
 
 export type SceneName = 'mercury' | 'garden' | 'photo' | 'plain';
 export type Glass = {
@@ -54,6 +55,8 @@ const PEBBLED: Texture = { tex: 'pebble', relief: 100, grain: 'mid', blur: 50 };
 export function createGlass(canvas: HTMLCanvasElement, first: SceneName, resume?: { clock: number } | null, firstTex?: Texture): Glass | null {
   let renderer: WebGLRenderer;
   try { renderer = new WebGLRenderer({ canvas, antialias: false, alpha: false, powerPreference: 'high-performance' }); } catch (_) { return null; }
+  // 没有显卡加速的电脑不画（为什么、量出来的数在 soft.ts）：把刚要来的画布还回去，和开不了 WebGL 一样，页面留着纯色底
+  if (softwareRenderer(rendererName(renderer.getContext()))) { try { renderer.dispose(); renderer.forceContextLoss(); } catch (_) {} return null; }
   const cam = new OrthographicCamera(-1, 1, 1, -1, 0, 1), quad = new Mesh(new PlaneGeometry(2, 2)), stage = new Scene();
   stage.add(quad);
   const mat = (frag: string, uniforms: Record<string, { value: any }>) => new ShaderMaterial({ vertexShader: VERT, fragmentShader: frag, uniforms, depthTest: false, depthWrite: false });
