@@ -40,6 +40,8 @@ jobs:
         env:
           HOLA_RELEASE_CHECK: '1'
           HOLA_REQUIRE_APP: '1'
+          # 这台云电脑上不露面的窗口每秒只出一帧画面，桌面测试会慢到卡在等待时间的边上：测试时把窗口亮出来（说明在 tests/helpers.js 的 launchApp）
+          HOLA_TEST_SHOW: '1'
       - name: 测试失败时，把原因写成公开的错误提示
         if: failure()
         shell: bash
@@ -55,6 +57,7 @@ jobs:
           HOLA_APP_EXE: ${{ github.workspace }}\dist\win-unpacked\Hola.exe
           HOLA_BUNDLE_DIR: ${{ github.workspace }}\dist
           HOLA_REQUIRE_APP: '1'
+          HOLA_TEST_SHOW: '1'
       - name: 安装版测试失败时，把原因写成公开的错误提示
         if: failure()
         run: node tools/ci-annotate.js test-results.tap

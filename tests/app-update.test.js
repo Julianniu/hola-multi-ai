@@ -8,7 +8,7 @@ const os = require('os');
 const path = require('path');
 const http = require('http');
 const crypto = require('crypto');
-const { ROOT, freePort } = require('./helpers');
+const { ROOT, freePort, launchApp } = require('./helpers');
 const { makeZip } = require('../tools/zip');
 const { RELEASE_FILES, fileHash, hashBuffer, signedBody } = require('../tools/release-files');
 
@@ -33,7 +33,7 @@ describe('桌面版自动更新（真跑一遍）', { skip }, () => {
   let dir, gh, port, latest = null;
   const pointer = () => { try { return JSON.parse(fs.readFileSync(path.join(dir, 'userdata', 'app', 'current.json'), 'utf8')); } catch (_) { return {}; } };
   async function launch() {
-    const app = await pw._electron.launch({
+    const app = await launchApp(pw, {
       executablePath: electronPath, args: [ROOT], cwd: ROOT,
       env: { ...process.env, HOLA_TEST_HIDDEN: '1', HOLA_DEMO_FAST: '1', HOLA_NO_GUIDE_ROUND: '1', PORT: String(await freePort()),
         HOLA_USER_DATA: path.join(dir, 'userdata'), HOLA_DATA_DIR: path.join(dir, 'data'), HOLA_WORKSPACE: path.join(dir, 'workspace'),

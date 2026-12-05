@@ -8,7 +8,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const http = require('http');
-const { ROOT, freePort } = require('./helpers');
+const { ROOT, freePort, launchApp } = require('./helpers');
 
 // 等地址栏的"加载中"消失。等不到就把现场一起报出来：页面最后收到的几条浏览器状态（时间、哪一间、网址、是否加载中、编号），
 // 和外壳里各个网页窗口的真实状态——在 GitHub 上挂了，能直接看出是网页真没加载完，还是页面这头的进度条没跟上。
@@ -41,7 +41,7 @@ describe('多开分屏', { skip }, () => {
     fs.writeFileSync(path.join(dir, 'data', 'settings.json'), JSON.stringify({ uiLang: 'zh' }));
     site = await new Promise((resolve) => { const srv = http.createServer((req, res) => { res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }); res.end('<!doctype html><meta charset="utf-8"><title>页</title><p>' + req.url + '</p><input id="q"><div style="height:3000px"></div>'); }); srv.listen(0, '127.0.0.1', () => resolve(srv)); });
     base = `http://127.0.0.1:${site.address().port}`;
-    app = await pw._electron.launch({
+    app = await launchApp(pw, {
       executablePath: electronPath, args: [ROOT], cwd: ROOT,
       env: { ...process.env, HOLA_DEMO: '1', HOLA_DEMO_FAST: '1', HOLA_TEST_HIDDEN: '1', PORT: String(await freePort()),
         HOLA_DATA_DIR: path.join(dir, 'data'), HOLA_WORKSPACE: path.join(dir, 'workspace'), HOLA_USER_DATA: path.join(dir, 'userdata'), HOLA_BROWSER_ALLOW: base },
@@ -328,7 +328,7 @@ describe('多开分屏：老外壳上每个对话也各开各的', { skip }, () 
     fs.writeFileSync(path.join(dir, 'data', 'settings.json'), JSON.stringify({ uiLang: 'zh' }));
     site = await new Promise((resolve) => { const srv = http.createServer((req, res) => { res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }); res.end('<!doctype html><meta charset="utf-8"><title>页</title><p>' + req.url + '</p>'); }); srv.listen(0, '127.0.0.1', () => resolve(srv)); });
     base = `http://127.0.0.1:${site.address().port}`;
-    app = await pw._electron.launch({
+    app = await launchApp(pw, {
       executablePath: electronPath, args: [ROOT], cwd: ROOT,
       env: { ...process.env, HOLA_DEMO: '1', HOLA_DEMO_FAST: '1', HOLA_TEST_HIDDEN: '1', PORT: String(await freePort()),
         HOLA_DATA_DIR: path.join(dir, 'data'), HOLA_WORKSPACE: path.join(dir, 'workspace'), HOLA_USER_DATA: path.join(dir, 'userdata'), HOLA_BROWSER_ALLOW: base },
@@ -382,7 +382,7 @@ describe('多开分屏：关掉应用再打开还在', { skip }, () => {
   let dir, site, base, port;   // 两次启动用同一个端口：页面存的东西是按地址（含端口）分开的，正式版的端口也是固定的
   async function launch() { for (let i = 0; ; i++) { try { return await launchOnce(); } catch (e) { if (i >= 2) throw e; await new Promise((r) => setTimeout(r, 2000)); } } }
   async function launchOnce() {
-    const app = await pw._electron.launch({
+    const app = await launchApp(pw, {
       executablePath: electronPath, args: [ROOT], cwd: ROOT,
       env: { ...process.env, HOLA_DEMO: '1', HOLA_DEMO_FAST: '1', HOLA_TEST_HIDDEN: '1', PORT: String(port),
         HOLA_DATA_DIR: path.join(dir, 'data'), HOLA_WORKSPACE: path.join(dir, 'workspace'), HOLA_USER_DATA: path.join(dir, 'userdata'), HOLA_BROWSER_ALLOW: base },

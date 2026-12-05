@@ -7,7 +7,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const http = require('http');
-const { ROOT, freePort } = require('./helpers');
+const { ROOT, freePort, launchApp } = require('./helpers');
 
 let electronPath = null, pw = null;
 try { electronPath = require('electron'); pw = require('playwright-core'); } catch (_) {}
@@ -51,7 +51,7 @@ describe('密码保存器（真的在内置浏览器里登录一次）', { skip 
       srv.listen(0, '127.0.0.1', () => resolve(srv));
     });
     base = `http://127.0.0.1:${site.address().port}`;
-    app = await pw._electron.launch({
+    app = await launchApp(pw, {
       executablePath: electronPath, args: [ROOT], cwd: ROOT,
       env: { ...process.env, HOLA_DEMO: '1', HOLA_DEMO_FAST: '1', HOLA_TEST_HIDDEN: '1', PORT: String(await freePort()),
         HOLA_DATA_DIR: path.join(dir, 'data'), HOLA_WORKSPACE: path.join(dir, 'workspace'), HOLA_USER_DATA: path.join(dir, 'userdata'), HOLA_BROWSER_ALLOW: base },

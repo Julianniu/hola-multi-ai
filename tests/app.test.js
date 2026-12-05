@@ -8,7 +8,7 @@ const os = require('os');
 const path = require('path');
 const http = require('http');
 const { spawn } = require('child_process');
-const { ROOT, freePort } = require('./helpers');
+const { ROOT, freePort, launchApp } = require('./helpers');
 
 // 内置浏览器测试用的小网站（开发版允许用 HOLA_BROWSER_ALLOW 放行这一个本机地址）
 const SITE_HTML = '<!doctype html><html><head><meta charset="utf-8"><title>测试网页</title></head><body><h1>耳机比价</h1><p>这是一段正文，用来测试读网页。</p>'
@@ -85,7 +85,7 @@ describe('桌面版', { skip }, () => {
     fs.writeFileSync(path.join(dir, 'data', 'settings.json'), JSON.stringify({ uiLang: 'zh' }));
     // HOLA_APP_EXE：测打包好的应用（比如 dist/win-unpacked/Hola.exe），确认打包时没漏文件
     const exe = process.env.HOLA_APP_EXE;
-    app = await pw._electron.launch({
+    app = await launchApp(pw, {
       // HOLA_TEST_LOCALE=en-US：装成系统语言是英文的电脑（GitHub 上的测试机就是这样）
       executablePath: exe || electronPath, args: [...(process.env.HOLA_TEST_LOCALE ? ['--lang=' + process.env.HOLA_TEST_LOCALE] : []), ...(exe ? [] : [ROOT])], cwd: exe ? path.dirname(exe) : ROOT,
       env: { ...process.env, HOLA_DEMO: '1', HOLA_DEMO_FAST: '1', HOLA_TEST_HIDDEN: '1', PORT: String(await freePort()),

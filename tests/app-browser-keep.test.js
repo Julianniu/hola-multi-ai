@@ -8,7 +8,7 @@ const os = require('os');
 const path = require('path');
 const http = require('http');
 const { execFileSync } = require('child_process');
-const { ROOT, freePort } = require('./helpers');
+const { ROOT, freePort, launchApp } = require('./helpers');
 
 let electronPath = null, pw = null;
 try { electronPath = require('electron'); pw = require('playwright-core'); } catch (_) {}
@@ -21,7 +21,7 @@ describe('内置浏览器记住登录（真的重启一次）', { skip }, () => 
   // 刚硬关掉的那一个可能还没完全退干净（整套测试一起跑、电脑忙的时候）：启动不了就等两秒再来，最多三次
   async function launch() { for (let i = 0; ; i++) { try { return await launchOnce(); } catch (e) { if (i >= 2) throw e; await new Promise((r) => setTimeout(r, 2000)); } } }
   async function launchOnce() {
-    const app = await pw._electron.launch({
+    const app = await launchApp(pw, {
       executablePath: electronPath, args: [ROOT], cwd: ROOT,
       env: { ...process.env, HOLA_DEMO: '1', HOLA_DEMO_FAST: '1', HOLA_TEST_HIDDEN: '1', PORT: String(await freePort()),
         HOLA_DATA_DIR: path.join(dir, 'data'), HOLA_WORKSPACE: path.join(dir, 'workspace'), HOLA_USER_DATA: path.join(dir, 'userdata'),

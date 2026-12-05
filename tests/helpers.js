@@ -151,6 +151,25 @@ async function startHola(opts = {}) {
   return { token, api, base, port, dir, workspace: env.HOLA_WORKSPACE, dataDir: env.HOLA_DATA_DIR, post, conv, newConv, waitIdle, ask, go, init, upload, stop, kill, log: () => log };
 }
 
+// 启动桌面版（真的 Electron），桌面测试都从这里启动。pw 是 playwright-core，options 原样交给它。
+// 平时窗口不露面（HOLA_TEST_HIDDEN），免得打扰正在用电脑的人。但在 GitHub 的 Windows 云电脑上，不露面的窗口每秒只出一帧画面
+// （2026-12-05 量的：出 10 帧要 9.7 秒，自己电脑上 0.06 秒），每点一下要等两帧也就是 2 秒，整套桌面测试要跑七八分钟，
+// 等 30 秒的地方正好卡在边上：5.9.2 发版时"点让大家讨论一下再开会"那条就是这么挂的，而同一次里服务端开完会只用了 0.4 秒，程序本身不慢。
+// Chromium 那几个"在后台也不降速"的开关试过都没用；把窗口亮出来（不抢焦点）就正常了：10 帧 0.15 秒，整套 86 秒。
+// 所以只在发版的云电脑上亮出来（HOLA_TEST_SHOW=1，写在 .github/workflows/release.yml 里）；自己电脑上跑测试，窗口照旧不露面。
+async function launchApp(pw, options) {
+  const app = await pw._electron.launch(options);
+  if (process.env.HOLA_TEST_SHOW) {
+    // 已经建好的窗口马上亮出来，之后才建的窗口一建好就亮出来；应用正好在退出（更新测试里会自己重启）就算了，亮不出来只是慢，不影响对错
+    await app.evaluate(({ BrowserWindow, app }) => {
+      const show = (w) => { try { if (!w.isDestroyed() && !w.isVisible()) w.showInactive(); } catch (_) {} };
+      BrowserWindow.getAllWindows().forEach(show);
+      app.on('browser-window-created', (_e, w) => show(w));
+    }).catch(() => {});
+  }
+  return app;
+}
+
 // Word 测试文件：zip 里装 XML（zip 打包用 tools/zip.js）
 function makeDocx(paragraphs) {
   const body = paragraphs.map((p) => `<w:p><w:r><w:t>${p}</w:t></w:r></w:p>`).join('');
@@ -160,4 +179,4 @@ function makeDocx(paragraphs) {
   });
 }
 
-module.exports = { ROOT, sleep, startHola, makeZip, makeDocx, freePort };
+module.exports = { ROOT, sleep, startHola, makeZip, makeDocx, freePort, launchApp };
