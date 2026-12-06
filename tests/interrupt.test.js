@@ -30,7 +30,7 @@ describe('插嘴打断并立即跟随新指令（6.0）', () => {
   const start = async (settings = { autoMemory: false }, env = {}) => {
     const h = await startHola({
       settings,
-      env: { HOLA_DEMO_FAST: '1', HOLA_DEMO_SLOW_MATCH: '旧问题', HOLA_DEMO_SLOW_MS: '8000', HOLA_DEMO_DUMP: '1', ...env },
+      env: { HOLA_DEMO_FAST: '1', HOLA_DEMO_SLOW_MATCH: '旧问题', HOLA_DEMO_SLOW_MS: '8000', HOLA_DEMO_DUMP: 'all', ...env },
     });
     hs.push(h);
     return h;
@@ -39,10 +39,11 @@ describe('插嘴打断并立即跟随新指令（6.0）', () => {
   it('主脑私聊（hub）：AI 思考旧问题时插嘴，立刻停下并马上回答新指令', async () => {
     const h = await start();
     const { hub } = await h.post('hub');
+    const logFile = path.join(h.workspace, hub, '.hola', 'prompts.log');
     await h.post('send', { conv: hub, text: '请帮我深入分析旧问题A' });
     await until(async () => {
       const c = await h.conv(hub);
-      return c.running && aiMsgs(c).some((m) => m.status === 'running');
+      return c.running && aiMsgs(c).some((m) => m.status === 'running') && fs.existsSync(logFile);
     }, 10000, 'hub running');
 
     const t0 = Date.now();
@@ -59,7 +60,7 @@ describe('插嘴打断并立即跟随新指令（6.0）', () => {
     assert.equal(ais[1].status, 'done');
     assert.equal(ais[1].reason, 'main');
     assert.match(ais[1].text, /在线/);
-    const prompt = fs.readFileSync(path.join(h.workspace, hub, '.hola', 'prompt-Claude.txt'), 'utf8');
+    const prompt = fs.readFileSync(logFile, 'utf8');
     assert.match(prompt, /老板插嘴发了新指令/);
   });
 
