@@ -1,6 +1,6 @@
 // Hola 6.0.0 · PRISM Raycast-Grade ⌘K Global Command Palette
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { P, usePrism } from '../prism.ts';
+import { P, usePrism, toggleIsland } from '../prism.ts';
 import { useChat } from '../chat/cstore.ts';
 import { useStore, useT } from '../store.ts';
 
@@ -29,7 +29,6 @@ function CmdIcon({ kind }: { kind: CmdItem['icon'] }) {
 
 export function CommandPalette() {
   const open = usePrism((s) => s.cmdOpen);
-  const islOn = usePrism((s) => s.islandVisible);
   const convs = useChat((s) => s.convs);
   useChat((s) => s.ver);
   const members = useStore((s) => s.members);
@@ -99,8 +98,9 @@ export function CommandPalette() {
       {
         id: 'island',
         label: t('伴生灵动岛', 'Companion island'),
+        kbd: (window as any).holaDesktop?.island ? ((window as any).holaDesktop?.platform === 'darwin' ? '⌥⇧Space' : 'Alt+Shift+Space') : undefined,
         icon: 'island',
-        run: () => P().set({ cmdOpen: false, islandVisible: !islOn, islandOpen: !islOn }),
+        run: () => { P().set({ cmdOpen: false }); toggleIsland(); },
       },
       {
         id: 'm-chat',
@@ -185,7 +185,7 @@ export function CommandPalette() {
       });
     }
     return matched;
-  }, [q, convs, members, mainName, waitTotal, islOn, mode, t]);
+  }, [q, convs, members, mainName, waitTotal, mode, t]);
 
   useEffect(() => {
     setIdx((i) => Math.min(i, Math.max(0, items.length - 1)));

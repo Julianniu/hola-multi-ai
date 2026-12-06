@@ -66,7 +66,7 @@ export function HolaChat() {
         ) : msgs.map((m: Json) => <Msg key={m.id} m={m} canvas={id} members={members} onNode={focusNode} />)}
       </div>
       {providers.length && !hasReady(providers) ? <div className="nokey bar" id="cvNoKey"><span>{t('还没接能出图、出视频的平台，Hola 现在只能帮你想画面。', 'No image or video provider yet, so Hola can only help plan the picture.')}</span><button type="button" className="btn pri small" data-gokeys onClick={() => openKeys()}>{t('去填 Key', 'Add a key')}</button></div> : null}
-      {typing ? <div className="typing"><span className="dots"><i /><i /><i /></span><span>{t('Hola 正在输入…', 'Hola is typing…')}</span></div> : null}
+      {typing ? <div className="typing" aria-label={t('Hola 正在输入', 'Hola is typing')}><span className="dots"><i /><i /><i /></span><span data-raw>Hola</span></div> : null}
       <div className="composer-wrap">
         <div className="composer"><div className="inrow">
           <textarea id="canvasInput" rows={1} value={text} placeholder={running ? t('插嘴发新指令，Hola 会立即停下…', 'Send a new instruction to interrupt…') : t('跟 Hola 说…', 'Tell Hola…')} aria-label={t('给 Hola 的话', 'Message')}

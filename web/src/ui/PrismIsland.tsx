@@ -4,6 +4,8 @@ import { useChat } from '../chat/cstore.ts';
 import { useStore, useT } from '../store.ts';
 
 export function PrismIsland() {
+  // 外壳 10 起使用脱离主窗口的独立原生桌面灵动岛，主窗口内不再叠放重复假灵动岛
+  if (typeof window !== 'undefined' && (window as any).holaDesktop?.island) return null;
   const visible = usePrism((s) => s.islandVisible);
   const open = usePrism((s) => s.islandOpen);
   const convs = useChat((s) => s.convs);

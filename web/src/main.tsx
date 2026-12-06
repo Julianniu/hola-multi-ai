@@ -95,15 +95,45 @@ export async function refreshCode() {
   if (j.status === 200) S().set({ projects: j.projects || [], mates: j.mates || [], termMode: j.termMode || 'line' });
 }
 
-// 桌面版：最上面那条标题栏的颜色跟着背景走（和聊天页一样）
+// 桌面版：最上面那条标题栏的颜色跟着背景走（和聊天页一样）；外壳 10 起顺便同步深浅色给独立原生灵动岛
 function syncTitleBar() {
   const D = window.holaDesktop;
-  if (!D || !D.setTitleBarColors) return;
+  if (!D) return;
+  if (D.island && D.island.setTheme) {
+    const de = document.documentElement;
+    const dark = de.dataset.theme === 'dark' || (!de.dataset.theme && matchMedia('(prefers-color-scheme: dark)').matches);
+    try { D.island.setTheme(dark ? 'dark' : 'light'); } catch (_) {}
+  }
+  if (!D.setTitleBarColors) return;
   const cs = getComputedStyle(document.documentElement);
   const v = (k: string) => { const x = cs.getPropertyValue(k).trim(); if (/^#[0-9a-f]{6}$/i.test(x)) return x.toLowerCase(); return '#' + (x.match(/\d+/g) || []).slice(0, 3).map((n) => (+n).toString(16).padStart(2, '0')).join(''); };
   try { D.setTitleBarColors(v('--wallTop'), v('--ink2')); } catch (_) {}
 }
 
-boot();
-startMotion();
-startPrism();
+// 独立原生桌面灵动岛入口（/#island）：不加载聊天主界面样式/水银墙，保持极轻极快且全程透明
+async function bootIsland() {
+  document.documentElement.classList.add('island-win');
+  const { NativeIsland } = await import('./island/NativeIsland.tsx');
+  createRoot(document.getElementById('root')!).render(<NativeIsland />);
+}
+
+if (location.hash === '#island') {
+  bootIsland();
+} else {
+  // 外壳 10：从独立灵动岛点击某条任务 / 审批卡片，主窗口立刻切到该对话
+  if (window.holaDesktop && window.holaDesktop.onOpenConv) {
+    window.holaDesktop.onOpenConv(async (id: string) => {
+      if (!id) return;
+      if (S().mode !== 'chat') {
+        try { localStorage.setItem('hola.cur', id); } catch (_) {}
+        document.querySelector<HTMLButtonElement>('#side .modes button[data-m="chat"]')?.click();
+        return;
+      }
+      const A = await import('./chat/actions.ts');
+      A.openConv(id);
+    });
+  }
+  boot();
+  startMotion();
+  startPrism();
+}

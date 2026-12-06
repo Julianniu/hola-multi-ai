@@ -5,18 +5,18 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>HolaBot</title>
 <link rel="icon" href="data:,">
-<!-- 5.2.3 样式还没下载完时先给底色（和液态银背景同色），切换聊天 / 编程 / 创作重开页面时不闪白 -->
-<style>#wall{display:none!important}html{--lightningcss-light:initial;--lightningcss-dark: ;color-scheme:light;background:#dfe7dc}html[data-scene=mercury]{background:#e4e7ea}html[data-scene=photo]{background:#e3e5e6}html[data-scene=plain]{background:#eceeef}@media (prefers-color-scheme:dark){html:not([data-theme=light]){--lightningcss-light: ;--lightningcss-dark:initial;color-scheme:dark;background:#0a1210}html:not([data-theme=light]):is([data-scene=mercury],[data-scene=photo]){background:#0d0f12}}html[data-theme=dark]{--lightningcss-light: ;--lightningcss-dark:initial;color-scheme:dark;background:#0a1210}html[data-theme=dark]:is([data-scene=mercury],[data-scene=photo]){background:#0d0f12}html[data-theme=dark][data-scene=plain]{background:#08090b}</style>
-<script>try{var de=document.documentElement,th=localStorage.getItem('hola.theme'),lk=localStorage.getItem('hola.look');if(lk==='light'||lk==='dark')th=lk;if(lk==='white')th='light';if(lk==='black')th='dark';if(th)de.dataset.theme=th;if(!lk)lk=(th?th==='dark':matchMedia('(prefers-color-scheme: dark)').matches)?'dark':'garden';de.dataset.scene=lk==='garden'?'garden':lk==='photo'?'photo':lk==='white'||lk==='black'?'plain':'mercury';var sw=sessionStorage.getItem('hola.swap');if(sw){sessionStorage.removeItem('hola.swap');sw=JSON.parse(sw);if(Date.now()-sw.t<8000&&sw.w===innerWidth&&sw.h===innerHeight){window.__holaSwap=sw;de.classList.add('swap');if(sw.img&&sw.scene===de.dataset.scene){de.style.backgroundImage='url('+sw.img+')';de.style.backgroundSize='100% 100%'}}}}catch(e){}</script>
+<!-- 5.2.3 样式还没下载完时先给底色（和液态银背景同色），切换聊天 / 编程 / 创作重开页面时不闪白；#island 独立原生灵动岛窗口保持全程透明 -->
+<style>#wall{display:none!important}html{--lightningcss-light:initial;--lightningcss-dark: ;color-scheme:light;background:#dfe7dc}html[data-scene=mercury]{background:#e4e7ea}html[data-scene=photo]{background:#e3e5e6}html[data-scene=plain]{background:#eceeef}@media (prefers-color-scheme:dark){html:not([data-theme=light]){--lightningcss-light: ;--lightningcss-dark:initial;color-scheme:dark;background:#0a1210}html:not([data-theme=light]):is([data-scene=mercury],[data-scene=photo]){background:#0d0f12}}html[data-theme=dark]{--lightningcss-light: ;--lightningcss-dark:initial;color-scheme:dark;background:#0a1210}html[data-theme=dark]:is([data-scene=mercury],[data-scene=photo]){background:#0d0f12}html[data-theme=dark][data-scene=plain]{background:#08090b}html.island-win,html.island-win body{background:0 0!important;overflow:hidden!important}</style>
+<script>try{var de=document.documentElement;if(location.hash==='#island'){de.classList.add('island-win')}else{var th=localStorage.getItem('hola.theme'),lk=localStorage.getItem('hola.look');if(lk==='light'||lk==='dark')th=lk;if(lk==='white')th='light';if(lk==='black')th='dark';if(th)de.dataset.theme=th;if(!lk)lk=(th?th==='dark':matchMedia('(prefers-color-scheme: dark)').matches)?'dark':'garden';de.dataset.scene=lk==='garden'?'garden':lk==='photo'?'photo':lk==='white'||lk==='black'?'plain':'mercury';var sw=sessionStorage.getItem('hola.swap');if(sw){sessionStorage.removeItem('hola.swap');sw=JSON.parse(sw);if(Date.now()-sw.t<8000&&sw.w===innerWidth&&sw.h===innerHeight){window.__holaSwap=sw;de.classList.add('swap');if(sw.img&&sw.scene===de.dataset.scene){de.style.backgroundImage='url('+sw.img+')';de.style.backgroundSize='100% 100%'}}}}}catch(e){}</script>
 <!-- 5.2.3 老页面那几份文件和打包的脚本同时下载（以前要等脚本跑起来才去要，白等几百毫秒） -->
 <link rel="preload" href="/app.css" as="style">
 <link rel="preload" href="/mercury.js" as="script">
 <link rel="preload" href="/i18n.js" as="script">
 <link rel="preload" href="/fonts/HolaSansSC.woff2" as="font" type="font/woff2" crossorigin>
-  <script type="module" crossorigin src="/web/assets/index-CbpoAk_0.js"></script>
-  <link rel="modulepreload" crossorigin href="/web/assets/api-DuHDjmaI.js">
-  <link rel="modulepreload" crossorigin href="/web/assets/store-DJBon2l0.js">
-  <link rel="stylesheet" crossorigin href="/web/assets/index-DzXD3Oom.css">
+  <script type="module" crossorigin src="/web/assets/index-CZhlab8f.js"></script>
+  <link rel="modulepreload" crossorigin href="/web/assets/react-sySUN5R7.js">
+  <link rel="modulepreload" crossorigin href="/web/assets/react-Dd_N-Tdl.js">
+  <link rel="stylesheet" crossorigin href="/web/assets/index-Bl1vhnqU.css">
 </head>
 <body>
 <canvas id="wall" aria-hidden="true"></canvas>

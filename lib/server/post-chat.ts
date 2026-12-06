@@ -125,11 +125,23 @@ export async function handle(req: any, res: any, url: URL, json: (o: any, code?:
         if (!name) return done({ error: T('请填写项目名称', 'Please enter a project name') }, 400);
         let p = projects.find((x) => x.id === d.id);
         if (p && p.fixed) return done({ error: T('「新建」是放还没归类的任务的地方，不能改名', 'The default project cannot be renamed') }, 400);
+        let nextFolder: string | undefined;
+        if (d.folder !== undefined) {
+          const raw = String(d.folder || '').trim().replace(/^["']|["']$/g, '');
+          if (raw) {
+            const why = folderProblem(raw);
+            if (why) return done({ error: T(why[0], why[1]) }, 400);
+            nextFolder = path.resolve(raw);
+          } else {
+            nextFolder = '';
+          }
+        }
         if (!p) { p = { id: 'p' + crypto.randomBytes(4).toString('hex'), createdAt: Date.now() }; projects.push(p); }
         p.name = name;
         p.brief = String(d.brief || '').trim().slice(0, 3000);
+        if (nextFolder !== undefined) p.folder = nextFolder;
         saveProjects(); broadcastProjects();
-        return done({ ok: true, id: p.id });
+        return done({ ok: true, id: p.id, folder: p.folder || '' });
       }
       case '/api/projects/delete': {
         const i = projects.findIndex((x) => x.id === body.id && !x.fixed);   // 「新建」这个固定的项目删不掉

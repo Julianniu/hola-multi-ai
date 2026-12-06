@@ -9,6 +9,7 @@ const nodeNet = require('net'); // 查空闲端口用（Electron 的 net 用来�
 const updater = require('./updater');
 const { createBrowser } = require('./browser');
 const { createVault } = require('./vault');
+const { createIsland } = require('./island');
 
 const CODE_DIR = path.join(__dirname, '..');
 const DEMO = process.env.HOLA_DEMO === '1' || process.argv.includes('--demo');
@@ -22,8 +23,9 @@ const UPDATE_PUBKEY = !app.isPackaged && process.env.HOLA_UPDATE_PUBKEY ? proces
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
-  let win = null;
+  let win = null, island = null;
   app.on('second-instance', () => showWin());
+  app.on('activate', () => showWin());
   // 窗口可能缩在右下角托盘里（看不见）：拿出来、还原、放到最前面
   function showWin() { if (!win) return; if (!win.isVisible()) win.show(); if (win.isMinimized()) win.restore(); win.focus(); }
 
@@ -104,21 +106,30 @@ if (!app.requestSingleInstanceLock()) {
     // 页面自己画的"最大化 / 还原"按钮要知道现在是不是最大化
     const winState = () => { if (!win.isDestroyed()) win.webContents.send('hola:win-state', { max: win.isMaximized() }); };
     win.on('maximize', winState); win.on('unmaximize', winState);
-    // Windows：点右上角的 X 只是缩到右下角托盘，后台继续干活；真正退出用托盘图标的右键菜单
+    // Windows：点右上角的 X 只是缩到右下角托盘，后台继续干活；Mac 开启独立灵动岛时关闭主窗口也先隐藏到后台护航，⌘Q 彻底退出
     win.on('close', (e) => {
-      if (quitting || !tray) return;
-      e.preventDefault();
-      win.hide();
-      if (!hintShown) { hintShown = true; balloon(T('Hola 还在右下角运行，队友会继续干活。右键托盘图标可以退出。', 'Hola is still running in the tray and your teammates keep working. Right-click the tray icon to quit.')); }
+      if (quitting) return;
+      if (tray) {
+        e.preventDefault();
+        win.hide();
+        if (!hintShown) { hintShown = true; balloon(T('Hola 还在右下角运行，队友会继续干活。右键托盘图标可以退出。', 'Hola is still running in the tray and your teammates keep working. Right-click the tray icon to quit.')); }
+        return;
+      }
+      if (process.platform === 'darwin' && island && island.getSnapshot().enabled && !process.env.HOLA_TEST_HIDDEN) {
+        e.preventDefault();
+        win.hide();
+        return;
+      }
+      if (island) { island.destroy(); island = null; }
     });
-    win.on('closed', () => { win = null; });
+    win.on('closed', () => { win = null; if (island) { island.destroy(); island = null; } });
     win.loadURL(base + '/');
   }
 
   app.on('window-all-closed', () => app.quit());
   // 页面记在 localStorage 里的东西（各个对话右边开着什么等）平时隔几秒才写硬盘：退出前写一次
   const flushPage = () => { try { if (win && !win.isDestroyed()) win.webContents.session.flushStorageData(); } catch (_) {} };
-  app.on('before-quit', () => { quitting = true; flushPage(); try { if (browser && browser.flush) browser.flush(); } catch (_) {} });
+  app.on('before-quit', () => { quitting = true; if (island) { island.destroy(); island = null; } flushPage(); try { if (browser && browser.flush) browser.flush(); } catch (_) {} });
   // 设置里点"退出 Hola"时后台直接结束进程：顺手把托盘图标收掉，免得右下角留个点不动的空图标
   process.on('exit', () => { try { if (tray) tray.destroy(); } catch (_) {} });
 
@@ -194,6 +205,7 @@ span{font-size:12px;letter-spacing:.2em;color:${c.ink3}}
   // 彻底退出：先请后台把正在跑的队友（claude / codex / agy 进程）都叫停，再关掉整个程序
   async function quitAll() {
     quitting = true;
+    if (island) { island.destroy(); island = null; }
     if (tray) { tray.destroy(); tray = null; }
     try { if (browser && browser.flush) await browser.flush(); } catch (_) {}   // 内置浏览器的登录先落盘
     flushPage();
@@ -219,6 +231,7 @@ span{font-size:12px;letter-spacing:.2em;color:${c.ink3}}
     tray.setToolTip('HolaBot');
     const menu = () => Menu.buildFromTemplate([
       { label: T('打开 Hola', 'Open Hola'), click: showWin },
+      ...(island ? [{ label: T('桌面灵动岛', 'Desktop Island'), type: 'checkbox', checked: !!island.getSnapshot().enabled, click: (it) => island.setEnabled(!!it.checked, { peek: !!it.checked }) }] : []),
       { type: 'separator' },
       { label: T('退出 Hola', 'Quit Hola'), click: quitAll },
     ]);
@@ -377,6 +390,16 @@ span{font-size:12px;letter-spacing:.2em;color:${c.ink3}}
     baseUrl = base;
     createWindow(base);
     createTray();
+    // 外壳 10 起：独立原生桌面灵动岛（脱离主窗口运行，自动适配 Mac 刘海 / 外接屏 / Windows）
+    try {
+      island = createIsland({
+        getMainWin: () => win,
+        showMainWin: showWin,
+        baseUrl: base,
+        hiddenForTest: !!process.env.HOLA_TEST_HIDDEN && !process.env.HOLA_TEST_ISLAND,
+      });
+      island.start();
+    } catch (_) { island = null; }
     // 把内置浏览器交给后台（用后台所在那份程序里的 lib/browser.js；老版本程序没有这个文件就算了）
     // 外壳 7：密码保存器（开发版放行的本机测试网站也算，正式版只认 https）
     try { vault = createVault(!app.isPackaged && process.env.HOLA_BROWSER_ALLOW ? String(process.env.HOLA_BROWSER_ALLOW).replace(/\/+$/, '') : ''); } catch (_) { vault = null; }

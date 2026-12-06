@@ -4,6 +4,7 @@
 const { describe, it, after } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const { startHola } = require('./helpers');
 
@@ -110,8 +111,13 @@ describe('任务按项目归', () => {
     await h.ask(hub, '把「不存在的事」挪到双十一项目');
     c2 = await h.conv(hub);
     assert.ok(c2.messages.some((m) => m.from === 'system' && /没找到叫「不存在的事」的任务/.test(m.text)));
-    // 派出去的事项干活时，带着所在项目的说明
-    await h.post('projects/save', { project: { id: s11.id, name: '双十一', brief: '预算 10 万，11 月 1 日开售' } });
-    assert.equal((await h.conv(task.id)).project, s11.id);
+    // 派出去的事项干活时，带着所在项目的说明；项目也可绑定本地文件夹
+    const projDir = fs.mkdtempSync(path.join(os.tmpdir(), 'hola-proj-dir-'));
+    try {
+      const sv = await h.post('projects/save', { project: { id: s11.id, name: '双十一', brief: '预算 10 万，11 月 1 日开售', folder: projDir } });
+      assert.equal(sv.folder, path.resolve(projDir));
+      assert.equal((await h.init()).projects.find((p) => p.id === s11.id).folder, path.resolve(projDir));
+      assert.equal((await h.conv(task.id)).project, s11.id);
+    } finally { fs.rmSync(projDir, { recursive: true, force: true }); }
   });
 });

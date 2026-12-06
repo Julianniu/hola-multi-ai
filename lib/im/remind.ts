@@ -17,9 +17,27 @@ const FILE = path.join(DATA_DIR, 'reminders.json');
 // 会议提醒（inbox.ts 收到日程邀请时设的，开始前 10 分钟）多三样：meet = 哪场会（到点时的那句话按离开始还有几分钟现写）、
 // until = 会议结束的时间（过了就不再提醒，哪怕 Hola 当时没开着）、links = 到点那条消息下面的按钮（入会）
 export type RLink = { label: string; url: string; k?: string };
+export type AlertItem = { id: string; kind: 'remind' | 'meeting' | 'routine' | 'ding'; title: string; body: string; conv: string; at: number; repeat?: string; links?: RLink[]; remId?: string; inboxId?: string };
 export type Reminder = { id: string; at: number; text: string; repeat: string; conv: string; msg: string; created: number; done?: boolean; fired?: number; cancelled?: boolean;
   until?: number; links?: RLink[]; meet?: { title: string; start: number; item?: string; eventId?: string }; skipped?: string };
 let list: Reminder[] = [];
+let alerts: AlertItem[] = [];
+export const activeAlerts = () => alerts.slice(0, 12);
+export function pushAlert(a: AlertItem) {
+  alerts = [a, ...alerts.filter((x) => x.id !== a.id)].slice(0, 12);
+  broadcast({ type: 'alerts', alerts: activeAlerts() });
+}
+export function ackAlert(id: string) {
+  const before = alerts.length;
+  alerts = id === '*' ? [] : alerts.filter((x) => x.id !== id);
+  if (alerts.length !== before) broadcast({ type: 'alerts', alerts: activeAlerts() });
+  return true;
+}
+export function snoozeAlert(o: { id?: string; text: string; conv?: string; minutes?: number; links?: RLink[] }) {
+  if (o.id) ackAlert(o.id);
+  const mins = Math.max(1, Math.min(24 * 60, Number(o.minutes) || 10));
+  return add({ at: Date.now() + mins * 60000, text: String(o.text || '').slice(0, 200), conv: o.conv, links: o.links });
+}
 try { list = JSON.parse(fs.readFileSync(FILE, 'utf8')); if (!Array.isArray(list)) list = []; } catch (_) { list = []; }
 function save() { try { fs.writeFileSync(FILE + '.tmp', JSON.stringify(list, null, 1)); fs.renameSync(FILE + '.tmp', FILE); } catch (_) {} }
 const pub = (r: Reminder) => ({ id: r.id, at: r.at, text: r.text, repeat: r.repeat, done: !!r.done, cancelled: !!r.cancelled });
@@ -153,6 +171,8 @@ function fire(r: Reminder, late: boolean) {
   // 会议提醒：按现在离开始还有几分钟来说（Hola 晚开了、邀请来得晚，都说实际的数）
   const body = r.meet ? meetLine(r.meet.title, r.meet.start) : r.text;
   newMsg(hub, main || 'system', r.meet ? `⏰ ${body}` : T(`⏰ 提醒：${r.text}`, `⏰ Reminder: ${r.text}`) + lateNote, { reason: 'remind', remind: { id: r.id, at: r.at, repeat: r.repeat }, ...(r.links && r.links.length ? { links: r.links } : {}) });
+  const title = r.meet ? T('会议提醒', 'Meeting reminder') : T('定时提醒', 'Reminder');
+  pushAlert({ id: 'rem:' + r.id + ':' + Date.now(), remId: r.id, kind: r.meet ? 'meeting' : 'remind', title, body, conv: hub.id, at: Date.now(), repeat: r.repeat, ...(r.links && r.links.length ? { links: r.links } : {}) });
   broadcast({ type: 'notify', conv: hub.id, title: T('HolaBot 提醒', 'HolaBot reminder'), body });
   convsMod.broadcastConvList();
   r.fired = Date.now();

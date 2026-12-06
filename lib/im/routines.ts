@@ -13,6 +13,7 @@ import core from '../core.js';
 import convsMod from '../convs.js';
 import engine from '../engine.js';
 import prompts from '../prompts.js';
+import * as remind from './remind.ts';
 import members from '../members.js';
 
 const { DATA_DIR, WORKSPACE, IS_WIN, DEMO, T, broadcast, wick } = core;
@@ -88,6 +89,12 @@ const push = () => broadcast({ type: 'routines', routines: all() });
 const TAG = /^[ \t>*_-]*【\s*(定时|监控)\s*】([^\n]*)\n?/gm;
 const MEETING = ['initial', 'discuss', 'conclusion', 'decided', 'memory', 'skill', 'describe'];
 function take(c: any, msg: any, job: any) {
+  if (job && job.reason === 'routine' && msg && msg.status === 'done') {
+    const body = clip(String(msg.text || '').replace(/\s+/g, ' ').trim(), 160);
+    if (body && !/(没有新情况|nothing new)\s*[。.]?$/i.test(body)) {
+      remind.pushAlert({ id: 'rtm:' + msg.id, kind: 'routine', title: T('定时任务完成', 'Scheduled task done'), body, conv: c.id, at: Date.now() });
+    }
+  }
   if (!c || !c.kind || !wick('routines') || !msg || msg.status !== 'done' || MEETING.includes((job || {}).reason || msg.reason)) return;
   if (!TAG.test(msg.text || '')) { TAG.lastIndex = 0; return; }
   TAG.lastIndex = 0;
@@ -176,6 +183,7 @@ async function fire(r: Routine, manual = false) {
     const main = engine.mainBrain(c);
     if (changed) {
       newMsg(c, main || 'system', T(`🔔 「${r.name}」有新情况：\n${out}`, `🔔 "${r.name}" found something:\n${out}`), { reason: 'routine', routine: r.id });
+      remind.pushAlert({ id: 'rt:' + r.id + ':' + Date.now(), kind: 'routine', title: T(`监控 · ${r.name}`, `Watch · ${r.name}`), body: clip(out, 160), conv: c.id, at: Date.now() });
       broadcast({ type: 'notify', conv: c.id, title: T(`HolaBot · ${r.name}`, `HolaBot · ${r.name}`), body: clip(out, 120) });
       convsMod.broadcastConvList();
     } else if (manual && ok) newMsg(c, 'system', T(`「${r.name}」跑了一次：没有新情况。`, `"${r.name}" ran: nothing new.`));

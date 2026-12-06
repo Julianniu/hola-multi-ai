@@ -1,7 +1,7 @@
 // 整个窗口：左边侧栏（模式切换 + 这个模式的列表），中间主区，右边分屏（编程 = AI 搭子，创作 = 节点设置）
 import { leaveSettings } from './leaveSettings.ts';
 import { beforeSwap } from './glass/look.ts';
-import { P, usePrism } from './prism.ts';
+import { P, usePrism, toggleIsland } from './prism.ts';
 import { useStore, useT } from './store.ts';
 import { Icon } from './ui/merc.tsx';
 import { Sprite } from './ui/Sprite.tsx';
@@ -53,7 +53,7 @@ export function ModeSwitch() {
 function SideBottom() {
   const t = useT();
   const pic = useStore((s) => s.avatar);
-  const islOn = usePrism((s) => s.islandVisible);
+  const islOn = usePrism((s) => s.nativeIsland || s.islandVisible);
   const flipTheme = () => {
     const de = document.documentElement;
     const dark = de.dataset.theme === 'dark' || (!de.dataset.theme && matchMedia('(prefers-color-scheme: dark)').matches);
@@ -69,7 +69,7 @@ function SideBottom() {
         <a className="mebtn" href="/" title={t('回到聊天', 'Back to chat')} aria-label={t('回到聊天', 'Back to chat')}><span className={'ava' + (pic ? ' pic' : '')} style={pic ? { backgroundImage: `url('${pic}')` } : undefined} /></a>
       </div>
       <div className="sbot-group">
-        <button type="button" className={'prism-uicon' + (islOn ? ' on' : '')} data-tip={t('伴生灵动岛', 'Companion island')} aria-label={t('伴生灵动岛', 'Companion island')} onClick={() => P().set({ islandVisible: !islOn, islandOpen: !islOn })}>
+        <button type="button" className={'prism-uicon' + (islOn ? ' on' : '')} data-tip={islOn ? t('关闭桌面灵动岛', 'Turn off desktop island') : t('开启桌面灵动岛', 'Turn on desktop island')} aria-label={islOn ? t('关闭桌面灵动岛', 'Turn off desktop island') : t('开启桌面灵动岛', 'Turn on desktop island')} aria-pressed={islOn} onClick={toggleIsland}>
           <svg className="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="8" width="16" height="8" rx="4" /><circle cx="9" cy="12" r="1.2" fill="currentColor" stroke="none" /><path d="M13 12h3.5" /></svg>
         </button>
         <button type="button" className="prism-uicon" data-tip={t('切换素白 / 曜石', 'Switch Porcelain / Obsidian')} aria-label={t('切换深浅色', 'Switch theme')} onClick={flipTheme}>

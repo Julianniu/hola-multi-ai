@@ -44,6 +44,15 @@ function flush() { if (saveT) { clearTimeout(saveT); write(); } }
 core.atExit(flush);
 export const cfg = () => db.cfg;
 export const pending = () => db.items.filter((x) => x.status === 'draft');
+export const recent = () => {
+  const cutoff = Date.now() - 2 * 3600e3;
+  return db.items
+    .filter((x) => x.status === 'draft' || x.status === 'failed' || x.status === 'new' || x.status === 'sorting' || (x.status === 'fyi' && x.ts >= cutoff))
+    .slice(-8)
+    .reverse()
+    .map((x) => ({ ...pub(x), conv: boxOf(x).id }));
+};
+const pushItems = () => broadcast({ type: 'inboxItems', items: recent() });
 const pub = (x: Item) => ({ id: x.id, n: x.n, src: x.src, kind: x.kind, chat: x.chat, fromName: x.fromName, text: clip(x.text, 400), ts: x.ts, status: x.status, draft: x.draft || '', sent: x.sent || '', auto: !!x.auto, urgent: !!x.urgent, note: x.note || '',
   ...(x.file ? { file: fileOf(x) } : x.media ? { media: x.media.err ? 'failed' : 'loading' } : {}),
   ...(x.links && x.links.length ? { links: x.links } : {}), ...(x.shape && x.shape !== 'plain' ? { shape: x.shape } : {}),
@@ -67,7 +76,13 @@ function ingest(o: Omit<Item, 'id' | 'n' | 'status'>) {
   takeMedia(it);
   clean(it, text);
   save();
-  if (it.urgent) broadcast({ type: 'notify', conv: boxOf(it).id, title: `${SRC(it)} DING · ${it.fromName}`, body: clip(it.text, 120) });
+  pushItems();
+  if (it.urgent) {
+    const title = `${SRC(it)} DING · ${it.fromName}`;
+    const body = clip(it.text, 120);
+    remind.pushAlert({ id: 'ding:' + it.id, kind: 'ding', title, body, conv: boxOf(it).id, at: Date.now(), inboxId: it.id });
+    broadcast({ type: 'notify', conv: boxOf(it).id, title, body });
+  }
   // 带图片的先下载好再整理，主脑整理时就能打开看；会议邀请先看一眼日历（老板接没接受），会议听记先把逐字稿读回来
   const jobs: Promise<any>[] = [];
   if (it.media) jobs.push(fetchMedia(it));
@@ -380,6 +395,7 @@ export function takeTags(hub: any, msg: any, job: any) {
     const it = byN(Number(n));
     if (!it) return '';
     touched.add(it);
+    if (it.status === 'replied' || it.status === 'skipped') return '';
     // 主脑判断老板会参加这场会：设开始前 10 分钟的提醒
     if (tag === '参加') { attend(it); return ''; }
     const parts = rest.split(/[｜|]/).map((s) => s.trim());
@@ -411,6 +427,7 @@ export function takeTags(hub: any, msg: any, job: any) {
   // 要么卡片没存上（重开后过几秒重新整理一遍才回来），要么记成了"整理过"而卡片丢了——老板就再也看不到这几条
   convsMod.saveConv(hub, true);
   save(); flush();
+  pushItems();
   for (const [it, body] of sends) if (it.status !== 'skipped') send(it, body, isSort);
 }
 
@@ -436,6 +453,7 @@ export async function send(it: Item, text: string, auto?: boolean) {
 }
 function refresh(it: Item) {
   save();
+  pushItems();
   // 没记对话的是 5.7.2 以前的：那时都在主脑私聊里（搬家时会补上）
   const hub = convs.get(it.conv || '') || ensureHub();
   for (const id of it.shown || []) {

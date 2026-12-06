@@ -68,11 +68,11 @@ describe('桌面版', { skip }, () => {
     if (await page.locator('#meMenu').isHidden()) await page.click('#meBtn');
     await page.evaluate((s) => document.querySelector(s).click(), sel);
   };
-  // 5.8："+"里是"新任务"，要选项目；不选直接点"开始" = 放进「新建」项目（老页面还是直接新建）
+  // 6.0.2："+"菜单里的"新任务"直接新建任务，不再弹中间确认卡
   // 要等到真的换到了新任务：原来已经开着一个任务时 kind 本来就是空的，只等 kind 会在新任务建好之前就往下走（Mac 上 5.8.0 的引用测试就栽在这）
   const newClassic = async () => {
     const was = await page.evaluate(() => S.cur);
-    await page.click('#newConv'); await page.click('#newClassic'); if (WEB) await page.click('#ntGo');
+    await page.click('#newConv'); await page.click('#newClassic');
     await page.waitForFunction((was) => S.cur && S.cur !== was && !!S.conv && document.body.dataset.kind === '', was);
   };
   const waitIdle = () => page.waitForFunction(() => !document.body.classList.contains('busy') && !document.querySelector('.row .working'), null, { timeout: 30000 });
@@ -480,11 +480,10 @@ describe('桌面版', { skip }, () => {
     assert.equal(await page.locator('#side').isVisible(), true);
   });
 
-  it('水银：顶栏"在线"那颗水银在画，验收通过前面是水银对勾，聊天里没有别的水银', async () => {
+  it('水银：6.0 顶栏去掉旧版 3D 银色水银球，验收通过前面保留水银对勾，聊天里没有别的水银', async () => {
     if (WEB) {
-      // 5.1.12 顶栏的"在线"胶囊去掉了：那颗团队水银挪到标题左边的头像位置（群、经典对话），开会时照旧融合
-      assert.equal(await page.locator('#headAv .hlights #lightsMerc').isVisible(), true);
-      assert.ok(await page.evaluate(() => document.querySelector('#lightsMerc').width > 0));
+      // 6.0 PRISM：群聊用单色图标、任务和主脑直接显示纯净标题，彻底移除顶栏旧版四个 3D 水银点
+      assert.equal(await page.locator('#headAv #lightsMerc').count(), 0);
     } else {
       assert.equal(await page.locator('#lights.merc #lightsMerc').isVisible(), true);
       assert.ok(await page.evaluate(() => document.querySelector('#lightsMerc').width > 0));
@@ -549,9 +548,9 @@ describe('桌面版', { skip }, () => {
     await waitIdle();
   });
 
-  it('5.8 侧栏分四段：队友、群聊、任务各一段，能收起展开；新开任务必须在项目里，不选就进「新建」；任务按项目归拢', { skip: !WEB && '新页面才有' }, async () => {
-    // 三段都在（没连钉钉飞书时没有"消息"这一段）
-    assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('#convs > .sec')].map((s) => s.dataset.sec)), ['mates', 'groups', 'tasks']);
+  it('5.8 侧栏精简分段：队友、项目各一段，能收起展开；在项目里直接创建任务并按项目归拢', { skip: !WEB && '新页面才有' }, async () => {
+    // 6.0.2：去掉冗余「群聊」段，侧栏只留队友与项目（连上钉钉飞书时多出"消息"段）
+    assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('#convs > .sec')].map((s) => s.dataset.sec)), ['mates', 'tasks']);
     assert.equal(await page.locator('#convs .classic').count(), 0, '"经典"标签不要了');
     // 收起"队友"：行不见了，标题上显示数量；再点展开
     const mates = await page.locator('[data-sec="mates"] .conv.mate').count();
@@ -564,55 +563,71 @@ describe('桌面版', { skip }, () => {
     // 之前新建的任务都在「新建」项目下
     const before = await page.locator('[data-proj="pnew"] .conv.task').count();
     assert.ok(before >= 1, '没选项目的任务在「新建」里');
-    // 新开一个任务：起名字 + 写一个新项目
+    // 6.0.2 AGY 风格：点「项目」旁的 + 弹窗先建项目，再在项目行里点 + 直接创建任务
     await page.click('#secAddTask');
-    await page.waitForSelector('#newTask');
-    assert.equal(await page.locator('#newTask .ntp.on').getAttribute('data-p'), 'pnew', '默认选着「新建」');
-    await page.fill('#ntName', '双十二直播脚本');
-    await page.fill('#ntProj', '双十二');
-    await page.click('#ntGo');
-    await page.waitForFunction(() => { const p = [...document.querySelectorAll('#convs .sproj')].find((x) => (x.querySelector('.sprojb .t') || {}).textContent === '双十二'); return p && p.querySelector('.conv.task.on .t') && p.querySelector('.conv.task.on .t').textContent === '双十二直播脚本'; }, null, { timeout: 15000 });
-    assert.equal(await page.locator('#newTask').count(), 0, '建好了表单就收起');
+    await page.waitForSelector('#projModal');
+    await page.fill('#pmName', '双十二');
+    await page.fill('#pmBrief', '双十二大促准备');
+    await page.click('#pmSave');
+    await page.waitForFunction(() => !document.querySelector('#projModal') && [...document.querySelectorAll('#convs .sproj .sprojb .t')].some((x) => x.textContent === '双十二'), null, { timeout: 15000 });
+    // 在「双十二」项目里点 + 直接建第一个任务
+    const s12 = page.locator('#convs .sproj', { hasText: '双十二' });
+    assert.equal(await s12.locator('.sprojempty-btn').count(), 1, '空项目里有直接新建任务入口');
+    await s12.locator('.sprojadd').click();
+    await page.waitForFunction(() => { const p = [...document.querySelectorAll('#convs .sproj')].find((x) => (x.querySelector('.sprojb .t') || {}).textContent === '双十二'); return p && p.querySelector('.conv.task.on .t') && p.querySelector('.conv.task.on .t').textContent === '新建'; }, null, { timeout: 15000 });
     assert.equal(await page.evaluate(() => document.body.dataset.kind), '', '打开的就是这个新任务');
-    // 再开一个：直接选已有的项目
-    await page.click('#secAddTask');
-    await page.locator('#newTask .ntp', { hasText: '双十二' }).click();
-    await page.click('#ntGo');
+    assert.equal(await page.locator('#under').isVisible(), true, '项目任务里保留多 AI 参与开关');
+    assert.ok((await page.locator('#under .part').first().innerText()).trim().length > 0, '任务里的参与队友显示角色名');
+    // 再点一次项目里的 +，建第二个任务
+    await s12.locator('.sprojadd').click();
     await page.waitForFunction(() => { const p = [...document.querySelectorAll('#convs .sproj')].find((x) => (x.querySelector('.sprojb .t') || {}).textContent === '双十二'); return p && p.querySelectorAll('.conv.task').length === 2; }, null, { timeout: 15000 });
-    // 没起名字的先叫"新建"
-    assert.equal(await page.locator('#convs .conv.task.on .t').innerText(), '新建');
     // 收起一个项目；「新建」固定排在最后
     const names = await page.evaluate(() => [...document.querySelectorAll('#convs .sproj .sprojb .t')].map((x) => x.textContent));
     assert.equal(names[names.length - 1], '新建');
-    await page.locator('#convs .sproj', { hasText: '双十二' }).locator('.sprojb').click();
-    assert.equal(await page.locator('#convs .sproj', { hasText: '双十二' }).locator('.conv.task').count(), 0);
-    await page.locator('#convs .sproj', { hasText: '双十二' }).locator('.sprojb').click();
-    // 取消不建
+    await s12.locator('.sprojb').click();
+    assert.equal(await s12.locator('.conv.task').count(), 0);
+    await s12.locator('.sprojb').click();
+    // 取消不建项目
     await page.click('#secAddTask');
-    await page.click('#ntCancel');
-    assert.equal(await page.locator('#newTask').count(), 0);
+    await page.waitForSelector('#projModal');
+    await page.click('#pmCancel');
+    assert.equal(await page.locator('#projModal').count(), 0);
   });
 
-  it('聊天模式：侧栏最上面是主脑，下面是群聊和队友；点队友进私聊；"+"里能建群', async () => {
+  it('聊天模式：侧栏最上面是主脑，下面是队友和项目；点队友进私聊；"+"里能建项目', async () => {
     await page.click('#hubCard');
     await page.waitForFunction(() => document.body.dataset.kind === 'hub');
     assert.equal(await $text('#title'), 'Hola');
     if (!WEB) assert.match(await $text('#tSub'), /主脑 · 现在用/);
     assert.equal(await page.locator('#hubAv .av-brand').count(), 1, '主脑头像是 PRISM 光学徽标');
-    assert.ok(await page.locator('.conv.grp').count() >= 1, '有全员讨论组');
+    if (WEB) {
+      assert.equal(await page.locator('[data-sec="groups"]').count(), 0, '6.0.2 精简掉冗余的「群聊」段');
+      assert.equal(await page.locator('#meetBtn').isHidden(), false, '主脑私聊可直接拉群讨论');
+      assert.equal(await page.locator('#under').isHidden(), true, '主脑输入框下不出现选 AI 按钮');
+    } else {
+      assert.ok(await page.locator('.conv.grp').count() >= 1, '老页面有全员讨论组');
+    }
     await page.locator('.conv.mate').first().click();
     await page.waitForFunction(() => document.body.dataset.kind === 'dm');
     assert.match(await page.locator('#input').getAttribute('placeholder'), WEB ? /^(输入消息…|跟 .+ 说…)$/ : /直接找/);
-    await page.click('#newConv');
-    await page.click('#newGroup');
-    await page.waitForSelector('#groupDlg[open]');
-    await page.evaluate(() => { const i = document.querySelectorAll('#gPick input'); i[1].checked = true; i[2].checked = true; });
-    await page.fill('#gName', '界面测试群');
-    await page.click('#gSave');
-    await page.waitForFunction(() => document.body.dataset.kind === 'group' && /界面测试群/.test(document.querySelector('#title').textContent), null, { timeout: 10000 });
-    assert.equal(await page.locator('.conv.grp', { hasText: '界面测试群' }).count(), 1);
-    // 老页面（/classic）没跟着 5.1 改这个按钮，只在新页面上查
-    if (WEB) assert.equal(await page.locator('#meetBtn').isHidden(), false, '5.1：群里直接发是交给人干活，要开会点"开会讨论"');
+    if (WEB) {
+      assert.equal(await page.locator('#meetBtn').isHidden(), true, '一对一私聊不显示开会按钮');
+      assert.equal(await page.locator('#under').isHidden(), true, '队友私聊输入框下不出现选 AI 按钮');
+      await page.click('#newConv');
+      assert.equal(await page.locator('#newGroup').count(), 0, '"+"菜单里不再出现新建群聊');
+      await page.click('#newProject');
+      await page.waitForSelector('#projModal');
+      await page.click('#pmCancel');
+    } else {
+      await page.click('#newConv');
+      await page.click('#newGroup');
+      await page.waitForSelector('#groupDlg[open]');
+      await page.evaluate(() => { const i = document.querySelectorAll('#gPick input'); i[1].checked = true; i[2].checked = true; });
+      await page.fill('#gName', '界面测试群');
+      await page.click('#gSave');
+      await page.waitForFunction(() => document.body.dataset.kind === 'group' && /界面测试群/.test(document.querySelector('#title').textContent), null, { timeout: 10000 });
+      assert.equal(await page.locator('.conv.grp', { hasText: '界面测试群' }).count(), 1);
+    }
   });
 
   it('队友列表：不用的自定义队友能直接删掉（内置的不能删）', async () => {

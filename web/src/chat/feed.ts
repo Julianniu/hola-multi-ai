@@ -469,7 +469,8 @@ export function updateTyping() {
   const keep = nearBottom();
   if (f.lastElementChild !== box) f.appendChild(box);
   const names = ids.map((id) => (isMain(id) ? '<b class="mname">' + esc(mainName()) + '</b>' : esc(nameOf(id))));
-  const html = `<span class="dots"><i></i><i></i><i></i></span><span data-raw>${names.slice(0, 3).join('、')}${names.length > 3 ? ' …' : ''}</span> <span>${EN() ? (names.length > 1 ? 'are typing…' : 'is typing…') : '正在输入…'}</span>`;
+  const html = `<span class="dots"><i></i><i></i><i></i></span><span data-raw>${names.slice(0, 3).join('、')}${names.length > 3 ? ' …' : ''}</span>`;
+  box.setAttribute('aria-label', `${ids.map((id) => (isMain(id) ? mainName() : nameOf(id))).slice(0, 3).join('、')} ${EN() ? 'typing' : '正在输入'}`);
   if (box.dataset.k !== html) { box.innerHTML = html; box.dataset.k = html; }
   box.hidden = false;
   if (keep) scrollDown();

@@ -47,6 +47,7 @@ function convMenu(btn, c){
 }
 let editingProj=null, projMoveConv=null;
 function openProject(p, moveConv){
+  if (typeof window.__holaOpenProject === 'function') { window.__holaOpenProject(p || null, moveConv || null); return; }
   editingProj=p||null; projMoveConv=moveConv||null;
   $('#pTitle').textContent=p?'编辑项目':'新建项目';
   $('#pName').value=p?p.name:''; $('#pBrief').value=p?p.brief||'':'';

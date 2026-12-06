@@ -2,7 +2,7 @@
 // 网页结构、id、class 和老页面（public/index.html + app.js）一模一样：样式（app.css）、自动测试、英文词典都能直接用
 import { UpdatePill } from '../ui/UpdatePill.tsx';
 import { MacTraffic, hasCustomMacTraffic } from '../ui/MacTraffic.tsx';
-import { P, usePrism } from '../prism.ts';
+import { P, usePrism, toggleIsland } from '../prism.ts';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { post, type Json } from '../api.ts';
 import { useStore, S } from '../store.ts';
@@ -14,6 +14,7 @@ import { SideSearch, SearchResults, useSearchOk } from './Search.tsx';
 import { WORD_BOX } from '../ui/wordmark.ts';
 import { RoutinesButton } from './Routines.tsx';
 import { MailDialog } from './Mail.tsx';
+import { ProjectModal, type ProjectModalReq } from './ProjectModal.tsx';
 import { L } from './legacy/port.ts';
 import { LibHost, DrawerHost, AsksHost } from './islands.tsx';
 import {
@@ -69,13 +70,31 @@ export function ChatSide({ modes }: { modes: ReactNode }) {
   const gtasks = useChat((s) => s.tasks);
   const [shut, setShut] = useState<Record<string, boolean>>(() => { try { return JSON.parse(store.get(SHUT_KEY) || '{}') || {}; } catch (_) { return {}; } });
   const toggle = (k: string, v?: boolean) => setShut((o) => { const n = { ...o, [k]: v == null ? !o[k] : v }; store.set(SHUT_KEY, JSON.stringify(n)); return n; });
-  // 新开任务：必须选一个项目（不选就是「新建」）
-  const [adding, setAdding] = useState(false);
-  const [pick, setPick] = useState('pnew');
-  const [ntName, setNtName] = useState('');
-  const [ntProj, setNtProj] = useState('');
-  const startAdd = () => { setPick('pnew'); setNtName(''); setNtProj(''); setAdding(true); toggle('tasks', false); setTimeout(() => { const i = document.getElementById('ntName'); if (i) { i.scrollIntoView({ block: 'nearest' }); i.focus(); } }, 0); };
-  const createTask = () => { const o: Json = { title: ntName.trim(), ...(ntProj.trim() ? { projectName: ntProj.trim() } : { project: pick }) }; setAdding(false); go(() => { A.newTask(o).then((pj) => { if (pj) toggle('p:' + pj, false); document.getElementById('input')?.focus(); }); }); };
+  // 6.0 AGY 风格项目优先逻辑：点「项目 +」弹窗建项目（可绑定本地文件夹），任务直接在各项目行点 + 创建
+  const [projModal, setProjModal] = useState<ProjectModalReq | null>(null);
+  const openProjModal = (proj: Json | null = null, moveConv: string | null = null) => {
+    toggle('tasks', false);
+    setProjModal({ proj, moveConv });
+  };
+  const createTaskIn = (projectId: string) => {
+    toggle('tasks', false);
+    toggle('p:' + projectId, false);
+    go(() => {
+      A.newTask({ project: projectId }).then((pj) => {
+        if (pj) toggle('p:' + pj, false);
+        document.getElementById('input')?.focus();
+      });
+    });
+  };
+  const quickTask = () => {
+    const curConv = convs.find((c) => c.id === cur);
+    const targetProj = curConv && !curConv.kind && curConv.project ? String(curConv.project) : 'pnew';
+    createTaskIn(targetProj);
+  };
+  useEffect(() => {
+    (window as any).__holaOpenProject = (p: Json | null, moveConv?: string | null) => openProjModal(p || null, moveConv || null);
+    return () => { delete (window as any).__holaOpenProject; };
+  }, []);
   useEffect(() => {
     const close = (e: MouseEvent) => {
       const t = e.target as Element;
@@ -100,10 +119,11 @@ export function ChatSide({ modes }: { modes: ReactNode }) {
   // 消息：飞书助手 / 钉钉助手（连上才有）
   const msgs = convs.filter((c) => c.kind === 'hub' && c.channel).sort((a, b) => tsOf(b) - tsOf(a));
   const mateRows = mates.map((m) => { const c = dms.get(m.id); return { ts: lastTs(c), c, m }; }).sort(byTs);
-  const groups = convs.filter((c) => c.kind === 'group').sort((a, b) => tsOf(b) - tsOf(a));
-  // 任务：自己开的（以前叫经典对话）+ 主脑派出去的，按项目归拢；项目按最近动过的排，「新建」固定在最后
-  const taskItems = [...convs.filter((c) => !c.kind).map((c) => ({ ts: tsOf(c), project: c.project || 'pnew', c: c as Json | null, g: null as Json | null })),
-    ...gtasks.map((g) => ({ ts: (g.last && g.last.ts) || g.updated || 0, project: g.project || 'pnew', c: null as Json | null, g: g as Json | null }))];
+  // 项目与任务：6.0 精简掉独立的「群聊」段；自己开的任务 + 主脑派出去的活 + 历史里有记录的旧自建群，统一按项目归拢；「新建」固定在最后
+  const taskItems = [
+    ...convs.filter((c) => !c.kind || (c.kind === 'group' && !c.standing && c.last)).map((c) => ({ ts: tsOf(c), project: c.project || 'pnew', c: c as Json | null, g: null as Json | null })),
+    ...gtasks.map((g) => ({ ts: (g.last && g.last.ts) || g.updated || 0, project: g.project || 'pnew', c: null as Json | null, g: g as Json | null })),
+  ];
   const plist = projects.some((p) => p.id === 'pnew') ? projects : [...projects, { id: 'pnew', name: '新建', fixed: true }];
   const projRows = plist.map((p) => { const items = taskItems.filter((x) => x.project === p.id).sort(byTs); return { p, items, ts: items.length ? items[0].ts : p.createdAt || 0 }; })
     .filter((x) => x.items.length || !x.p.fixed).sort((a, b) => (a.p.fixed ? 1 : 0) - (b.p.fixed ? 1 : 0) || b.ts - a.ts);
@@ -115,16 +135,6 @@ export function ChatSide({ modes }: { modes: ReactNode }) {
       <span className="cm">
         <span className="cl"><span className="t">{assistName(c.channel)}</span><span className={'prism-sdot' + ((c.waiting || 0) > 0 ? ' amber' : unread(c) ? ' ok' : '')} aria-hidden="true" /></span>
       </span>
-    </div>
-  );
-  const groupRow = (c: Json) => c.kind === 'hub' ? assistRow(c) : (
-    <div key={'g' + c.id} className={'conv grp' + (c.id === cur ? ' on' : '')} data-id={c.id} role="button" tabIndex={0}
-      onClick={(e) => { if ((e.target as Element).closest('[data-menu]')) return; go(() => A.openConv(c.id)); }} onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) A.openConv(c.id); }}>
-      <Av size={24} n={grpN(c)} busy={!!c.running} />
-      <span className="cm">
-        <span className="cl"><span className="t" data-raw>{c.title}</span>{c.running || unread(c) ? <span className={'prism-sdot' + (c.running ? ' run' : ' amber')} aria-hidden="true" /> : null}</span>
-      </span>
-      {c.standing ? null : <button className="x" data-menu title={tz('更多')} aria-label={tz('更多')} onClick={(e) => { e.stopPropagation(); L.convMenu(e.currentTarget, c); }}><Ic id="i-dots" style={{ width: 15, height: 15 }} /></button>}
     </div>
   );
   const mateRow = (m: Json, c: Json | undefined) => {
@@ -169,18 +179,8 @@ export function ChatSide({ modes }: { modes: ReactNode }) {
     </section>
   );
   const addBtn = (id: string, label: string, fn: () => void) => <button type="button" className="secadd" id={id} title={tz(label)} aria-label={tz(label)} onClick={fn}><Ic id="i-plus" style={{ width: 15, height: 15 }} /></button>;
-  const newTaskForm = adding ? (
-    <div className="newtask" id="newTask" onKeyDown={(e) => { if (e.key === 'Enter' && (e.target as Element).tagName === 'INPUT' && !e.nativeEvent.isComposing) { e.preventDefault(); createTask(); } if (e.key === 'Escape') { e.stopPropagation(); setAdding(false); } }}>
-      <label htmlFor="ntName"><T>任务叫什么（可以不填）</T></label>
-      <input id="ntName" value={ntName} maxLength={40} placeholder={tz('不填就先叫「新建」')} autoComplete="off" onChange={(e) => setNtName(e.target.value)} />
-      <label><T>放进哪个项目（必须选一个）</T></label>
-      <div className="ntps">{plist.map((p) => <button type="button" key={p.id} className={'ntp' + (!ntProj.trim() && pick === p.id ? ' on' : '')} data-p={p.id} data-raw={p.fixed ? undefined : ''} onClick={() => { setPick(p.id); setNtProj(''); }}>{p.fixed ? tz('新建') : p.name}</button>)}</div>
-      <input id="ntProj" value={ntProj} maxLength={40} placeholder={tz('或者写一个新项目的名字')} autoComplete="off" onChange={(e) => setNtProj(e.target.value)} />
-      <div className="ntgo"><button type="button" className="btn small" id="ntCancel" onClick={() => setAdding(false)}><T>取消</T></button><button type="button" className="btn pri small" id="ntGo" onClick={createTask}><T>开始</T></button></div>
-    </div>
-  ) : null;
   const ava = profile.avatar ? { backgroundImage: `url('${profile.avatar}')` } : undefined;
-  const islOn = usePrism((s) => s.islandVisible);
+  const islOn = usePrism((s) => s.nativeIsland || s.islandVisible);
   return (
     <>
       {searching && canSearch ? <SideSearch q={q} setQ={setQ} close={() => setSearching(false)} /> : (
@@ -188,13 +188,13 @@ export function ChatSide({ modes }: { modes: ReactNode }) {
           {hasCustomMacTraffic() ? <MacTraffic /> : <svg className="word" viewBox={WORD_BOX} role="img" aria-label="HolaBot"><use href="#hola-word" /></svg>}
           <button className="build" id="buildTag" hidden /><span className="sp" />
           {canSearch ? <button className="ibtn" id="searchBtn" title={tz('搜索')} data-tip={tz('搜索 / 命令台 (⌘ K)')} aria-label={tz('搜索')} onClick={() => setSearching(true)}><Svg id="p-search" /></button> : null}
-          <button className="ibtn" id="newConv" title={tz('新建群聊 / 添加队友')} data-tip={tz('新建')} aria-label={tz('新建')} aria-haspopup="menu" onClick={(e) => { e.stopPropagation(); setMenu((m) => (m === 'plus' ? '' : 'plus')); }}><Ic id="i-plus" /></button>
+          <button className="ibtn" id="newConv" title={tz('新建项目 / 添加队友')} data-tip={tz('新建')} aria-label={tz('新建')} aria-haspopup="menu" onClick={(e) => { e.stopPropagation(); setMenu((m) => (m === 'plus' ? '' : 'plus')); }}><Ic id="i-plus" /></button>
         </div>
       )}
       <div className="popmenu" id="plusMenu" role="menu" hidden={menu !== 'plus'}>
-        <button type="button" role="menuitem" id="newGroup" onClick={() => { setMenu(''); L.openGroupDlg(null); }}><Ic id="i-users" /><span><T>新建群聊</T></span></button>
+        <button type="button" role="menuitem" id="newProject" onClick={() => { setMenu(''); openProjModal(null); }}><Ic id="i-folder" /><span><T>新建项目</T></span></button>
         <button type="button" role="menuitem" id="addMate" onClick={() => { setMenu(''); L.openMember(null); }}><Ic id="i-plus" /><span><T>添加队友</T></span></button>
-        <button type="button" role="menuitem" id="newClassic" onClick={() => { setMenu(''); startAdd(); }}><Ic id="i-new" /><span><T>新任务</T></span></button>
+        <button type="button" role="menuitem" id="newClassic" onClick={() => { setMenu(''); quickTask(); }}><Ic id="i-new" /><span><T>新任务</T></span></button>
       </div>
       <div className="hubwrap">
         <button className={'hubcard' + (hc && hc.id === cur ? ' on' : '') + (hc && unread(hc) && !wait ? ' unread' : '') + (mainOff ? ' off' : '')} id="hubCard" type="button" title={mainOff ? tz(member(mainId()).problem || '不在线') : undefined} onClick={() => go(() => { A.openHub(); })}>
@@ -209,14 +209,36 @@ export function ChatSide({ modes }: { modes: ReactNode }) {
       <div className="convs" id="convs" hidden={!!(q.trim() && searching)}>
         {msgs.length ? sec('msg', '消息', msgs.length, msgs.some((c) => unread(c) || (c.waiting || 0) > 0), null, msgs.map((c) => assistRow(c))) : null}
         {sec('mates', '队友', mateRows.length, mateRows.some((r) => unread(r.c)), addBtn('secAddMate', '添加队友', () => L.openMember(null)), mateRows.map((r) => mateRow(r.m, r.c)))}
-        {sec('groups', '群聊', groups.length, groups.some((c) => unread(c)), addBtn('secAddGroup', '新建群聊', () => L.openGroupDlg(null)), groups.map((c) => groupRow(c)))}
-        {sec('tasks', '任务', taskItems.length, taskItems.some((x) => x.c && unread(x.c)), addBtn('secAddTask', '新开一个任务', () => (adding ? setAdding(false) : startAdd())), <>
-          {newTaskForm}
+        {sec('tasks', '项目', taskItems.length, taskItems.some((x) => x.c && unread(x.c)), addBtn('secAddTask', '新建项目', () => openProjModal(null)), <>
           {projRows.map(({ p, items }) => { const k = 'p:' + p.id, off = !!shut[k]; return (
             <div key={p.id} className={'sproj' + (off ? ' shut' : '')} data-proj={p.id}>
-              <div className="sprojh"><button type="button" className="sprojb" aria-expanded={!off} onClick={() => toggle(k)}><Chev /><Ic id="i-folder" style={{ width: 15, height: 15 }} />{p.fixed ? <span className="t">{tz('新建')}</span> : <span className="t" data-raw>{p.name}</span>}<em className="secn">{items.length}</em>{off && items.some((x) => x.c && unread(x.c)) ? <i className="udot" /> : null}</button>
-                {p.fixed ? null : <button type="button" className="x" title={tz('编辑项目')} aria-label={tz('编辑项目')} onClick={() => L.openProject(p)}><Ic id="i-dots" style={{ width: 15, height: 15 }} /></button>}</div>
-              {off ? null : <div className="secrows">{items.length ? items.map((x) => (x.c ? taskRow(x.c) : gtaskRow(x.g!))) : <div className="sprojempty"><T>还没有任务</T></div>}</div>}
+              <div className="sprojh">
+                <button type="button" className="sprojb" aria-expanded={!off} title={p.folder ? `${p.name} · ${p.folder}` : undefined} onClick={() => toggle(k)}>
+                  <Chev />
+                  <Ic id="i-folder" style={{ width: 15, height: 15 }} />
+                  {p.fixed ? <span className="t">{tz('新建')}</span> : <span className="t" data-raw>{p.name}</span>}
+                  <em className="secn">{items.length}</em>
+                  {off && items.some((x) => x.c && unread(x.c)) ? <i className="udot" /> : null}
+                </button>
+                <button type="button" className="sprojadd" data-add-task={p.id} title={tz('在这个项目里新建任务')} aria-label={tz('在这个项目里新建任务')} onClick={(e) => { e.stopPropagation(); createTaskIn(p.id); }}>
+                  <Ic id="i-plus" style={{ width: 14, height: 14 }} />
+                </button>
+                {p.fixed ? null : (
+                  <button type="button" className="x" title={tz('编辑项目')} aria-label={tz('编辑项目')} onClick={(e) => { e.stopPropagation(); openProjModal(p); }}>
+                    <Ic id="i-dots" style={{ width: 15, height: 15 }} />
+                  </button>
+                )}
+              </div>
+              {off ? null : (
+                <div className="secrows">
+                  {items.length ? items.map((x) => (x.c ? taskRow(x.c) : gtaskRow(x.g!))) : (
+                    <button type="button" className="sprojempty-btn" data-add-task-empty={p.id} onClick={() => createTaskIn(p.id)}>
+                      <Ic id="i-plus" style={{ width: 13, height: 13 }} />
+                      <span><T>新建任务</T></span>
+                    </button>
+                  )}
+                </div>
+              )}
             </div>
           ); })}
         </>)}
@@ -230,7 +252,7 @@ export function ChatSide({ modes }: { modes: ReactNode }) {
           </button>
         </div>
         <div className="sbot-group">
-          <button className={'prism-uicon' + (islOn ? ' on' : '')} id="prismIslandBtn" type="button" data-tip={tz('伴生灵动岛')} aria-label={tz('伴生灵动岛')} onClick={() => P().set({ islandVisible: !islOn, islandOpen: !islOn })}>
+          <button className={'prism-uicon' + (islOn ? ' on' : '')} id="prismIslandBtn" type="button" data-tip={tz(islOn ? '关闭桌面灵动岛' : '开启桌面灵动岛')} aria-label={tz(islOn ? '关闭桌面灵动岛' : '开启桌面灵动岛')} aria-pressed={islOn} onClick={toggleIsland}>
             <svg className="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="8" width="16" height="8" rx="4" /><circle cx="9" cy="12" r="1.2" fill="currentColor" stroke="none" /><path d="M13 12h3.5" /></svg>
           </button>
           <button className="prism-uicon" id="prismThemeBtn" type="button" data-tip={tz('切换深浅色')} aria-label={tz('切换深浅色')} onClick={toggleTheme}><Svg id="p-moon" /></button>
@@ -252,6 +274,13 @@ export function ChatSide({ modes }: { modes: ReactNode }) {
         </div>
       </nav>
       {mailOpen ? <MailDialog close={() => setMailOpen(false)} /> : null}
+      {projModal ? (
+        <ProjectModal
+          req={projModal}
+          close={() => setProjModal(null)}
+          onSaved={(id) => { toggle('tasks', false); toggle('p:' + id, false); }}
+        />
+      ) : null}
     </>
   );
 }
@@ -309,39 +338,6 @@ function FilesPanel({ close, hooks }: { close: () => void; hooks: Parameters<typ
       </div>
     </div>
   );
-}
-
-// ---------------------------------------------------------------- 顶栏头像位置的团队水银（群、经典对话）
-// 5.1.12 顶栏"在线 / 谁在干活"那颗胶囊去掉了，水银挪到标题左边的头像里：每位参与的队友一滴；
-// 开会时参会的几滴融了又分，写结论时、得出共识后 12 秒融成一滩（和原来 Merc.lights 一样，老板 v2.0.1 定的）
-function HeadLights({ conv }: { conv: Json }) {
-  useChat((s) => s.ver);
-  const members = useStore((s) => s.members);
-  const cv = useRef<HTMLCanvasElement>(null);
-  const lm = useRef<any>(null);
-  const st = C();
-  const cs = st.convs.find((c) => c.id === conv.id);
-  const working: string[] = (cs && cs.working) || [];
-  const act = activeFor(cs);
-  const inGroup: string[] = conv.kind === 'group' ? (conv.members || act) : [];
-  const list = members.filter((m) => m.enabled && (conv.kind !== 'group' || inGroup.includes(m.id)));
-  useEffect(() => {
-    const M = (window as any).Merc;
-    if (!M || !cv.current) return;
-    if (!lm.current) lm.current = M.lights(cv.current);
-    const ph = cs && cs.phase;
-    let mode = 'idle', timer: any = 0;
-    if (working.length && (ph === 'initial' || ph === 'discuss')) mode = 'meet';
-    else if (working.length && ph === 'conclusion') mode = 'merge';
-    else {
-      const lc = st.conv && [...st.conv.messages].reverse().find((x: Json) => x.reason === 'conclusion');
-      const left = lc && lc.status === 'done' && lc.consensus && lc.endedAt ? 12000 - (Date.now() - lc.endedAt) : 0;
-      if (left > 0) { mode = 'merge'; timer = setTimeout(() => C().set({ ver: C().ver + 1 }), left + 50); }
-    }
-    lm.current.set(list.map((m) => ({ id: m.id, color: m.color, on: !!m.online, join: act.includes(m.id) && (m.role !== 'helper' || conv.kind === 'group') && !!m.online })), mode);
-    return () => clearTimeout(timer);
-  });
-  return <span className="hlights" title={tz(working.length ? '开会中' : '团队')}><canvas id="lightsMerc" ref={cv} aria-hidden="true" /></span>;
 }
 
 // ---------------------------------------------------------------- 主区：顶栏 + 聊天记录 + 输入框
@@ -411,8 +407,8 @@ export function ChatMain() {
   if (k === 'hub' && cv!.channel) { title = assistName(cv!.channel); head = <span className="av appav prism-appav"><img src={'/apps/' + cv!.channel + '.png'} alt="" aria-hidden="true" /></span>; }
   else if (k === 'hub') { title = mainName(); head = null; }
   else if (k === 'dm') { const m = member(cv!.peer); title = m.name; head = <Av id={cv!.peer} size={24} busy={busyOf(cv!.peer)} />; }
-  else if (k === 'group') { head = <HeadLights conv={cv!} />; }
-  else if (conv && !lib) head = <HeadLights conv={conv} />;
+  else if (k === 'group') { head = <Av size={24} n={grpN(cv!)} busy={!!running} />; }
+  else if (conv && !lib) head = null;
   const waitTotal = convs.reduce((n, c) => n + (c.kind ? (c.waiting || 0) : 0), 0);
   const canSend = !!(text.trim() || pending.some((p) => p.done)) && !pending.some((p) => !p.done);
   const grow = () => { const el = input.current; if (!el) return; el.style.height = 'auto'; el.style.height = Math.min(el.scrollHeight, 220) + 'px'; };
@@ -473,12 +469,12 @@ export function ChatMain() {
           <div className="prism-comp-bar">
             <div className="prism-comp-left">
               <button className="ibtn" id="attachBtn" title={tz('添加图片或文件')} data-tip={tz('添加图片或文件')} aria-label={tz('添加图片或文件')} onClick={() => fileIn.current?.click()}><Ic id="i-clip" /></button>
-              <div className="under" id="under">
+              <div className="under" id="under" hidden={k === 'hub' || k === 'dm' || k === 'group'}>
                 {members.filter((m) => m.enabled).map((m) => {
                   const on = act.includes(m.id);
                   return (
                     <button key={m.id} className={'part' + (on ? '' : ' off') + (m.online ? '' : ' down')} style={{ ['--mc' as any]: m.color }} data-part={m.id} data-orb data-tip={m.name + (m.online ? '' : ' · ' + tz('不在线'))} title={tz(on ? '点一下：这次不让 Ta 参与' : '点一下：让 Ta 参与') + (m.online ? '' : tz('（不在线）'))} onClick={() => A.setActive(m.id, enabledMembers().map((x) => x.id))}>
-                      <span className="orb"><svg viewBox="0 0 24 24" aria-hidden="true"><use href={'#v-' + vendorOf(m)} /></svg></span><span>{m.name}</span>{m.role === 'helper' ? <em><T>帮手</T></em> : null}
+                      <span className="orb"><svg viewBox="0 0 24 24" aria-hidden="true"><use href={'#v-' + vendorOf(m)} /></svg></span><span data-raw>{m.name}</span>{m.role === 'helper' ? <em><T>帮手</T></em> : null}
                     </button>
                   );
                 })}

@@ -7,18 +7,38 @@ export const usePrism = create<{
   deckOpen: boolean;
   islandVisible: boolean;
   islandOpen: boolean;
+  nativeIsland: boolean;
   teamSub: 'members' | 'connect';
-  set: (patch: Partial<{ cmdOpen: boolean; deckOpen: boolean; islandVisible: boolean; islandOpen: boolean; teamSub: 'members' | 'connect' }>) => void;
+  set: (patch: Partial<{ cmdOpen: boolean; deckOpen: boolean; islandVisible: boolean; islandOpen: boolean; nativeIsland: boolean; teamSub: 'members' | 'connect' }>) => void;
 }>((set) => ({
   cmdOpen: false,
   deckOpen: false,
   islandVisible: false,
   islandOpen: false,
+  nativeIsland: false,
   teamSub: 'members',
   set: (patch) => set(patch),
 }));
 
 export const P = () => usePrism.getState();
+
+// 外壳 10 起作为桌面灵动岛的总开关（开启 = 后台待命，切出主界面自动生效；关闭 = 彻底销毁窗口、注销快捷键，完全关闭灵动岛功能）
+export function toggleIsland() {
+  const isl = (window as any).holaDesktop?.island;
+  if (isl && typeof isl.set === 'function') {
+    const next = !P().nativeIsland;
+    P().set({ nativeIsland: next });
+    isl.set({ enabled: next }).then((s: any) => {
+      if (s) P().set({ nativeIsland: !!s.enabled });
+      import('./chat/util.ts').then(({ toast }) => {
+        toast(next ? '已开启桌面灵动岛（切出 Hola 后在屏幕顶部生效）' : '已关闭桌面灵动岛');
+      }).catch(() => {});
+    }).catch(() => {});
+    return;
+  }
+  const on = P().islandVisible;
+  P().set({ islandVisible: !on, islandOpen: !on });
+}
 
 const RIM_SEL = '.composer, .setpage, .hcard, .att, .remcard, .askcard, .prism-deck-box, .prism-cmd-box, .prism-island, .prism-decision-pill';
 
@@ -26,6 +46,15 @@ let started = false;
 export function startPrism() {
   if (started) return;
   started = true;
+
+  // 外壳 10：同步原生独立桌面灵动岛开关状态
+  const nativeIsl = (window as any).holaDesktop?.island;
+  if (nativeIsl && typeof nativeIsl.get === 'function') {
+    nativeIsl.get().then((s: any) => { if (s) P().set({ nativeIsland: !!s.enabled }); }).catch(() => {});
+    if (typeof nativeIsl.onState === 'function') {
+      nativeIsl.onState((s: any) => { if (s) P().set({ nativeIsland: !!s.enabled }); });
+    }
+  }
 
   // 1. Tag glass surfaces for 1px pointer caustic rim glow & track cursor passively
   const tag = (root: ParentNode) => {

@@ -24,6 +24,15 @@ async function broadcastInbox() { core.broadcast({ type: 'inbox', inbox: await i
 export async function handleGet(url: URL, json: (o: any, code?: number) => void): Promise<boolean> {
   if (url.pathname === '/api/feishu') { json(await bridge.status(true)); return true; }
   if (url.pathname === '/api/reminders') { json({ reminders: remind.active() }); return true; }
+  if (url.pathname === '/api/alerts') {
+    json({
+      alerts: remind.activeAlerts(),
+      inbox: inbox.recent(),
+      reminders: remind.active(),
+      routines: routines.all().filter((r) => r.status === 'on' && r.next).slice(0, 6),
+    });
+    return true;
+  }
   if (url.pathname === '/api/inbox') { json(await inboxState()); return true; }
   if (url.pathname === '/api/mail') { json(mail.publicState()); return true; }
   // 5.1.4 "动态"面板：Hola 的定时任务和监控、提醒、系统任务计划里队友建的任务
@@ -36,6 +45,14 @@ export async function handlePost(url: URL, json: (o: any, code?: number) => void
   switch (url.pathname) {
     case '/api/presence': bridge.presence(body.active === true); json({ ok: true }); return true;
     case '/api/remind/cancel': { const err = remind.cancel(String(body.id || '')); json(err ? { error: err } : { ok: true }, err ? 400 : 200); return true; }
+    case '/api/alerts/ack': { remind.ackAlert(String(body.id || '')); json({ ok: true, alerts: remind.activeAlerts() }); return true; }
+    case '/api/remind/snooze': {
+      const txt = String(body.text || '').trim();
+      if (!txt) { json({ error: 'empty' }, 400); return true; }
+      const r = remind.snoozeAlert({ id: body.id ? String(body.id) : undefined, text: txt, conv: body.conv ? String(body.conv) : undefined, minutes: Number(body.minutes) || 10, links: Array.isArray(body.links) ? body.links : undefined });
+      json({ ok: true, reminder: { id: r.id, at: r.at, text: r.text }, alerts: remind.activeAlerts() });
+      return true;
+    }
     case '/api/feishu/install': {
       const p = lark.install();
       // 装得慢（要下载），先回话，装好了推一次状态

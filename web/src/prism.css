@@ -919,6 +919,13 @@ body[data-width="full"] #feed { max-width: 100% !important; }
 }
 #feed .remcard .rmi svg.i { width: 14px; height: 14px; }
 #feed .remcard .rmt b { font-size: 12.5px !important; font-weight: 500 !important; color: var(--ink) !important; }
+main#main #typing:not([hidden]) {
+  display: inline-flex !important;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 12px !important;
+  font-size: 12.5px;
+}
 
 /* Signature 1.5px PRISM Spectral Dispersion Edge on Consensus Conclusions */
 #feed .row.concl .bubble > .md,
@@ -1031,40 +1038,46 @@ html[data-theme="dark"] .composer:focus-within {
   color: var(--ink) !important;
 }
 
-/* Sculpted Icon-Only Teammate Circle Tokens Built Inside Composer Bar */
-body[data-kind="hub"] .under,
-body[data-kind="dm"] .under,
-.prism-comp-left .under {
+/* Multi-AI Teammate Participant Pills — ONLY shown in Project Tasks (never in Hub or 1-on-1 DM) */
+body[data-kind="hub"] #under,
+body[data-kind="dm"] #under,
+body[data-kind="group"] #under,
+.prism-comp-left .under[hidden] {
+  display: none !important;
+}
+.prism-comp-left .under:not([hidden]) {
   display: inline-flex !important;
   align-items: center !important;
   margin: 0 !important;
   padding: 0 !important;
   gap: 6px !important;
   max-width: none !important;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
 }
 .under .part {
-  width: 28px !important;
-  height: 28px !important;
-  padding: 0 !important;
-  border-radius: 50% !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 5px !important;
+  width: auto !important;
+  height: 26px !important;
+  padding: 0 10px 0 6px !important;
+  border-radius: 999px !important;
   justify-content: center !important;
   background: var(--g-me) !important;
   color: var(--g-me-ink) !important;
+  font-size: 12px !important;
+  font-weight: 500 !important;
   border: 0.5px solid transparent !important;
-  box-shadow: 0 4px 12px -3px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.18) !important;
+  box-shadow: 0 4px 12px -3px rgba(0, 0, 0, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.16) !important;
   transition: transform 240ms var(--prism-spring), opacity 180ms ease, background 180ms ease !important;
 }
-.under .part > span:not(.orb),
-.under .part > em {
-  display: none !important;
-}
 .under .part .orb {
-  width: 16px !important;
-  height: 16px !important;
+  width: 15px !important;
+  height: 15px !important;
   background: transparent !important;
   box-shadow: none !important;
   color: inherit !important;
+  flex-shrink: 0;
 }
 .under .part .orb svg {
   fill: currentColor !important;
@@ -1077,10 +1090,13 @@ body[data-kind="dm"] .under,
   color: var(--ink3) !important;
   border-color: var(--ring) !important;
   box-shadow: none !important;
-  opacity: 0.78;
+  opacity: 0.72;
 }
-.under .part:hover { transform: translateY(-1.5px) scale(1.06); }
-.under .part:active { transform: scale(0.86); }
+.under .part.off > span:not(.orb) {
+  text-decoration: line-through;
+}
+.under .part:hover { transform: translateY(-1px); }
+.under .part:active { transform: scale(0.95); }
 
 /* Monochrome Sculpted Send Button (pure PRISM ink circle, no hazy silver canvas) */
 #sendBtn.send {
@@ -1730,4 +1746,213 @@ html.m2 dialog input[type=checkbox] {
 .row.interrupted .meta {
   opacity: 0.78;
 }
+
+/* ==================== 13. AGY-STYLE PROJECT MODAL & IN-PROJECT TASK CREATION ==================== */
+.sprojh .sprojadd {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  color: var(--ink3);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  opacity: 0.58;
+  transition: opacity 150ms ease, background 150ms ease, color 150ms ease, transform 180ms var(--prism-spring);
+}
+.sprojh:hover .sprojadd,
+.sprojh .sprojadd:focus-visible { opacity: 1; }
+.sprojh .sprojadd:hover { background: var(--wash); color: var(--ink); }
+.sprojh .sprojadd:active { transform: scale(0.88); }
+
+.sprojempty-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  height: 30px;
+  padding: 0 9px;
+  margin: 1px 0 3px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--ink3);
+  font-size: 12px;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  transition: background 150ms ease, color 150ms ease;
+}
+.sprojempty-btn:hover { background: var(--wash); color: var(--ink); }
+
+.prism-proj-box {
+  position: relative;
+  z-index: 2;
+  width: 460px;
+  max-width: calc(100vw - 32px);
+  border-radius: 24px;
+  padding: 20px 22px 18px;
+  background: var(--float);
+  backdrop-filter: blur(36px) saturate(160%);
+  -webkit-backdrop-filter: blur(36px) saturate(160%);
+  border: 0.5px solid var(--ring);
+  box-shadow: inset 0 1px 0 var(--g-rim), var(--floatSh);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  animation: prismProjIn 220ms var(--prism-spring) both;
+}
+@keyframes prismProjIn {
+  from { opacity: 0; transform: translateY(10px) scale(0.97); }
+  to { opacity: 1; transform: none; }
+}
+.prism-proj-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.prism-proj-head h3 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--ink);
+}
+.prism-proj-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.prism-proj-field label {
+  font-size: 12.5px;
+  font-weight: 550;
+  color: var(--ink2);
+}
+.prism-proj-field input,
+.prism-proj-field textarea {
+  width: 100%;
+  box-sizing: border-box;
+  border-radius: 12px;
+  border: 0.5px solid var(--ring);
+  background: var(--field);
+  color: var(--ink);
+  font: inherit;
+  font-size: 13.5px;
+  padding: 9px 12px;
+  outline: none;
+  resize: vertical;
+  transition: border-color 160ms ease, box-shadow 160ms ease, background 160ms ease;
+}
+.prism-proj-field input:focus,
+.prism-proj-field textarea:focus {
+  border-color: var(--ink);
+  background: var(--paper);
+  box-shadow: 0 0 0 3px var(--wash);
+}
+.prism-proj-adddir {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  width: 100%;
+  height: 42px;
+  border-radius: 13px;
+  border: 1px dashed var(--ring);
+  background: var(--wash);
+  color: var(--ink);
+  font-size: 13.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 160ms ease, border-color 160ms ease, transform 180ms var(--prism-spring);
+}
+.prism-proj-adddir:hover {
+  background: var(--wash2);
+  border-color: var(--ink3);
+}
+.prism-proj-adddir:active { transform: scale(0.99); }
+.prism-proj-adddir .i { width: 15px; height: 15px; }
+
+.prism-proj-dir {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 8px 0 12px;
+  border-radius: 12px;
+  background: var(--wash);
+  border: 0.5px solid var(--ring);
+  color: var(--ink);
+}
+.prism-proj-dir > .i { width: 15px; height: 15px; color: var(--ink2); flex-shrink: 0; }
+.prism-proj-dir .path {
+  flex: 1;
+  min-width: 0;
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--ink2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.prism-proj-dir .link {
+  flex-shrink: 0;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ink);
+  padding: 4px 8px;
+  border-radius: 8px;
+}
+.prism-proj-dir .link:hover { background: var(--wash2); }
+.prism-proj-dir .clear {
+  flex-shrink: 0;
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  display: grid;
+  place-items: center;
+  color: var(--ink3);
+}
+.prism-proj-dir .clear:hover { background: var(--wash2); color: var(--ink); }
+.prism-proj-dir .clear .i { width: 13px; height: 13px; }
+
+.prism-proj-dirin {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.prism-proj-dirin input { flex: 1; }
+
+.prism-proj-err {
+  font-size: 12.5px;
+  color: var(--bad);
+  margin-top: -4px;
+}
+.prism-proj-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 4px;
+}
+.prism-proj-acts {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.prism-proj-foot .btn {
+  height: 34px;
+  padding: 0 16px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 550;
+}
+.prism-proj-foot .btn.pri {
+  background: var(--btn);
+  color: var(--btnTx);
+}
+
 
