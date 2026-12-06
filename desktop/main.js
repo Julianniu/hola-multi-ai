@@ -80,13 +80,13 @@ if (!app.requestSingleInstanceLock()) {
     win = new BrowserWindow({
       width: 1300, height: 880, minWidth: 720, minHeight: 520, title: 'HolaBot', show: false,
       icon: WIN_ICON, autoHideMenuBar: true,
-      // 不用系统自带的标题栏：Windows 保留右上角自定义玻璃胶囊；Mac 隐藏 Electron 原生交通灯（保留原生圆角阴影），由界面左上角自己画 PRISM 风格红黄绿
-      titleBarStyle: 'hidden',
+      // 不用系统自带的标题栏：Windows 只保留右上角的最小化 / 最大化 / 关闭（颜色跟着 Hola 的主题），Mac 保留左上角的原生红黄绿三个按钮
+      titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'hidden',
+      // 外壳 3.0 起 Windows 不再用系统画的窗口按钮：页面在右上角自己画一个玻璃胶囊（最小化 / 最大化 / 关闭），四周的缝一样宽
+      // Mac 顶上不留标题条：原生红黄绿放进侧栏左上角（中心 y≈31），最大化 / 最小化 / 全屏 / 悬停平铺全部走 macOS 原生行为
+      ...(process.platform === 'darwin' ? { trafficLightPosition: { x: 24, y: 24 } } : {}),
       webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, spellcheck: false, backgroundThrottling: !process.env.HOLA_TEST_HIDDEN },
     });
-    if (process.platform === 'darwin' && typeof win.setWindowButtonVisibility === 'function') {
-      win.setWindowButtonVisibility(false);
-    }
     // HOLA_TEST_HIDDEN：自动测试时窗口不弹出来，免得打扰正在用电脑的人
     if (!process.env.HOLA_TEST_HIDDEN) win.once('ready-to-show', () => { win.show(); setTimeout(hideSplash, 150); });
     // 外部网址用系统浏览器打开；Hola 自己的页面（比如"在新窗口打开"预览）开在新窗口里

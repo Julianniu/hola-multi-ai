@@ -175,17 +175,16 @@ describe('桌面版', { skip }, () => {
       assert.ok(Math.abs(r.ctl.mid - r.headerMid) <= 2, `窗口按钮和顶栏对齐 ${JSON.stringify(r)}`);
       assert.deepEqual([r.mainTop, r.sideTop, r.bottomGap, r.rightGap, r.barH], [10, 10, 10, 10, 10], `上下左右的缝一样宽 ${JSON.stringify(r)} ${await page.evaluate(() => JSON.stringify({ cls: document.body.className, kids: [...document.body.children].filter((e) => e.getBoundingClientRect().width > 0).map((e) => (e.id || e.tagName) + ':' + Math.round(e.getBoundingClientRect().left) + '-' + Math.round(e.getBoundingClientRect().right)), root: [...document.querySelector('#root').children].map((e) => (e.id || e.tagName) + ':' + Math.round(e.getBoundingClientRect().left) + '-' + Math.round(e.getBoundingClientRect().right)) }))}`);
     } else {
-      // 6.0 PRISM Mac：顶上不留标题条，四周 10px 的缝；
-      // 隐藏 Electron 原生交通灯，侧栏左上角内置 PRISM 红黄绿（.prism-traffic）、侧栏按钮与主区顶栏在同一水平中线上
+      // 6.0.1 PRISM Mac：顶上不留标题条，四周 10px 的缝；
+      // 使用 Electron 原生红黄绿（trafficLightPosition 24,24，中心 y≈31），绝不叠画自定义 .prism-traffic；
+      // 侧栏按钮与主区顶栏和原生红黄绿在同一水平中线上（y≈31）
       assert.deepEqual([r.mainTop, r.sideTop, r.barH], [10, 10, 10], `Mac：顶上不留标题条 ${JSON.stringify(r)}`);
       const mac = await page.evaluate(() => {
         const b = document.querySelector('#newConv').getBoundingClientRect();
-        const tl = document.querySelector('#side .prism-traffic');
-        const tr = tl && tl.getBoundingClientRect();
-        return { plusMid: Math.round(b.top + b.height / 2), tlButtons: tl ? tl.querySelectorAll('button').length : 0, tlMid: tr ? Math.round(tr.top + tr.height / 2) : null };
+        return { plusMid: Math.round(b.top + b.height / 2), fakeTraffic: document.querySelectorAll('.prism-traffic').length };
       });
-      assert.equal(mac.tlButtons, 3, `Mac：侧栏内置红黄绿三个窗口按钮 ${JSON.stringify(mac)}`);
-      assert.ok(Math.abs(r.headerMid - mac.tlMid) <= 2 && Math.abs(mac.plusMid - mac.tlMid) <= 2, `Mac：顶栏、侧栏按钮和 PRISM 红黄绿对齐 ${JSON.stringify({ ...r, ...mac })}`);
+      assert.equal(mac.fakeTraffic, 0, `Mac：使用原生红黄绿，不能再叠画一套自定义红黄绿 ${JSON.stringify(mac)}`);
+      assert.ok(Math.abs(r.headerMid - 31) <= 2 && Math.abs(mac.plusMid - 31) <= 2, `Mac：顶栏、侧栏按钮和原生红黄绿对齐 ${JSON.stringify({ ...r, ...mac })}`);
     }
     await click('#openSettings');
     await page.waitForSelector('dialog[open]');

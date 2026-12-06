@@ -29,13 +29,6 @@ contextBridge.exposeInMainWorld('holaDesktop', {
     state: () => ipcRenderer.invoke('hola:win-state'),
     onState: (fn) => ipcRenderer.on('hola:win-state', (_, s) => fn(s)),
   } : null,
-  // 6.0 PRISM（macOS）：隐藏原生突兀的 Electron 交通灯，由侧栏左上角 PRISM 红黄绿接管窗口操作
-  macWin: process.platform === 'darwin' ? {
-    close: () => ipcRenderer.send('hola:win', 'close'),
-    minimize: () => ipcRenderer.send('hola:win', 'min'),
-    fullscreen: () => ipcRenderer.send('hola:win', 'full'),
-    toggleMaximize: () => ipcRenderer.send('hola:win', 'max'),
-  } : null,
   updates: {
     check: () => ipcRenderer.invoke('hola:update-check'),
     state: () => ipcRenderer.invoke('hola:update-state'),

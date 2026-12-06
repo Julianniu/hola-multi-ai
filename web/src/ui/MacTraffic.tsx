@@ -1,12 +1,11 @@
-// Hola 6.0.0 · PRISM macOS 集成红黄绿窗口控制（仅 Mac 显示，Windows 保持原样不动）
+// Hola 6.0.1 · macOS 窗口按钮兜底组件：
+// 5.9.x 与 6.0.1+ 全部使用 macOS 原生红黄绿（trafficLightPosition 24,24），绝不叠画第二套按钮；
+// 仅当用户装着 6.0.0 旧壳（隐藏了原生红黄绿并暴露 holaDesktop.macWin）热更新上来时兜底显示一套按钮。
 import { useEffect, useState } from 'react';
-import { P } from '../prism.ts';
 import { useT } from '../store.ts';
 
-export function isMacUI(): boolean {
-  const D = (window as any).holaDesktop;
-  if (D) return D.platform === 'darwin';
-  return /Mac|iPhone|iPad/i.test(navigator.platform || navigator.userAgent || '');
+export function hasCustomMacTraffic(): boolean {
+  return !!(typeof window !== 'undefined' && (window as any).holaDesktop?.macWin);
 }
 
 export function MacTraffic({ className = '' }: { className?: string }) {
@@ -24,31 +23,24 @@ export function MacTraffic({ className = '' }: { className?: string }) {
     };
   }, []);
 
-  if (!isMacUI()) return null;
-
   const mw = (window as any).holaDesktop?.macWin;
+  if (!mw) return null;
 
   const onClose = (e: React.MouseEvent) => {
     e.stopPropagation();
-    if (mw) mw.close();
-    else window.close();
+    mw.close();
   };
 
   const onMin = (e: React.MouseEvent) => {
     e.stopPropagation();
-    if (mw) mw.minimize();
-    else P().set({ islandVisible: true, islandOpen: false });
+    mw.minimize();
   };
 
-  const onFull = (e: React.MouseEvent) => {
+  const onZoom = (e: React.MouseEvent) => {
     e.stopPropagation();
-    if (mw) {
-      if (e.altKey) mw.toggleMaximize();
-      else mw.fullscreen();
-      return;
-    }
-    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
-    else document.documentElement.requestFullscreen?.().catch(() => {});
+    // 6.0.0 旧壳兜底：默认缩放窗口（最大化 / 还原），不进系统全屏黑边，确保最小化和还原始终可用；按住 Option 点击才切换全屏
+    if (e.altKey) mw.fullscreen();
+    else mw.toggleMaximize();
   };
 
   return (
@@ -63,7 +55,7 @@ export function MacTraffic({ className = '' }: { className?: string }) {
       <button type="button" className="prism-tl y" title={t('最小化', 'Minimize')} aria-label={t('最小化', 'Minimize')} onClick={onMin}>
         <svg viewBox="0 0 10 10" aria-hidden="true"><path d="M2.2 5h5.6" /></svg>
       </button>
-      <button type="button" className="prism-tl g" title={t('全屏', 'Full Screen')} aria-label={t('全屏', 'Full Screen')} onClick={onFull}>
+      <button type="button" className="prism-tl g" title={t('最大化 / 还原', 'Zoom')} aria-label={t('最大化 / 还原', 'Zoom')} onClick={onZoom}>
         <svg viewBox="0 0 10 10" aria-hidden="true"><path d="M2.6 5.6V2.6h3M7.4 4.4v3h-3" /></svg>
       </button>
     </div>

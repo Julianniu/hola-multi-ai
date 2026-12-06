@@ -13,7 +13,7 @@ import { lazy, Suspense, useEffect, type ComponentType } from 'react';
 import { WORD_BOX } from './ui/wordmark.ts';
 import { Grip } from './ui/Grip.tsx';
 import { UpdatePill } from './ui/UpdatePill.tsx';
-import { MacTraffic, isMacUI } from './ui/MacTraffic.tsx';
+import { MacTraffic, hasCustomMacTraffic } from './ui/MacTraffic.tsx';
 import { DecisionDeck } from './ui/DecisionDeck.tsx';
 import { PrismIsland } from './ui/PrismIsland.tsx';
 import { CommandPalette } from './ui/CommandPalette.tsx';
@@ -112,7 +112,7 @@ export function App() {
     <>
       <Sprite />
       <aside id="side">
-        <div className="brand">{isMacUI() ? <MacTraffic /> : <svg className="word" viewBox={WORD_BOX} role="img" aria-label="HolaBot"><use href="#hola-word" /></svg>}<span className="sp" />
+        <div className="brand">{hasCustomMacTraffic() ? <MacTraffic /> : <svg className="word" viewBox={WORD_BOX} role="img" aria-label="HolaBot"><use href="#hola-word" /></svg>}<span className="sp" />
           {mode === 'create' ? <button className="ibtn" id="newCanvas" title={t('新画布', 'New canvas')} aria-label={t('新画布', 'New canvas')} onClick={() => newCanvas()}><Icon id="i-plus" /></button> : null}
         </div>
         <Suspense fallback={<SideSkel />}>{mode === 'code' ? <CodeSide /> : <CreateSide />}</Suspense>

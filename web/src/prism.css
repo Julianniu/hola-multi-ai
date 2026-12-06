@@ -320,16 +320,56 @@ body.side-off .prism-traffic.in-head {
 aside#side .brand:has(.prism-traffic) #buildTag {
   display: none !important;
 }
+/* macOS 原生红黄绿（trafficLightPosition: 24,24，中心 y=31）：侧栏和顶栏 42px 高度精确对齐中心 y=31（10+21），无重影、无黑边 */
+body.desktop.os-darwin:not(.own-ctl) {
+  padding-top: 10px !important;
+}
+body.desktop.os-darwin #dragbar {
+  height: 10px !important;
+  background: transparent !important;
+}
+body.desktop.os-darwin #dragbar::after {
+  display: none !important;
+}
 body.os-darwin #side .brand {
   display: flex !important;
   align-items: center !important;
-  height: 48px !important;
-  min-height: 48px !important;
-  padding: 0 10px 0 15px !important;
+  height: 42px !important;
+  min-height: 42px !important;
+  padding: 0 10px 0 82px !important;
   -webkit-app-region: drag;
 }
+body.os-darwin #side .brand:has(.prism-traffic) {
+  padding-left: 15px !important;
+}
+body.os-darwin #side .brand > .word {
+  display: none !important;
+}
+body.os-darwin #side .csearch.top {
+  margin: 4px 8px 8px 78px !important;
+  height: 34px !important;
+}
+body.os-darwin main#main > header {
+  min-height: 42px !important;
+  height: 42px !important;
+}
+body.os-darwin .split .sph {
+  min-height: 42px !important;
+  height: 42px !important;
+}
 body.os-darwin.side-off main#main > header {
+  padding-left: 88px !important;
+}
+body.os-darwin.side-off main#main > header:has(.prism-traffic) {
   padding-left: 14px !important;
+}
+body.os-darwin.side-off .setnav {
+  padding-top: 46px !important;
+}
+@media (max-width: 760px) {
+  body.os-darwin main#main > header {
+    padding-left: 88px !important;
+  }
 }
 body.own-ctl .winctl {
   top: 17px !important;
