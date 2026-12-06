@@ -501,10 +501,11 @@ function drawAsks() {
   const keep = nearBottom();
   if (!box) { box = document.createElement('div'); box.id = 'askCards'; box.className = 'askcards enter'; box.addEventListener('animationend', () => box!.classList.remove('enter'), { once: true }); }
   const k = mine.map((a) => a.id).join(',');
-  if (box.dataset.k !== k) { box.innerHTML = mine.map(askHTML).join(''); box.dataset.k = k; }
+  const changed = box.dataset.k !== k;
+  if (changed) { box.innerHTML = mine.map(askHTML).join(''); box.dataset.k = k; }
   const ty = f.querySelector(':scope > #typing');
   if (ty) { if (box.nextElementSibling !== ty) f.insertBefore(box, ty); } else if (f.lastElementChild !== box) f.appendChild(box);
-  if (keep) scrollDown();
+  if (keep || changed) scrollDown();
 }
 export function addStep(id: string, item: Json, conv?: string) {
   const st = C();

@@ -331,6 +331,12 @@ body.os-darwin #side .brand {
 body.os-darwin.side-off main#main > header {
   padding-left: 14px !important;
 }
+body.own-ctl .winctl {
+  top: 17px !important;
+}
+body.own-ctl .setdone {
+  top: 7px !important;
+}
 body.own-ctl main#main > header {
   padding-right: 140px !important;
 }
@@ -880,6 +886,9 @@ body[data-width="full"] #feed { max-width: 100% !important; }
   pointer-events: none;
 }
 .composer-wrap > * { pointer-events: auto; }
+#bAsks:not(:empty) + .composer-wrap {
+  margin-top: 0 !important;
+}
 .composer {
   max-width: 700px !important;
   margin: 0 auto !important;
