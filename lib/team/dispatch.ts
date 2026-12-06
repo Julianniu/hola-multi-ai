@@ -208,8 +208,8 @@ export function answerPlan(c, msgId, go) {
   m.plan.status = go ? 'approved' : 'cancelled';
   m.plan.at = Date.now();
   update(c, m);
-  if (!go) { setPlan(c, null); sys(c, T('老板没有开工，这份分工先放着。', "You didn't start this plan; it's on hold.")); return null; }
-  if (c.kind === 'hub') { setPlan(c, null); hubPlanGo(c, m); return null; }
+  if (!go) { setPlan(c, null); sys(c, T('老板没有开工，这份分工先放着。', "You didn't start this plan; it's on hold.")); broadcastState(c); return null; }
+  if (c.kind === 'hub') { setPlan(c, null); broadcastState(c); hubPlanGo(c, m); return null; }
   setPlan(c, { status: 'approved', msg: m.id, at: Date.now() });
   const r = rt(c);
   for (const s of m.plan.steps) enqueue(c, { type: 'turn', member: s.member, reason: 'handoff', by: m.from, task: s.task });

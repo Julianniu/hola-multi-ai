@@ -161,6 +161,7 @@ export function NativeIsland() {
   const [convs, setConvs] = useState<Json[]>([]);
   const [asks, setAsks] = useState<BrowserAsk[]>([]);
   const [convPending, setConvPending] = useState<PendingItem[]>([]);
+  const [syncSeq, setSyncSeq] = useState(0);
 
   // 新增：定时提醒 / 定时任务强提醒 + 钉钉/飞书快速回复队列 + 即将到来的提醒
   const [alerts, setAlerts] = useState<AlertItem[]>([]);
@@ -274,6 +275,17 @@ export function NativeIsland() {
     document.documentElement.dataset.theme = th;
   }, [env?.theme]);
 
+  // 每次离开主界面切回灵动岛时（mainFocused: true -> false）主动同步一次后台最新待办/提醒，绝不残留主界面已完成的决策
+  const prevMainFocused = useRef<boolean | null>(null);
+  useEffect(() => {
+    if (!env) return;
+    if (prevMainFocused.current === true && !env.mainFocused) {
+      hydrateAlerts();
+      setSyncSeq((n) => n + 1);
+    }
+    prevMainFocused.current = env.mainFocused;
+  }, [env?.mainFocused]);
+
   // 2. 连接 Hola 后台 SSE 实时事件流（完全独立于主窗口！）
   useEffect(() => {
     const off = onEvent((ev: Json) => {
@@ -359,6 +371,26 @@ export function NativeIsland() {
         case 'msg': {
           const m = ev.msg;
           if (!m) break;
+          // 实时同步主界面已完成的决策 / 开工确认 / 老板新发消息：一经处理立刻从灵动岛移除，绝不卡死
+          if (m.from === 'boss') {
+            setConvPending((prev) => prev.filter((x) => x.conv !== String(ev.conv)));
+          } else {
+            if (m.plan && m.plan.status !== 'proposed') {
+              const pid = `plan:${ev.conv}:${m.id}`;
+              setConvPending((prev) => prev.filter((x) => x.id !== pid));
+            }
+            if (m.decided) {
+              const did = `dec:${ev.conv}:${m.id}`;
+              setConvPending((prev) => prev.filter((x) => x.id !== did));
+            }
+            if ((m.plan && m.plan.status === 'proposed') || (m.awaitDecision && !m.decided)) {
+              setSyncSeq((n) => n + 1);
+            }
+            if (Array.isArray(m.inbox) && m.inbox.length) {
+              const doneIds = new Set(m.inbox.filter((x: Json) => x.status === 'replied' || x.status === 'skipped').map((x: Json) => String(x.id)));
+              if (doneIds.size) setInboxItems((prev) => prev.filter((x) => !doneIds.has(x.id)));
+            }
+          }
           // 灵动岛主动发出的消息：把对应队友的实时回复直接呈现在灵动岛里！
           const cur = replyRef.current;
           const skipReason = m.reason === 'memory' || m.reason === 'skill' || m.reason === 'describe';
@@ -456,28 +488,40 @@ export function NativeIsland() {
         const items: PendingItem[] = [];
         const allChats = full.kind === 'group' && Array.isArray(full.children) ? [full, ...full.children] : [full];
         for (const ch of allChats) {
-          for (const m of (ch.messages || [])) {
-            if (m.plan && m.plan.status === 'proposed') {
-              items.push({
-                kind: 'plan',
-                id: `plan:${ch.id}:${m.id}`,
-                conv: String(ch.id),
-                msgId: String(m.id),
-                title: ch.kind === 'hub' ? mainName : String(ch.title || mainName),
-                steps: Array.isArray(m.plan.steps) ? m.plan.steps : [],
-              });
+          // 严格与后台 pendingPlan / pendingDecision 对齐：从最新消息倒查，遇到老板已说话即止，不把主界面已跳过的旧方案/旧决策翻出来
+          const msgs = ch.messages || [];
+          let sawPlan = false, sawDec = false;
+          for (let i = msgs.length - 1; i >= 0; i--) {
+            const m = msgs[i];
+            if (m.from === 'boss') break;
+            if (!sawPlan && m.plan) {
+              sawPlan = true;
+              if (m.plan.status === 'proposed') {
+                items.push({
+                  kind: 'plan',
+                  id: `plan:${ch.id}:${m.id}`,
+                  conv: String(ch.id),
+                  msgId: String(m.id),
+                  title: ch.kind === 'hub' ? mainName : String(ch.title || mainName),
+                  steps: Array.isArray(m.plan.steps) ? m.plan.steps : [],
+                });
+              }
             }
-            if (m.awaitDecision && !m.decided && Array.isArray(m.options) && m.options.length > 0) {
-              items.push({
-                kind: 'decision',
-                id: `dec:${ch.id}:${m.id}`,
-                conv: String(ch.id),
-                msgId: String(m.id),
-                title: ch.kind === 'hub' ? mainName : String(ch.title || mainName),
-                summary: String(m.text || '').replace(/[#*_`>\n]+/g, ' ').trim().slice(0, 90),
-                options: m.options.map((o: Json) => ({ key: String(o.key), text: String(o.text || '') })),
-              });
+            if (!sawDec && (m.reason === 'conclusion' || m.awaitDecision)) {
+              sawDec = true;
+              if (m.awaitDecision && !m.decided && Array.isArray(m.options) && m.options.length > 0) {
+                items.push({
+                  kind: 'decision',
+                  id: `dec:${ch.id}:${m.id}`,
+                  conv: String(ch.id),
+                  msgId: String(m.id),
+                  title: ch.kind === 'hub' ? mainName : String(ch.title || mainName),
+                  summary: String(m.text || '').replace(/[#*_`>\n]+/g, ' ').trim().slice(0, 90),
+                  options: m.options.map((o: Json) => ({ key: String(o.key), text: String(o.text || '') })),
+                });
+              }
             }
+            if (sawPlan && sawDec) break;
           }
         }
         return items;
@@ -486,7 +530,7 @@ export function NativeIsland() {
       if (!cancelled) setConvPending(nested.flat());
     });
     return () => { cancelled = true; };
-  }, [waitingKey, mainName]);
+  }, [waitingKey, mainName, syncSeq]);
 
   // 合并待老板拍板 / 授权项
   const pendingItems: PendingItem[] = useMemo(() => {
@@ -793,17 +837,24 @@ export function NativeIsland() {
 
   async function answerPlan(conv: string, msgId: string, go: boolean) {
     setBusyAction(msgId);
+    const pid = `plan:${conv}:${msgId}`;
     try {
-      await post('plan', { conv, msg: msgId, action: go ? 'go' : 'no' });
-      showToast(go ? t('已开工', 'Started') : t('已暂缓', 'Skipped'));
+      const j = await post('plan', { conv, msg: msgId, action: go ? 'go' : 'no' });
+      // 无论成功还是后台提示“已经处理过了”，都立即从灵动岛移除该卡片，绝不卡死
+      setConvPending((prev) => prev.filter((x) => x.id !== pid));
+      setSyncSeq((n) => n + 1);
+      showToast(j && j.error ? String(j.error) : (go ? t('已开工', 'Started') : t('已暂缓', 'Skipped')));
     } finally { setBusyAction(''); }
   }
 
   async function pickDecision(conv: string, msgId: string, option: string) {
     setBusyAction(msgId);
+    const did = `dec:${conv}:${msgId}`;
     try {
-      await post('decide', { conv, msg: msgId, option });
-      showToast(t(`已拍板方案 ${option}`, `Chose ${option}`));
+      const j = await post('decide', { conv, msg: msgId, option });
+      setConvPending((prev) => prev.filter((x) => x.id !== did));
+      setSyncSeq((n) => n + 1);
+      showToast(j && j.error ? String(j.error) : t(`已拍板方案 ${option}`, `Chose ${option}`));
     } finally { setBusyAction(''); }
   }
 

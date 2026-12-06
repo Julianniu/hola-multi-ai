@@ -208,6 +208,7 @@ export function pendingDecision(c) {
 export function decide(c, concl, key?) {
   concl.decided = key || 'custom';
   update(c, concl);
+  broadcastState(c);
   if (concl.mirror) {
     const src = convs.get(concl.mirror.conv);
     const sm = src && src.messages.find((x) => x.id === concl.mirror.msg);

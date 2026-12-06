@@ -193,6 +193,36 @@ describe('独立原生桌面灵动岛', { skip }, () => {
     await islPage.waitForFunction(() => !document.querySelector('.ni-card.im'), null, { timeout: 10000 });
   });
 
+  it('主界面完成决策 / 开工确认后，灵动岛实时同步消除，绝不残留卡住', async () => {
+    await hideMain();
+    const convsPath = path.join(ROOT, 'lib', 'convs.js');
+    // 在后台注入一条待拍板结论，验证灵动岛立刻弹出待拍板卡片
+    const info = await app.evaluate((_, cp) => {
+      const req = process.mainModule ? process.mainModule.require : globalThis.require;
+      const cm = req(cp);
+      const hub = cm.ensureHub();
+      const msg = cm.newMsg(hub, 'claude', '请老板拍板方案', {
+        reason: 'conclusion',
+        awaitDecision: true,
+        options: [{ key: 'A', text: '方案 A' }, { key: 'B', text: '方案 B' }],
+      });
+      cm.broadcastState(hub);
+      return { conv: hub.id, msg: msg.id };
+    }, convsPath);
+    if (!(await islPage.locator('#nativeIsland.ni-is-open').count())) await islPage.locator('.ni-compact').click();
+    await islPage.waitForSelector('.ni-card.pending', { timeout: 10000 });
+    assert.match(await islPage.locator('.ni-card.pending').innerText(), /请老板拍板方案/);
+
+    // 模拟在主界面直接调用 /api/decide 完成决策
+    const r = await mainPage.evaluate(async (p) => fetch('/api/decide', {
+      method: 'POST',
+      headers: { 'X-Hola': '1', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ conv: p.conv, msg: p.msg, option: 'A' }),
+    }).then((x) => x.json()), info);
+    assert.equal(r.ok, true, '主界面拍板成功');
+    await islPage.waitForFunction(() => !document.querySelector('.ni-card.pending'), null, { timeout: 10000 });
+  });
+
   it('主窗口左下角按钮作为总开关：关闭后彻底销毁灵动岛窗口与快捷键，再点彻底重新启动', async () => {
     await mainPage.click('#prismIslandBtn');
     await new Promise((r) => setTimeout(r, 350));
