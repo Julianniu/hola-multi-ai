@@ -1,0 +1,1653 @@
+/* ============================================================================
+   HOLA 6.0.0 · PRISM（光棱）OPTICAL ARCHITECTURE DESIGN SYSTEM
+   ----------------------------------------------------------------------------
+   - 97% Daylight Porcelain / Studio Obsidian Pure Monochrome + 3% Semantic
+   - 1px Specular Bevel Rims + Pointer-Tracked Caustic Rim Luminescence
+   - Unified 48px Top Header Baseline Across Sidebar / Main / Split / Settings
+   - Full-Width Bottom-Left 3D Leaf-Flip Mode Dock Above Utility Rail
+   - Zero AI Usage/Quota Clutter & Zero Redundant Descriptive Subtitles
+   ============================================================================ */
+
+/* ==================== 1. PRISM OPTICAL TOKENS ==================== */
+:root,
+:root[data-theme="light"],
+:root[data-scene="mercury"],
+:root[data-scene="garden"],
+:root[data-scene="plain"] {
+  --ink: #111316;
+  --ink2: #4b525c;
+  --ink3: #838b97;
+  --line: rgba(17, 19, 22, 0.072);
+  --wash: rgba(17, 19, 22, 0.044);
+  --wash2: rgba(17, 19, 22, 0.085);
+  --groove: rgba(17, 19, 22, 0.058);
+
+  --wall: #edeef0;
+  --wallTop: #f3f3f2;
+  --paper: #ffffff;
+  --surface: rgba(255, 255, 255, 0.92);
+  --pane: rgba(255, 255, 255, 0.80);
+  --mat: rgba(255, 255, 255, 0.80);
+  --float: rgba(255, 255, 255, 0.94);
+  --field: rgba(248, 249, 251, 0.86);
+  --scrim: rgba(10, 14, 22, 0.24);
+
+  --g-panel: rgba(255, 255, 255, 0.78);
+  --g-panel-hi: rgba(255, 255, 255, 0.92);
+  --g-bubble: rgba(255, 255, 255, 0.94);
+  --g-sheet: rgba(255, 255, 255, 0.88);
+  --g-me: #121417;
+  --g-me-ink: #f7f8fa;
+  --g-rim: rgba(255, 255, 255, 0.98);
+  --g-rim2: rgba(17, 19, 22, 0.085);
+  --ring: rgba(17, 19, 22, 0.09);
+  --hi: rgba(255, 255, 255, 0.98);
+  --lo: rgba(17, 19, 22, 0.06);
+
+  --g-shadow: 0 14px 36px -12px rgba(15, 20, 28, 0.10), 0 2px 8px -2px rgba(15, 20, 28, 0.05);
+  --g-lift: 0 8px 22px -8px rgba(15, 20, 28, 0.08), 0 1px 4px rgba(15, 20, 28, 0.04);
+  --panelSh: var(--g-shadow);
+  --cardSh: var(--g-lift);
+  --floatSh: 0 28px 72px -14px rgba(10, 14, 22, 0.22), 0 6px 18px rgba(10, 14, 22, 0.08);
+
+  --sel: #ffffff;
+  --selSh: inset 0 1px 0 #ffffff, inset 0 0 0 0.5px rgba(17, 19, 22, 0.07), 0 3px 10px -2px rgba(15, 20, 28, 0.09);
+
+  /* Monochrome Primary Accent — Zero Blue/Green Noise */
+  --accent: #121417;
+  --btn: #121417;
+  --btnTx: #f7f8fa;
+  --link: #121417;
+  --track: rgba(17, 19, 22, 0.09);
+  --trackOn: #121417;
+
+  /* 3% Surgical Semantic Accents */
+  --warn: #c2650a;
+  --prism-amber-soft: rgba(217, 119, 6, 0.10);
+  --prism-amber-rim: rgba(217, 119, 6, 0.30);
+  --ok: #15803d;
+  --bad: #dc2626;
+  --prism-edge: linear-gradient(90deg, rgba(220, 74, 56, 0.52), rgba(24, 168, 108, 0.52), rgba(45, 108, 246, 0.56));
+  --prism-glow: rgba(17, 19, 22, 0.26);
+  --prism-glow-soft: rgba(17, 19, 22, 0.07);
+  --prism-spring: cubic-bezier(0.28, 1.38, 0.46, 1);
+  --prism-ease: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+:root[data-theme="dark"],
+:root[data-theme="dark"][data-scene="mercury"],
+:root[data-theme="dark"][data-scene="garden"],
+:root[data-theme="dark"][data-scene="plain"] {
+  --ink: #f2f4f7;
+  --ink2: #a3acb8;
+  --ink3: #68717e;
+  --line: rgba(255, 255, 255, 0.075);
+  --wash: rgba(255, 255, 255, 0.055);
+  --wash2: rgba(255, 255, 255, 0.11);
+  --groove: rgba(0, 0, 0, 0.38);
+
+  --wall: #090a0d;
+  --wallTop: #0c0d10;
+  --paper: #14161b;
+  --surface: rgba(25, 28, 34, 0.90);
+  --pane: rgba(19, 21, 26, 0.80);
+  --mat: rgba(19, 21, 26, 0.80);
+  --float: rgba(20, 22, 28, 0.94);
+  --field: rgba(12, 14, 18, 0.68);
+  --scrim: rgba(0, 0, 0, 0.54);
+
+  --g-panel: rgba(19, 21, 26, 0.78);
+  --g-panel-hi: rgba(26, 29, 36, 0.90);
+  --g-bubble: rgba(25, 28, 34, 0.90);
+  --g-sheet: rgba(18, 20, 25, 0.88);
+  --g-me: #eef1f5;
+  --g-me-ink: #0f1216;
+  --g-rim: rgba(255, 255, 255, 0.18);
+  --g-rim2: rgba(0, 0, 0, 0.62);
+  --ring: rgba(255, 255, 255, 0.10);
+  --hi: rgba(255, 255, 255, 0.18);
+  --lo: rgba(0, 0, 0, 0.55);
+
+  --g-shadow: 0 22px 50px -12px rgba(0, 0, 0, 0.68), 0 4px 12px rgba(0, 0, 0, 0.40);
+  --g-lift: 0 12px 28px -8px rgba(0, 0, 0, 0.56), 0 2px 6px rgba(0, 0, 0, 0.32);
+  --panelSh: var(--g-shadow);
+  --cardSh: var(--g-lift);
+  --floatSh: 0 34px 90px -14px rgba(0, 0, 0, 0.84);
+
+  --sel: rgba(255, 255, 255, 0.13);
+  --selSh: inset 0 1px 0 rgba(255, 255, 255, 0.24), inset 0 -1px 1px rgba(0, 0, 0, 0.52), 0 5px 14px -2px rgba(0, 0, 0, 0.50);
+
+  --accent: #eef1f5;
+  --btn: #eef1f5;
+  --btnTx: #0f1216;
+  --link: #eef1f5;
+  --track: rgba(255, 255, 255, 0.11);
+  --trackOn: #eef1f5;
+
+  --warn: #f59e0b;
+  --prism-amber-soft: rgba(245, 158, 11, 0.14);
+  --prism-amber-rim: rgba(245, 158, 11, 0.36);
+  --ok: #4ade80;
+  --bad: #f87171;
+  --prism-edge: linear-gradient(90deg, rgba(248, 113, 113, 0.62), rgba(74, 222, 128, 0.58), rgba(96, 165, 250, 0.68));
+  --prism-glow: rgba(255, 255, 255, 0.68);
+  --prism-glow-soft: rgba(255, 255, 255, 0.11);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]),
+  :root:not([data-theme="light"])[data-scene="mercury"],
+  :root:not([data-theme="light"])[data-scene="garden"],
+  :root:not([data-theme="light"])[data-scene="plain"] {
+    --ink: #f2f4f7; --ink2: #a3acb8; --ink3: #68717e;
+    --line: rgba(255, 255, 255, 0.075); --wash: rgba(255, 255, 255, 0.055); --wash2: rgba(255, 255, 255, 0.11);
+    --groove: rgba(0, 0, 0, 0.38); --wall: #090a0d; --wallTop: #0c0d10;
+    --paper: #14161b; --surface: rgba(25, 28, 34, 0.90); --pane: rgba(19, 21, 26, 0.80);
+    --mat: rgba(19, 21, 26, 0.80); --float: rgba(20, 22, 28, 0.94); --field: rgba(12, 14, 18, 0.68);
+    --scrim: rgba(0, 0, 0, 0.54);
+    --g-panel: rgba(19, 21, 26, 0.78); --g-panel-hi: rgba(26, 29, 36, 0.90);
+    --g-bubble: rgba(25, 28, 34, 0.90); --g-sheet: rgba(18, 20, 25, 0.88);
+    --g-me: #eef1f5; --g-me-ink: #0f1216; --g-rim: rgba(255, 255, 255, 0.18); --g-rim2: rgba(0, 0, 0, 0.62);
+    --ring: rgba(255, 255, 255, 0.10); --hi: rgba(255, 255, 255, 0.18); --lo: rgba(0, 0, 0, 0.55);
+    --g-shadow: 0 22px 50px -12px rgba(0, 0, 0, 0.68), 0 4px 12px rgba(0, 0, 0, 0.40);
+    --g-lift: 0 12px 28px -8px rgba(0, 0, 0, 0.56), 0 2px 6px rgba(0, 0, 0, 0.32);
+    --panelSh: var(--g-shadow); --cardSh: var(--g-lift); --floatSh: 0 34px 90px -14px rgba(0, 0, 0, 0.84);
+    --sel: rgba(255, 255, 255, 0.13);
+    --selSh: inset 0 1px 0 rgba(255, 255, 255, 0.24), inset 0 -1px 1px rgba(0, 0, 0, 0.52), 0 5px 14px -2px rgba(0, 0, 0, 0.50);
+    --accent: #eef1f5; --btn: #eef1f5; --btnTx: #0f1216; --link: #eef1f5;
+    --track: rgba(255, 255, 255, 0.11); --trackOn: #eef1f5;
+    --warn: #f59e0b; --prism-amber-soft: rgba(245, 158, 11, 0.14); --prism-amber-rim: rgba(245, 158, 11, 0.36);
+    --ok: #4ade80; --bad: #f87171;
+    --prism-edge: linear-gradient(90deg, rgba(248, 113, 113, 0.62), rgba(74, 222, 128, 0.58), rgba(96, 165, 250, 0.68));
+    --prism-glow: rgba(255, 255, 255, 0.68); --prism-glow-soft: rgba(255, 255, 255, 0.11);
+  }
+}
+
+/* ==================== 2. PURE 97% PORCELAIN / OBSIDIAN CANVAS ==================== */
+html {
+  background: linear-gradient(180deg, #f5f5f4 0%, #ececed 100%) !important;
+  transition: background 420ms var(--prism-ease);
+}
+html[data-theme="dark"] {
+  background: linear-gradient(180deg, #0c0d10 0%, #07080a 100%) !important;
+}
+@media (prefers-color-scheme: dark) {
+  html:not([data-theme="light"]) {
+    background: linear-gradient(180deg, #0c0d10 0%, #07080a 100%) !important;
+  }
+}
+body {
+  background: radial-gradient(90% 58% at 50% 0%, rgba(255, 255, 255, 0.88) 0%, transparent 72%) !important;
+  padding: 10px !important;
+  transition: color 360ms var(--prism-ease);
+}
+html[data-theme="dark"] body {
+  background: radial-gradient(85% 55% at 50% 0%, rgba(255, 255, 255, 0.042) 0%, transparent 70%) !important;
+}
+@media (prefers-color-scheme: dark) {
+  html:not([data-theme="light"]) body {
+    background: radial-gradient(85% 55% at 50% 0%, rgba(255, 255, 255, 0.042) 0%, transparent 70%) !important;
+  }
+}
+/* Hide old Three.js fluted/mercury canvas when in PRISM pure monochrome */
+html:not([data-scene="photo"]) #glass,
+html:not([data-scene="photo"]) #wall {
+  display: none !important;
+}
+
+/* Clean focus rings (keyboard buttons only — never harsh box around inputs/textareas) */
+button:focus:not(:focus-visible), a:focus:not(:focus-visible) { outline: none; }
+button:focus-visible, a:focus-visible, [role="button"]:focus-visible { outline: 1.5px solid var(--ink) !important; outline-offset: 2px; }
+.composer textarea:focus, .composer textarea:focus-visible,
+.prism-cmd-in:focus, .prism-cmd-in:focus-visible,
+#searchIn:focus, #searchIn:focus-visible { outline: none !important; box-shadow: none !important; }
+
+/* ==================== 3. POINTER-TRACKED CAUSTIC 1PX RIM LUMINESCENCE ==================== */
+.prism-rim { position: relative; }
+.prism-rim::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1px;
+  background: radial-gradient(
+    240px circle at var(--mx, -400px) var(--my, -400px),
+    var(--prism-glow) 0%,
+    var(--prism-glow-soft) 38%,
+    transparent 68%
+  );
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  pointer-events: none;
+  z-index: 6;
+  opacity: 0;
+  transition: opacity 220ms ease;
+}
+.prism-rim:hover::after { opacity: 1; }
+
+/* ==================== 4. UNIFIED 48PX ARCHITECTURAL SHELL ==================== */
+:root {
+  --side-w: 248px;
+}
+aside#side {
+  border-radius: 22px !important;
+  background: var(--g-panel) !important;
+  backdrop-filter: blur(30px) saturate(145%) !important;
+  -webkit-backdrop-filter: blur(30px) saturate(145%) !important;
+  box-shadow: inset 0 1px 0 var(--g-rim), inset 0 0 0 0.5px var(--ring), var(--g-shadow) !important;
+}
+aside#side .brand {
+  min-height: 48px !important;
+  height: 48px;
+  padding: 0 10px 0 15px !important;
+  border-bottom: 1px solid var(--line);
+  gap: 6px;
+}
+aside#side .brand .word {
+  height: 16px !important;
+  width: auto !important;
+  opacity: 0.9;
+}
+aside#side .brand .build {
+  font-size: 9.5px !important;
+  padding: 1px 6px !important;
+  border-radius: 99px !important;
+  color: var(--ink3) !important;
+  background: var(--wash) !important;
+  border: 0.5px solid var(--ring) !important;
+  opacity: 0.72;
+}
+aside#side .brand .ibtn {
+  width: 28px !important;
+  height: 28px !important;
+  border-radius: 9px !important;
+  color: var(--ink2) !important;
+}
+aside#side .brand .ibtn:hover {
+  background: var(--wash) !important;
+  color: var(--ink) !important;
+}
+/* macOS Integrated PRISM Traffic Lights (Replaces Jarring Native Electron Controls; Windows Untouched) */
+.prism-traffic {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 2px 0;
+  flex-shrink: 0;
+  -webkit-app-region: no-drag;
+}
+.prism-traffic.in-head {
+  display: none;
+  margin-right: 4px;
+}
+body.side-off .prism-traffic.in-head {
+  display: inline-flex;
+}
+.prism-tl {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  padding: 0;
+  border: 0.5px solid rgba(0, 0, 0, 0.14);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: transform 180ms var(--prism-spring), background 160ms ease, border-color 160ms ease;
+}
+.prism-tl:active { transform: scale(0.86); }
+.prism-tl.r { background: #ff5f57; }
+.prism-tl.y { background: #febc2e; }
+.prism-tl.g { background: #28c840; }
+.prism-traffic.blur:not(:hover) .prism-tl {
+  background: var(--wash2);
+  border-color: var(--ring);
+}
+.prism-tl svg {
+  width: 8px;
+  height: 8px;
+  fill: none;
+  stroke: rgba(0, 0, 0, 0.58);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+.prism-traffic:hover .prism-tl svg { opacity: 1; }
+
+aside#side .brand:has(.prism-traffic) #buildTag {
+  display: none !important;
+}
+body.os-darwin #side .brand {
+  display: flex !important;
+  align-items: center !important;
+  height: 48px !important;
+  min-height: 48px !important;
+  padding: 0 10px 0 15px !important;
+  -webkit-app-region: drag;
+}
+body.os-darwin.side-off main#main > header {
+  padding-left: 14px !important;
+}
+body.own-ctl main#main > header {
+  padding-right: 140px !important;
+}
+body.own-ctl:has(#split:not([hidden])) main#main > header {
+  padding-right: 12px !important;
+}
+
+/* PRISM Monochrome Circular Brand Avatars (Zero 3D Mercury Blobs) */
+.av-brand {
+  position: relative;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: #14171c;
+  color: #f7f9fc;
+  box-shadow: 0 3px 10px -2px rgba(12, 18, 28, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+  transition: transform 240ms var(--prism-spring), background 320ms var(--prism-ease), color 320ms var(--prism-ease);
+}
+html[data-theme="dark"] .av-brand {
+  background: #eef1f5;
+  color: #0e1116;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.52), inset 0 1px 0 rgba(255, 255, 255, 0.75);
+}
+@media (prefers-color-scheme: dark) {
+  html:not([data-theme="light"]) .av-brand {
+    background: #eef1f5;
+    color: #0e1116;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.52), inset 0 1px 0 rgba(255, 255, 255, 0.75);
+  }
+}
+.av-brand.soft,
+html[data-theme="dark"] .av-brand.soft {
+  background: var(--g-bubble) !important;
+  color: var(--ink2) !important;
+  border: 0.5px solid var(--ring);
+  box-shadow: var(--selSh) !important;
+}
+.av-brand svg,
+.av-brand .av-svg {
+  width: 58%;
+  height: 58%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  fill: currentColor !important;
+  stroke: none !important;
+  filter: none !important;
+}
+.av-brand .av-svg svg { width: 100%; height: 100%; }
+.av-brand.main svg,
+.av-brand.main svg path {
+  fill: none !important;
+  stroke: currentColor !important;
+  filter: none !important;
+}
+.av-brand.orbit::after {
+  content: "";
+  position: absolute;
+  inset: -4px;
+  border-radius: 50%;
+  pointer-events: none;
+  background:
+    radial-gradient(circle at 50% 2px, var(--ink) 2px, transparent 2.6px),
+    radial-gradient(circle at 50% calc(100% - 2px), var(--ink3) 1.5px, transparent 2.1px);
+  animation: prismOrbit 1.45s cubic-bezier(0.5, 0.1, 0.5, 0.9) infinite;
+}
+@keyframes prismOrbit { to { transform: rotate(360deg); } }
+
+.prism-grp-ic {
+  width: 24px;
+  height: 24px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ink2);
+  flex-shrink: 0;
+}
+.prism-appav {
+  width: 24px !important;
+  height: 24px !important;
+  border-radius: 50% !important;
+  background: var(--g-bubble) !important;
+  border: 0.5px solid var(--ring);
+  box-shadow: var(--selSh);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.prism-appav img { width: 14px !important; height: 14px !important; object-fit: contain; }
+
+/* Compact Horizontal Hero Main Brain Card (Matches Approved PRISM 6.0 Prototype) */
+.hubwrap {
+  position: relative;
+  padding: 8px 10px 4px !important;
+  margin: 0 !important;
+}
+#hubCard.hubcard {
+  width: 100% !important;
+  margin: 0 !important;
+  padding: 9px 11px !important;
+  min-height: 50px !important;
+  border-radius: 15px !important;
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: center !important;
+  justify-content: flex-start !important;
+  gap: 10px !important;
+  background: transparent;
+  box-shadow: none;
+  transition: background 180ms ease, box-shadow 200ms ease, transform 220ms var(--prism-spring);
+}
+#hubCard.hubcard:hover:not(.on) { background: var(--wash) !important; }
+#hubCard.hubcard:active { transform: scale(0.975); }
+#hubCard.hubcard.on {
+  background: var(--sel) !important;
+  box-shadow: var(--selSh) !important;
+}
+#hubCard .hcav {
+  width: 32px !important;
+  height: 32px !important;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+#hubCard #hubName {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+  font-family: var(--serif) !important;
+  font-size: 14.5px !important;
+  font-weight: 600 !important;
+  color: var(--ink) !important;
+}
+.prism-hdot,
+.prism-sdot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  margin-left: auto;
+  background: var(--ink3);
+  opacity: 0.42;
+}
+.prism-hdot.amber,
+.prism-sdot.amber {
+  background: var(--warn);
+  opacity: 1;
+  box-shadow: 0 0 0 3px var(--prism-amber-soft);
+  animation: prismPulse 1.7s ease-in-out infinite;
+}
+.prism-hdot.run,
+.prism-sdot.run {
+  background: var(--ink);
+  opacity: 1;
+  animation: prismPulse 1.4s ease-in-out infinite;
+}
+.prism-sdot.ok { background: var(--ok); opacity: 1; }
+.prism-hdot.off { opacity: 0.16; }
+
+/* Tuck Routines clock discreetly on hover inside horizontal hubwrap */
+.hubwrap .rtclock {
+  top: 50% !important;
+  right: 18px !important;
+  transform: translateY(-50%) !important;
+  width: 24px !important;
+  height: 24px !important;
+  opacity: 0;
+  transition: opacity 160ms ease, background 160ms ease;
+}
+.hubwrap:hover .rtclock,
+.hubwrap .rtclock.wait,
+.hubwrap .rtclock:focus-visible {
+  opacity: 1;
+}
+.hubwrap:hover .prism-hdot { opacity: 0; }
+
+/* Compact Single-Line Sidebar Sections & Rows */
+#convs {
+  padding: 2px 10px 12px !important;
+}
+#convs .sec { margin-top: 2px; }
+#convs .sech {
+  padding: 7px 6px 3px !important;
+  min-height: 26px;
+}
+#convs .secb {
+  font-size: 10.5px !important;
+  font-weight: 600 !important;
+  letter-spacing: 0.04em !important;
+  color: var(--ink3) !important;
+}
+#convs .secadd {
+  width: 22px !important;
+  height: 22px !important;
+  border-radius: 7px !important;
+  color: var(--ink3) !important;
+  opacity: 0.72;
+}
+#convs .secadd:hover { opacity: 1; background: var(--wash); color: var(--ink) !important; }
+#convs .conv.mate,
+#convs .conv.grp,
+#convs .conv.assist,
+#convs .conv.task {
+  min-height: 36px !important;
+  height: auto !important;
+  padding: 6px 9px !important;
+  gap: 9px !important;
+  border-radius: 12px !important;
+  font-size: 13px !important;
+  color: var(--ink2) !important;
+  margin-bottom: 1px;
+}
+#convs .conv:hover:not(.on) { background: var(--wash) !important; color: var(--ink) !important; }
+#convs .conv.on {
+  background: var(--sel) !important;
+  box-shadow: var(--selSh) !important;
+  color: var(--ink) !important;
+  font-weight: 550 !important;
+}
+#convs .conv.on::before { display: none !important; }
+#convs .conv .t { font-size: 13px !important; font-weight: inherit !important; }
+#convs .conv .pv { font-size: 11px !important; color: var(--ink3) !important; }
+#convs .conv.task .t::before {
+  content: "";
+  display: inline-block;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--ink3);
+  opacity: 0.55;
+  margin-right: 8px;
+  vertical-align: middle;
+}
+#convs .conv.task.on .t::before { background: var(--ink); opacity: 1; }
+
+/* Main Stage Floating 48px Header Vessel */
+main#main > header {
+  min-height: 48px !important;
+  height: 48px;
+  padding: 0 10px 0 14px !important;
+  border-radius: 16px !important;
+  background: var(--g-panel) !important;
+  backdrop-filter: blur(30px) saturate(145%) !important;
+  -webkit-backdrop-filter: blur(30px) saturate(145%) !important;
+  box-shadow: inset 0 1px 0 var(--g-rim), inset 0 0 0 0.5px var(--ring), var(--g-shadow) !important;
+}
+main#main > header #menuBtn {
+  width: 28px !important;
+  height: 28px !important;
+  border-radius: 8px !important;
+  opacity: 0.45;
+  transition: opacity 160ms ease, background 160ms ease;
+}
+main#main > header #menuBtn:hover { opacity: 1; background: var(--wash); }
+main#main > header #headAv:empty { display: none !important; }
+main#main > header .title {
+  font-family: var(--serif) !important;
+  font-size: 16.5px !important;
+  font-weight: 600 !important;
+  letter-spacing: -0.01em;
+}
+main#main > header .hbtn {
+  width: 30px !important;
+  height: 30px !important;
+  border-radius: 9px !important;
+  color: var(--ink2) !important;
+}
+main#main > header .hbtn:hover { background: var(--wash) !important; color: var(--ink) !important; }
+
+/* Split Pane Unified 48px Header */
+.split, .splitdock .split {
+  border-radius: 22px !important;
+  background: var(--g-panel) !important;
+  backdrop-filter: blur(30px) saturate(145%) !important;
+  -webkit-backdrop-filter: blur(30px) saturate(145%) !important;
+  box-shadow: inset 0 1px 0 var(--g-rim), inset 0 0 0 0.5px var(--ring), var(--g-shadow) !important;
+}
+.split .sph {
+  min-height: 48px !important;
+  height: 48px;
+  border-bottom: 1px solid var(--line);
+}
+
+/* Whisper-Thin Draggable Glass Resize Grips */
+.grip {
+  width: 12px !important;
+  margin: 0 !important;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.grip::after {
+  content: "";
+  width: 3px;
+  height: 34px;
+  border-radius: 99px;
+  background: var(--ink3);
+  opacity: 0;
+  transform: scaleY(0.6);
+  transition: opacity 180ms ease, transform 240ms var(--prism-spring), background 160ms ease;
+}
+.grip:hover::after, .grip.drag::after { opacity: 0.45; transform: scaleY(1); }
+.grip.drag::after { opacity: 0.85; background: var(--ink); }
+
+/* ==================== 5. BOTTOM-LEFT FULL-WIDTH 3D LEAF-FLIP MODE DOCK ==================== */
+.side-mode-row {
+  padding: 6px 10px 9px;
+  flex-shrink: 0;
+}
+.side-mode-row .modes {
+  width: 100%;
+  margin: 0 !important;
+  padding: 3px !important;
+  border-radius: 14px !important;
+  background: var(--groove) !important;
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.09), inset 0 -1px 0 rgba(255, 255, 255, 0.45) !important;
+  display: grid !important;
+  grid-template-columns: repeat(3, 1fr);
+}
+html[data-theme="dark"] .side-mode-row .modes {
+  box-shadow: inset 0 1px 4px rgba(0, 0, 0, 0.52), inset 0 -1px 0 rgba(255, 255, 255, 0.08) !important;
+}
+.side-mode-row .modes button {
+  height: 33px !important;
+  border-radius: 11px !important;
+  width: 100% !important;
+}
+.side-mode-row .modes > .m2-pill {
+  border-radius: 11px !important;
+  background: var(--sel) !important;
+  box-shadow: var(--selSh) !important;
+}
+
+/* Clean Utility Icon Footer Below Divider */
+.sbot {
+  padding: 7px 12px 9px !important;
+  border-top: 1px solid var(--line);
+  display: flex !important;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.sbot-group {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.sbot .prism-uicon {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ink2);
+  transition: background 160ms ease, color 160ms ease, transform 200ms var(--prism-spring);
+}
+.sbot .prism-uicon:hover { background: var(--wash); color: var(--ink); }
+.sbot .prism-uicon:active { transform: scale(0.86); }
+.sbot .prism-uicon.on { background: var(--sel); color: var(--ink); box-shadow: var(--selSh); }
+.sbot .prism-uicon svg.i { width: 16px; height: 16px; }
+
+/* ==================== 6. SIDEBAR & STREAM SOFT-EDGE SILK MASKS ==================== */
+#convs {
+  mask-image: linear-gradient(180deg, #000 0px, #000 calc(100% - 16px), transparent 100%);
+  -webkit-mask-image: linear-gradient(180deg, #000 0px, #000 calc(100% - 16px), transparent 100%);
+}
+#scroll {
+  mask-image: linear-gradient(180deg, transparent 0px, #000 16px, #000 calc(100% - 24px), transparent 100%);
+  -webkit-mask-image: linear-gradient(180deg, transparent 0px, #000 16px, #000 calc(100% - 24px), transparent 100%);
+}
+#setBody {
+  mask-image: linear-gradient(180deg, transparent 0px, #000 14px, #000 calc(100% - 22px), transparent 100%);
+  -webkit-mask-image: linear-gradient(180deg, transparent 0px, #000 14px, #000 calc(100% - 22px), transparent 100%);
+}
+
+/* ==================== 7. SERENE CHAT STREAM, FILE CARDS & 2-ROW PRISM COMPOSER ==================== */
+#feed {
+  max-width: 700px !important;
+  padding: 14px 20px 148px !important;
+  gap: 14px !important;
+}
+body[data-width="wide"] #feed { max-width: 780px !important; }
+body[data-width="full"] #feed { max-width: 100% !important; }
+
+/* Boss (User) Sculpted Monochrome Pill */
+#feed .row.boss .av { display: none !important; }
+#feed .row.boss .col { display: flex; flex-direction: column; align-items: flex-end; }
+#feed .row.boss .bubble {
+  background: var(--g-me) !important;
+  color: var(--g-me-ink) !important;
+  border-radius: 18px 18px 6px 18px !important;
+  padding: 10px 16px !important;
+  font-size: 13.6px !important;
+  line-height: 1.64 !important;
+  border: none !important;
+  box-shadow: 0 12px 28px -8px rgba(10, 16, 26, 0.30), inset 0 1px 0 rgba(255, 255, 255, 0.16) !important;
+}
+
+/* AI Turn: Crisp 28px Monochrome Brand Badge + Floating Frosted Sender Pill + Glass Card */
+#feed .row.mem { gap: 12px !important; }
+#feed .row.mem .av {
+  width: 28px !important;
+  height: 28px !important;
+  flex: none !important;
+  margin-top: 2px;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+#feed .row.mem .meta {
+  display: inline-flex !important;
+  align-items: center;
+  gap: 7px;
+  width: fit-content;
+  margin: 0 0 6px !important;
+  padding: 2px 10px !important;
+  border-radius: 99px !important;
+  background: var(--g-panel-hi) !important;
+  border: 0.5px solid var(--ring) !important;
+  box-shadow: 0 2px 8px rgba(15, 22, 32, 0.05) !important;
+  font-size: 11.5px !important;
+  color: var(--ink3) !important;
+}
+#feed .row.mem .meta .who {
+  font-size: 13px !important;
+  font-weight: 600 !important;
+  color: var(--ink) !important;
+}
+#feed .row.mem .meta .who.mname {
+  font-family: var(--serif) !important;
+  font-size: 14px !important;
+}
+#feed .row.mem .bubble {
+  padding: 10px 15px !important;
+  border-radius: 16px 16px 16px 6px !important;
+  background: var(--g-bubble) !important;
+  border: 0.5px solid var(--ring) !important;
+  box-shadow: var(--g-lift) !important;
+  font-size: 13.5px !important;
+  line-height: 1.66 !important;
+  color: var(--ink) !important;
+  width: fit-content;
+  max-width: 100%;
+}
+/* Remove old glass.css inner .md double card inside .bubble */
+#feed .row.mem:not(.concl) .bubble > .md {
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  padding: 0 !important;
+  border-radius: 0 !important;
+}
+
+/* Compact Single-Line Monochrome File & Reminder Cards (Zero Descriptive Fluff) */
+#feed .att .an small,
+.fpanel .fprow .an small { display: none !important; }
+#feed .att {
+  width: auto !important;
+  min-width: 240px;
+  max-width: 100%;
+  border-radius: 14px !important;
+  background: var(--g-bubble) !important;
+  border: 0.5px solid var(--ring) !important;
+  box-shadow: inset 0 1px 0 var(--g-rim), var(--g-lift) !important;
+  display: inline-flex !important;
+  align-items: center;
+}
+#feed .att .am { padding: 8px 10px !important; gap: 9px !important; }
+#feed .att .ft {
+  width: 26px !important;
+  height: 26px !important;
+  border-radius: 8px !important;
+  background: var(--wash) !important;
+  color: var(--ink2) !important;
+  display: inline-flex !important;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+#feed .att .ft svg.i { width: 15px; height: 15px; }
+#feed .att .aa {
+  position: static !important;
+  opacity: 1 !important;
+  pointer-events: auto !important;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding-right: 8px;
+}
+#feed .remcard {
+  margin-top: 8px;
+  border-radius: 14px !important;
+  padding: 8px 12px !important;
+  background: var(--g-bubble) !important;
+  border: 0.5px solid var(--ring) !important;
+  box-shadow: var(--g-lift) !important;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+#feed .remcard .rmi {
+  width: 22px;
+  height: 22px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ink2);
+  flex-shrink: 0;
+}
+#feed .remcard .rmi svg.i { width: 14px; height: 14px; }
+#feed .remcard .rmt b { font-size: 12.5px !important; font-weight: 500 !important; color: var(--ink) !important; }
+
+/* Signature 1.5px PRISM Spectral Dispersion Edge on Consensus Conclusions */
+#feed .row.concl .bubble > .md,
+#feed .row.concl .concl-card,
+.prism-edge {
+  position: relative;
+  overflow: hidden;
+}
+#feed .row.concl .bubble > .md::after,
+.prism-edge::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 14px;
+  right: 14px;
+  height: 1.5px;
+  border-radius: 99px;
+  background: var(--prism-edge);
+  opacity: 0.92;
+  pointer-events: none;
+}
+
+/* 2-Row Floating Architectural PRISM Composer Card with Built-In Teammate Tokens */
+.composer-wrap {
+  position: relative;
+  z-index: 12;
+  padding: 0 20px 12px !important;
+  margin-top: -86px !important;
+  background: transparent !important;
+  pointer-events: none;
+}
+.composer-wrap > * { pointer-events: auto; }
+.composer {
+  max-width: 700px !important;
+  margin: 0 auto !important;
+  border-radius: 20px !important;
+  padding: 11px 13px 10px 15px !important;
+  background: var(--g-panel-hi) !important;
+  backdrop-filter: blur(34px) saturate(155%) !important;
+  -webkit-backdrop-filter: blur(34px) saturate(155%) !important;
+  border: 0.5px solid var(--ring) !important;
+  box-shadow: inset 0 1px 0 var(--g-rim), var(--g-shadow) !important;
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 6px !important;
+  transition: box-shadow 220ms var(--prism-ease), background 320ms var(--prism-ease);
+}
+body[data-width="wide"] .composer { max-width: 780px !important; }
+body[data-width="full"] .composer { max-width: 100% !important; }
+.composer:focus-within {
+  box-shadow: inset 0 1px 0 var(--g-rim), inset 0 0 0 0.75px rgba(17, 19, 22, 0.22), 0 22px 50px -12px rgba(10, 16, 26, 0.16) !important;
+}
+html[data-theme="dark"] .composer:focus-within {
+  box-shadow: inset 0 1px 0 var(--g-rim), inset 0 0 0 0.75px rgba(255, 255, 255, 0.26), 0 26px 60px -12px rgba(0, 0, 0, 0.72) !important;
+}
+.prism-comp-top {
+  width: 100% !important;
+  display: flex !important;
+  align-items: center !important;
+  padding: 0 !important;
+  gap: 0 !important;
+}
+.prism-comp-top textarea#input {
+  width: 100% !important;
+  min-height: 28px !important;
+  padding: 2px 2px !important;
+  font-size: 14px !important;
+  line-height: 1.55 !important;
+  color: var(--ink) !important;
+}
+.prism-comp-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 2px;
+}
+.prism-comp-left,
+.prism-comp-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.prism-comp-left { min-width: 0; flex: 1; }
+.prism-comp-right { flex-shrink: 0; }
+
+.composer #attachBtn,
+.composer #meetBtn {
+  width: 30px !important;
+  height: 30px !important;
+  border-radius: 9px !important;
+  display: inline-flex !important;
+  align-items: center;
+  justify-content: center;
+  color: var(--ink2) !important;
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  padding: 0 !important;
+}
+.composer #attachBtn:hover,
+.composer #meetBtn:not(:disabled):hover {
+  background: var(--wash) !important;
+  color: var(--ink) !important;
+}
+
+/* Sculpted Icon-Only Teammate Circle Tokens Built Inside Composer Bar */
+body[data-kind="hub"] .under,
+body[data-kind="dm"] .under,
+.prism-comp-left .under {
+  display: inline-flex !important;
+  align-items: center !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  gap: 6px !important;
+  max-width: none !important;
+  flex-wrap: nowrap;
+}
+.under .part {
+  width: 28px !important;
+  height: 28px !important;
+  padding: 0 !important;
+  border-radius: 50% !important;
+  justify-content: center !important;
+  background: var(--g-me) !important;
+  color: var(--g-me-ink) !important;
+  border: 0.5px solid transparent !important;
+  box-shadow: 0 4px 12px -3px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.18) !important;
+  transition: transform 240ms var(--prism-spring), opacity 180ms ease, background 180ms ease !important;
+}
+.under .part > span:not(.orb),
+.under .part > em {
+  display: none !important;
+}
+.under .part .orb {
+  width: 16px !important;
+  height: 16px !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  color: inherit !important;
+}
+.under .part .orb svg {
+  fill: currentColor !important;
+  stroke: none !important;
+  filter: none !important;
+}
+.under .part.off,
+.under .part.down {
+  background: var(--wash) !important;
+  color: var(--ink3) !important;
+  border-color: var(--ring) !important;
+  box-shadow: none !important;
+  opacity: 0.78;
+}
+.under .part:hover { transform: translateY(-1.5px) scale(1.06); }
+.under .part:active { transform: scale(0.86); }
+
+/* Monochrome Sculpted Send Button (pure PRISM ink circle, no hazy silver canvas) */
+#sendBtn.send {
+  width: 32px !important;
+  height: 32px !important;
+  border-radius: 50% !important;
+  background: var(--g-me) !important;
+  color: var(--g-me-ink) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.20), 0 5px 14px -3px rgba(12, 16, 24, 0.34) !important;
+  transition: transform 240ms var(--prism-spring), opacity 160ms ease !important;
+}
+#sendBtn.send canvas { display: none !important; }
+#sendBtn.send svg.i { width: 15px; height: 15px; color: inherit !important; }
+#sendBtn.send:disabled {
+  opacity: 0.28 !important;
+  box-shadow: none !important;
+}
+#sendBtn.send:not(:disabled):hover { opacity: 0.92; transform: scale(1.05); }
+#sendBtn.send:not(:disabled):active { transform: scale(0.88); }
+
+/* ==================== 8. HEADER DECISION PILL ([● N]) ==================== */
+.prism-decision-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 30px;
+  padding: 0 11px;
+  border-radius: 999px;
+  background: var(--g-bubble);
+  border: 0.5px solid var(--ring);
+  box-shadow: var(--selSh);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+  margin-right: 4px;
+  transition: transform 220ms var(--prism-spring), background 160ms ease, border-color 180ms ease;
+}
+.prism-decision-pill:hover { transform: translateY(-0.5px); background: var(--paper); }
+.prism-decision-pill:active { transform: scale(0.92); }
+.prism-decision-pill .pdot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--ok);
+  flex-shrink: 0;
+}
+.prism-decision-pill.pending .pdot {
+  background: var(--warn);
+  box-shadow: 0 0 0 3px var(--prism-amber-soft);
+  animation: prismPulse 1.7s ease-in-out infinite;
+}
+@keyframes prismPulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.45; transform: scale(0.84); } }
+
+/* ==================== 9. SETTINGS 6.0 (3 GROUPS × 7 TABS · ZERO USAGE) ==================== */
+.setpage {
+  border-radius: 22px !important;
+  background: var(--g-sheet) !important;
+  backdrop-filter: blur(34px) saturate(150%) !important;
+  -webkit-backdrop-filter: blur(34px) saturate(150%) !important;
+  box-shadow: inset 0 1px 0 var(--g-rim), inset 0 0 0 0.5px var(--ring), var(--g-shadow) !important;
+}
+.setnav {
+  width: 228px !important;
+  padding: 14px 10px 14px !important;
+  border-right: 1px solid var(--line);
+}
+.setnav .snh { display: none !important; }
+.setnav .sng {
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  color: var(--ink3);
+  padding: 12px 10px 4px;
+  user-select: none;
+}
+.setnav .sng:first-of-type { padding-top: 4px; }
+.setnav button {
+  height: 34px !important;
+  border-radius: 11px !important;
+  font-size: 13px !important;
+  padding: 0 10px !important;
+}
+.setnav button:hover svg,
+.setnav button.on svg { color: var(--ink) !important; }
+
+/* Hide Usage / Spend & Old Noisy Glass Texture Sliders */
+#setNav [data-go="spend"],
+#settings [data-sec="spend"],
+#usageField,
+#sGlassField {
+  display: none !important;
+}
+
+/* Unified Team + AI Connection Sub-Switcher Bar inside Settings */
+#settings:not([data-sec="ai"]) .prism-team-bar[data-sec="ai"] {
+  display: none !important;
+}
+.prism-team-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 18px;
+}
+.prism-team-bar h3 {
+  margin: 0 !important;
+}
+#settings #aiField {
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  padding: 0 !important;
+}
+.aip > p,
+.aip section > p {
+  display: none !important;
+}
+.prism-seg {
+  position: relative;
+  display: inline-flex;
+  padding: 3px;
+  border-radius: 11px;
+  background: var(--groove);
+  gap: 2px;
+}
+.prism-seg > .m2-pill {
+  border-radius: 8px !important;
+  background: var(--sel) !important;
+  box-shadow: var(--selSh) !important;
+}
+.prism-seg button {
+  position: relative;
+  z-index: 1;
+  height: 28px;
+  padding: 0 12px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ink3);
+  transition: color 180ms ease, transform 180ms var(--prism-spring);
+}
+.prism-seg button:hover { color: var(--ink); }
+.prism-seg button:active { transform: scale(0.94); }
+.prism-seg button.on { background: var(--sel); color: var(--ink); font-weight: 600; box-shadow: var(--selSh); }
+.prism-seg.m2-live button.on { background: transparent !important; box-shadow: none !important; }
+
+/* Clean Swiss Single-Line Setting Cards */
+#settings .field {
+  background: var(--g-bubble) !important;
+  border: 0.5px solid var(--ring);
+  box-shadow: var(--g-lift) !important;
+  border-radius: 15px !important;
+}
+.setbody .dlg h3 {
+  font-family: var(--serif);
+  font-size: 20px !important;
+  font-weight: 600 !important;
+}
+.setbody .dlg > p { display: none !important; }
+/* Clean monochrome Ink Switch override */
+html.m2 dialog input[type=checkbox] {
+  background: radial-gradient(circle at var(--m2x) 50%, var(--ink) var(--m2r), var(--track) calc(var(--m2r) + 0.5px)) !important;
+}
+
+/* ==================== 10. PRISM COMPANION ISLAND, DECISION DECK & ⌘K ==================== */
+.prism-island-anchor {
+  position: fixed;
+  top: 68px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 160;
+  pointer-events: none;
+}
+.prism-island {
+  pointer-events: auto;
+  width: 268px;
+  background: var(--float);
+  backdrop-filter: blur(36px) saturate(160%);
+  -webkit-backdrop-filter: blur(36px) saturate(160%);
+  color: var(--ink);
+  border: 0.5px solid var(--ring);
+  box-shadow: inset 0 1px 0 var(--hi), var(--floatSh);
+  border-radius: 999px;
+  overflow: hidden;
+  transform: translateY(-96px) scale(0.92);
+  opacity: 0;
+  transition:
+    transform 380ms var(--prism-spring),
+    opacity 220ms ease,
+    width 360ms var(--prism-spring),
+    border-radius 320ms var(--prism-ease);
+}
+.prism-island.visible { transform: translateY(0) scale(1); opacity: 1; }
+.prism-island.open { width: 412px; border-radius: 22px; }
+.prism-island.open.pending { border-color: var(--prism-amber-rim); }
+
+.prism-isl-bar {
+  height: 36px;
+  padding: 0 10px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  cursor: pointer;
+  font-size: 12px;
+}
+.prism-island.open .prism-isl-bar { display: none; }
+.prism-isl-txt { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+.prism-isl-cnt {
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 99px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  background: var(--prism-amber-soft);
+  border: 0.5px solid var(--prism-amber-rim);
+  color: var(--warn);
+}
+.prism-isl-cnt.ok { background: var(--wash); border-color: var(--ring); color: var(--ok); }
+.prism-isl-body { display: none; padding: 14px 16px 15px; }
+.prism-island.open .prism-isl-body { display: block; }
+.prism-isl-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.prism-isl-head-l {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.prism-isl-head-r {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.prism-isl-ibtn {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ink3);
+  transition: background 140ms ease, color 140ms ease, transform 180ms var(--prism-spring);
+}
+.prism-isl-ibtn:hover { background: var(--wash); color: var(--ink); }
+.prism-isl-ibtn:active { transform: scale(0.86); }
+.prism-isl-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 13px;
+  background: var(--wash);
+  border: 0.5px solid var(--ring);
+  margin-bottom: 10px;
+  cursor: pointer;
+  transition: background 160ms ease, transform 200ms var(--prism-spring);
+}
+.prism-isl-card:hover { background: var(--wash2); }
+.prism-isl-card:active { transform: scale(0.985); }
+.prism-isl-card-t {
+  font-size: 12.5px;
+  font-weight: 550;
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.prism-isl-mates {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.prism-isl-mate {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px 3px 6px;
+  border-radius: 999px;
+  background: var(--wash);
+  border: 0.5px solid var(--ring);
+  font-size: 11.5px;
+  color: var(--ink2);
+}
+.prism-isl-mate i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--ok);
+}
+.prism-isl-mate.busy i {
+  background: var(--warn);
+  animation: prismPulse 1.4s ease-in-out infinite;
+}
+
+.prism-deck-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+.prism-deck-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink2);
+}
+.prism-deck-title {
+  font-family: var(--serif);
+  font-size: 19px;
+  font-weight: 600;
+  line-height: 1.38;
+  color: var(--ink);
+  margin: 0 0 12px;
+}
+.prism-deck-preview {
+  padding: 11px 14px;
+  border-radius: 13px;
+  background: var(--wash);
+  border: 0.5px solid var(--ring);
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--ink2);
+  margin-bottom: 16px;
+  max-height: 132px;
+  overflow-y: auto;
+  word-break: break-word;
+}
+.prism-deck-acts {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.prism-deck-empty {
+  padding: 26px 8px 18px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+.prism-deck-check {
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--wash);
+  border: 0.5px solid var(--ring);
+  color: var(--ok);
+}
+.prism-deck-empty-title {
+  font-family: var(--serif);
+  font-size: 19px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.prism-cmd-left {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+.prism-cmd-left svg { width: 15px; height: 15px; color: var(--ink3); flex-shrink: 0; }
+.prism-cmd-row.on .prism-cmd-left svg { color: var(--ink); }
+.prism-cmd-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.prism-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 180;
+  background: var(--scrim);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 200ms ease;
+}
+.prism-scrim.open { opacity: 1; pointer-events: auto; }
+
+.prism-deck-stage { position: relative; width: 540px; max-width: calc(100vw - 32px); }
+.prism-deck-ghost {
+  position: absolute;
+  inset: 0;
+  border-radius: 22px;
+  background: var(--g-panel-hi);
+  border: 0.5px solid var(--ring);
+  box-shadow: var(--g-lift);
+  pointer-events: none;
+  transition: transform 320ms var(--prism-spring), opacity 240ms ease;
+}
+.prism-deck-box {
+  position: relative;
+  z-index: 2;
+  border-radius: 22px;
+  padding: 20px 22px;
+  background: var(--float);
+  backdrop-filter: blur(36px) saturate(160%);
+  -webkit-backdrop-filter: blur(36px) saturate(160%);
+  border: 0.5px solid var(--ring);
+  box-shadow: inset 0 1px 0 var(--hi), var(--floatSh);
+  transform: translateY(12px) scale(0.96);
+  transition: transform 300ms var(--prism-spring), opacity 220ms ease;
+}
+.prism-scrim.open .prism-deck-box { transform: none; }
+.prism-deck-box.peel { transform: translateY(-24px) scale(0.94) rotate(-0.8deg) !important; opacity: 0 !important; }
+
+.prism-cmd-box {
+  width: 540px;
+  max-width: calc(100vw - 32px);
+  border-radius: 20px;
+  overflow: hidden;
+  background: var(--float);
+  backdrop-filter: blur(36px) saturate(160%);
+  -webkit-backdrop-filter: blur(36px) saturate(160%);
+  border: 0.5px solid var(--ring);
+  box-shadow: inset 0 1px 0 var(--hi), var(--floatSh);
+  transform: translateY(-12px) scale(0.96);
+  transition: transform 260ms var(--prism-spring);
+  margin-bottom: 16vh;
+}
+.prism-scrim.open .prism-cmd-box { transform: none; }
+.prism-cmd-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 13px 16px;
+  border-bottom: 1px solid var(--line);
+}
+.prism-cmd-in { flex: 1; border: none; background: transparent; outline: none; font-size: 14px; color: var(--ink); }
+.prism-cmd-in::placeholder { color: var(--ink3); }
+.prism-cmd-list { position: relative; max-height: 320px; overflow-y: auto; padding: 6px; isolation: isolate; }
+.prism-cmd-hl {
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  top: 0;
+  z-index: 0;
+  border-radius: 11px;
+  background: var(--wash2);
+  pointer-events: none;
+  opacity: 0;
+  transition: transform 220ms var(--prism-spring), height 180ms var(--prism-ease), opacity 140ms ease;
+}
+.prism-cmd-row {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 12px;
+  border-radius: 11px;
+  cursor: pointer;
+  font-size: 13px;
+  color: var(--ink2);
+  transition: color 140ms ease;
+}
+.prism-cmd-row.on { color: var(--ink); font-weight: 500; }
+.prism-kbd {
+  font-family: var(--mono);
+  font-size: 10.5px;
+  color: var(--ink3);
+  padding: 2px 6px;
+  border-radius: 6px;
+  border: 1px solid var(--ring);
+}
+
+/* Zero-Lag PRISM Frosted Glass Tooltip */
+#prismTip {
+  position: fixed;
+  z-index: 260;
+  pointer-events: none;
+  padding: 5px 10px;
+  border-radius: 9px;
+  font-size: 11.5px;
+  font-weight: 500;
+  background: rgba(15, 18, 24, 0.92);
+  color: #f6f8fa;
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border: 0.5px solid rgba(255, 255, 255, 0.16);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.28);
+  white-space: nowrap;
+  opacity: 0;
+  transform: translate(-50%, 5px) scale(0.96);
+  transition: opacity 110ms ease, transform 160ms var(--prism-ease);
+}
+#prismTip.show { opacity: 1; transform: translate(-50%, 0) scale(1); }
+
+/* ==================== 11. SAME-CHAT IMAGE PREVIEW PREV/NEXT ARROWS ==================== */
+.split .spimg {
+  position: relative !important;
+  overflow: hidden !important;
+  padding: 18px 20px !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+}
+.split .spimg:has(.prism-img-nav:not([hidden])) {
+  padding: 18px 58px 50px !important;
+}
+.split .spimg img {
+  max-width: 100% !important;
+  max-height: 100% !important;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  border-radius: 14px !important;
+  box-shadow: var(--g-shadow) !important;
+  cursor: zoom-in;
+  user-select: none;
+}
+.prism-img-nav {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 8;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--float);
+  color: var(--ink);
+  backdrop-filter: blur(22px) saturate(160%);
+  -webkit-backdrop-filter: blur(22px) saturate(160%);
+  border: 0.5px solid var(--ring);
+  box-shadow: inset 0 1px 0 var(--hi), var(--g-lift);
+  cursor: pointer;
+  opacity: 0.88;
+  transition: transform 220ms var(--prism-spring), opacity 160ms ease, background 160ms ease, box-shadow 180ms ease;
+}
+.prism-img-nav[hidden] { display: none !important; }
+.prism-img-nav.prev { left: 12px; }
+.prism-img-nav.next { right: 12px; }
+.prism-img-nav:hover {
+  opacity: 1;
+  background: var(--paper);
+  transform: translateY(-50%) scale(1.08);
+  box-shadow: inset 0 1px 0 var(--hi), var(--g-shadow);
+}
+.prism-img-nav:active {
+  transform: translateY(-50%) scale(0.90);
+  transition-duration: 90ms;
+}
+.prism-img-nav svg.i {
+  width: 17px;
+  height: 17px;
+  stroke-width: 1.9;
+}
+
+.prism-img-idx {
+  position: absolute;
+  left: 50%;
+  bottom: 14px;
+  transform: translateX(-50%);
+  z-index: 8;
+  height: 26px;
+  padding: 0 11px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--float);
+  color: var(--ink2);
+  backdrop-filter: blur(22px) saturate(160%);
+  -webkit-backdrop-filter: blur(22px) saturate(160%);
+  border: 0.5px solid var(--ring);
+  box-shadow: inset 0 1px 0 var(--hi), var(--g-lift);
+  font-size: 11.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+  user-select: none;
+}
+.prism-img-idx[hidden] { display: none !important; }
+
+/* Lightbox fullscreen scaling for prev/next arrows */
+.lightbox .prism-img-nav {
+  width: 44px;
+  height: 44px;
+  background: rgba(24, 27, 34, 0.78);
+  color: #f4f6f9;
+  border-color: rgba(255, 255, 255, 0.16);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.45);
+}
+.lightbox .prism-img-nav.prev { left: 24px; }
+.lightbox .prism-img-nav.next { right: 24px; }
+.lightbox .prism-img-nav:hover {
+  background: rgba(34, 38, 48, 0.94);
+}
+.lightbox .prism-img-idx {
+  bottom: 22px;
+  background: rgba(24, 27, 34, 0.78);
+  color: #f4f6f9;
+  border-color: rgba(255, 255, 255, 0.16);
+}
+
+/* Smooth optical cross-slide transition on image switch */
+.prism-img-enter-r { animation: prismImgInR 200ms var(--prism-ease); }
+.prism-img-enter-l { animation: prismImgInL 200ms var(--prism-ease); }
+@keyframes prismImgInR {
+  from { opacity: 0.35; transform: translateX(14px) scale(0.985); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes prismImgInL {
+  from { opacity: 0.35; transform: translateX(-14px) scale(0.985); }
+  to { opacity: 1; transform: none; }
+}
+
+/* ==================== 12. INTERRUPTED TURN QUIET ARCHITECTURAL STYLE ==================== */
+.row.interrupted .bubble {
+  opacity: 0.72;
+  border-style: dashed !important;
+  color: var(--ink2);
+}
+.row.interrupted .bubble .md {
+  color: var(--ink2);
+}
+.row.interrupted .meta {
+  opacity: 0.78;
+}
+

@@ -38,7 +38,7 @@ export function HolaChat() {
         if (i >= 0) list[i] = { ...ev.msg, draft: list[i].draft && ev.msg.status === 'running' ? list[i].draft : undefined }; else list.push(ev.msg);
         return { ...c, messages: list };
       }
-      if (ev.type === 'draft') return c.messages.some((m: Json) => m.id === ev.id) ? { ...c, messages: c.messages.map((m: Json) => (m.id === ev.id ? { ...m, draft: ev.text } : m)) } : c;
+      if (ev.type === 'draft') return c.messages.some((m: Json) => m.id === ev.id && m.status === 'running') ? { ...c, messages: c.messages.map((m: Json) => (m.id === ev.id && m.status === 'running' ? { ...m, draft: ev.text } : m)) } : c;
       if (ev.type === 'state' && ev.conv && ev.conv.id === c.id) return { ...c, running: ev.conv.running };
       return c;
     });
@@ -48,7 +48,7 @@ export function HolaChat() {
   const main = members.find((m) => m.id === settings.conclusionBy) || members[0];
   const go = async () => {
     const v = text.trim();
-    if (!v || running) return;
+    if (!v) return;
     setText('');
     const j = await post('create/chat/send', { canvas: id, text: v });
     if (j.error) { toast(j.error); setText(v); }
@@ -69,11 +69,11 @@ export function HolaChat() {
       {typing ? <div className="typing"><span className="dots"><i /><i /><i /></span><span>{t('Hola 正在输入…', 'Hola is typing…')}</span></div> : null}
       <div className="composer-wrap">
         <div className="composer"><div className="inrow">
-          <textarea id="canvasInput" rows={1} value={text} placeholder={t('跟 Hola 说…', 'Tell Hola…')} aria-label={t('给 Hola 的话', 'Message')}
+          <textarea id="canvasInput" rows={1} value={text} placeholder={running ? t('插嘴发新指令，Hola 会立即停下…', 'Send a new instruction to interrupt…') : t('跟 Hola 说…', 'Tell Hola…')} aria-label={t('给 Hola 的话', 'Message')}
             onChange={(e) => { setText(e.target.value); e.target.style.height = 'auto'; e.target.style.height = Math.min(200, e.target.scrollHeight) + 'px'; }}
             onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); go(); } }} />
           {running && conv ? <button className="stop" onClick={() => post('stop', { conv: conv.id })}><Icon id="i-stop" />{t('叫停', 'Stop')}</button> : null}
-          <MercButton className="send" busy={running} disabled={!text.trim() || running || !main} onClick={go} aria-label={t('发送', 'Send')} title={t('发送', 'Send')}><Icon id="i-send" /></MercButton>
+          <MercButton className="send" busy={running} disabled={!text.trim() || !main} onClick={go} aria-label={t('发送', 'Send')} title={running ? t('插嘴并立即执行新指令', 'Interrupt and run new instruction') : t('发送', 'Send')}><Icon id="i-send" /></MercButton>
         </div></div>
       </div>
     </>
@@ -90,10 +90,10 @@ function Msg({ m, canvas, members, onNode }: { m: Json; canvas: string; members:
   const ref = m.createRef;
   const name = m.from === settings.conclusionBy ? mainName : who ? who.name : m.from;
   return (
-    <div className="row mem">
+    <div className={'row mem' + (m.status === 'stopped' && m.interrupted ? ' interrupted' : '')}>
       <Still size={36} vendor={vendorOf(who)} />
       <div className="col">
-        <div className="meta"><span className={'who' + (m.from === settings.conclusionBy ? ' mname' : '')}>{name}</span><span>{new Date(m.ts).toTimeString().slice(0, 5)}</span></div>
+        <div className="meta"><span className={'who' + (m.from === settings.conclusionBy ? ' mname' : '')}>{name}</span><span>{new Date(m.ts).toTimeString().slice(0, 5)}{m.status === 'stopped' ? (m.interrupted ? t(' · 已切到新指令', ' · interrupted') : t(' · 已叫停', ' · stopped')) : ''}</span></div>
         <div className="bubble">
           {running ? (m.draft ? <Md text={m.draft} /> : <div className="working"><span>{t('想画面中', 'Thinking')}</span><span className="beam" /></div>) : <Md text={m.text} />}
         </div>

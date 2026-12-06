@@ -105,14 +105,16 @@ export function send(canvasId: string, text: string) {
   if (!c) return T('找不到这块画布', 'Canvas not found');
   text = String(text || '').trim();
   if (!text) return T('说点什么', 'Say something');
+  const r = rt(c);
+  const { interrupted } = r.running || r.jobs.length ? engine.interruptConv(c) : { interrupted: false };
   newMsg(c, 'boss', text);
-  queueTurn(c);
+  queueTurn(c, interrupted);
   return null;
 }
-function queueTurn(c: any) {
+function queueTurn(c: any, interrupted = false) {
   const who = engine.mainBrain(c);
   if (!who) { convsMod.sys(c, T('没有在线的队友能接这件事。', 'No teammate is online to take this.')); return; }
-  engine.enqueue(c, { type: 'turn', member: who, reason: 'canvas', guide: GUIDE });
+  engine.enqueue(c, { type: 'turn', member: who, reason: 'canvas', guide: GUIDE, ...(interrupted ? { interrupted: true } : {}) });
   const r = rt(c);
   if (!r.running) engine.pump(c); else broadcastState(c);
 }

@@ -175,11 +175,17 @@ describe('桌面版', { skip }, () => {
       assert.ok(Math.abs(r.ctl.mid - r.headerMid) <= 2, `窗口按钮和顶栏对齐 ${JSON.stringify(r)}`);
       assert.deepEqual([r.mainTop, r.sideTop, r.bottomGap, r.rightGap, r.barH], [10, 10, 10, 10, 10], `上下左右的缝一样宽 ${JSON.stringify(r)} ${await page.evaluate(() => JSON.stringify({ cls: document.body.className, kids: [...document.body.children].filter((e) => e.getBoundingClientRect().width > 0).map((e) => (e.id || e.tagName) + ':' + Math.round(e.getBoundingClientRect().left) + '-' + Math.round(e.getBoundingClientRect().right)), root: [...document.querySelector('#root').children].map((e) => (e.id || e.tagName) + ':' + Math.round(e.getBoundingClientRect().left) + '-' + Math.round(e.getBoundingClientRect().right)) }))}`);
     } else {
-      // 5.2.9 Mac（老板 2026-11-09，仿 Claude 桌面版）：不再留 44px 的标题条，四周 10px 的缝；
-      // 红黄绿（外壳 trafficLightPosition 24,24，中心 y≈31）、侧栏第一行的搜索 / 新建、主区顶栏都在同一条线上
+      // 6.0 PRISM Mac：顶上不留标题条，四周 10px 的缝；
+      // 隐藏 Electron 原生交通灯，侧栏左上角内置 PRISM 红黄绿（.prism-traffic）、侧栏按钮与主区顶栏在同一水平中线上
       assert.deepEqual([r.mainTop, r.sideTop, r.barH], [10, 10, 10], `Mac：顶上不留标题条 ${JSON.stringify(r)}`);
-      const plusMid = await page.evaluate(() => { const b = document.querySelector('#newConv').getBoundingClientRect(); return Math.round(b.top + b.height / 2); });
-      assert.ok(Math.abs(r.headerMid - 31) <= 2 && Math.abs(plusMid - 31) <= 2, `Mac：顶栏、侧栏按钮和红黄绿对齐 ${JSON.stringify({ ...r, plusMid })}`);
+      const mac = await page.evaluate(() => {
+        const b = document.querySelector('#newConv').getBoundingClientRect();
+        const tl = document.querySelector('#side .prism-traffic');
+        const tr = tl && tl.getBoundingClientRect();
+        return { plusMid: Math.round(b.top + b.height / 2), tlButtons: tl ? tl.querySelectorAll('button').length : 0, tlMid: tr ? Math.round(tr.top + tr.height / 2) : null };
+      });
+      assert.equal(mac.tlButtons, 3, `Mac：侧栏内置红黄绿三个窗口按钮 ${JSON.stringify(mac)}`);
+      assert.ok(Math.abs(r.headerMid - mac.tlMid) <= 2 && Math.abs(mac.plusMid - mac.tlMid) <= 2, `Mac：顶栏、侧栏按钮和 PRISM 红黄绿对齐 ${JSON.stringify({ ...r, ...mac })}`);
     }
     await click('#openSettings');
     await page.waitForSelector('dialog[open]');
@@ -426,7 +432,7 @@ describe('桌面版', { skip }, () => {
     // 5.1.12 新页面："让大家讨论一下"收进回复旁边的 ⋯
     const btn = page.locator(WEB ? '[data-mmore][data-meet="1"]' : '[data-escalate]');
     await btn.waitFor({ state: 'attached', timeout: 30000 });
-    assert.equal(await page.locator('.row .meta').filter({ hasText: '主脑' }).count(), 1);
+    assert.equal(await page.locator('.row.mem .meta').filter({ hasText: 'Hola' }).count(), 1);
     if (WEB) assert.equal(await page.locator('#feed .took').count(), 0, '回复下面不再有"忙活了 / token"那行');
     await btn.click();
     if (WEB) await page.click('#msgMenu [data-mm="meet"]');
@@ -471,25 +477,18 @@ describe('桌面版', { skip }, () => {
     // V3：背景的液态银画好了；发送键是一颗水银珠；队友头像是各家自己的标志
     const v3 = await page.evaluate(() => ({
       wall: document.querySelector('#wall').width, send: !!document.querySelector('#sendBtn.mb canvas.mbc'),
-      claude: !!document.querySelector('.row.mem .av use[href="#v-claude"]'), codex: !!document.querySelector('.row.mem .av use[href="#v-openai"]'),
+      claude: !!document.querySelector('.row.mem .av use[href="#v-claude"], .row.mem .av .av-brand.main'), codex: !!document.querySelector('.row.mem .av use[href="#v-openai"]'),
     }));
     assert.ok(v3.wall > 0, '背景的液态银');
     assert.equal(v3.send, true, '发送键是水银按钮');
-    assert.deepEqual([v3.claude, v3.codex], [true, true], '头像是 Claude、OpenAI 的标志');
+    assert.deepEqual([v3.claude, v3.codex], [true, true], '头像是主脑光学徽标 / Claude 和 OpenAI 的标志');
   });
 
-  // 5.9.2：没有显卡加速的电脑不画玻璃背景（web/src/glass/soft.ts）。两头都在真机器上测：
-  // 自己的电脑和 GitHub 的 Mac 有显卡 → 画；GitHub 的 Windows 云电脑没有（显卡一栏是 Microsoft Basic Render Driver）→ 不画、留纯色底
-  it('玻璃背景：有显卡加速的电脑才画，没有的留纯色底', { skip: !WEB && '老页面没有玻璃' }, async () => {
-    const { softwareRenderer } = await import('../web/src/glass/soft.ts');
-    const name = await page.evaluate(() => {
-      try { const gl = document.createElement('canvas').getContext('webgl'); if (!gl) return null; const e = gl.getExtension('WEBGL_debug_renderer_info'); return String(gl.getParameter(e ? e.UNMASKED_RENDERER_WEBGL : gl.RENDERER)); } catch (_) { return null; }
-    });
-    // 玻璃是页面出来以后才启动的：等它定下来画还是不画
+  // 6.0 PRISM：默认纯素白 / 纯曜石单色画布走原生 CSS（0% 静置负载，不默认启动 WebGL 玻璃背景）
+  it('玻璃背景：6.0 默认纯色单色画布，不默认拉起 WebGL 玻璃', { skip: !WEB && '老页面没有玻璃' }, async () => {
     await page.waitForFunction(() => document.documentElement.dataset.glass !== undefined, null, { timeout: 20000 });
     const got = await page.evaluate(() => ({ flag: document.documentElement.dataset.glass, canvas: !!document.querySelector('#glass') }));
-    const draw = name !== null && !softwareRenderer(name);
-    assert.deepEqual(got, { flag: draw ? '1' : '0', canvas: draw }, '这台电脑的显卡：' + name);
+    assert.deepEqual(got, { flag: '0', canvas: false });
   });
 
   it('5.7.4 引用：回答旁边的 ⋯ 或右键点"引用"，输入框上方出一条小条；发出去后气泡上方带着引用，点了跳回原消息；自己气泡里的 @名字 看得见', { skip: !WEB && '新页面才有' }, async () => {
@@ -582,11 +581,11 @@ describe('桌面版', { skip }, () => {
     await page.waitForFunction(() => document.body.dataset.kind === 'hub');
     assert.equal(await $text('#title'), 'Hola');
     if (!WEB) assert.match(await $text('#tSub'), /主脑 · 现在用/);
-    assert.equal(await page.locator('#hubAv .av2 canvas.avc').count(), 1, '主脑头像是会动的水银');
+    assert.equal(await page.locator('#hubAv .av-brand').count(), 1, '主脑头像是 PRISM 光学徽标');
     assert.ok(await page.locator('.conv.grp').count() >= 1, '有全员讨论组');
     await page.locator('.conv.mate').first().click();
     await page.waitForFunction(() => document.body.dataset.kind === 'dm');
-    assert.match(await page.locator('#input').getAttribute('placeholder'), WEB ? /^跟 .+ 说…$/ : /直接找/);
+    assert.match(await page.locator('#input').getAttribute('placeholder'), WEB ? /^(输入消息…|跟 .+ 说…)$/ : /直接找/);
     await page.click('#newConv');
     await page.click('#newGroup');
     await page.waitForSelector('#groupDlg[open]');
@@ -718,8 +717,8 @@ describe('桌面版', { skip }, () => {
       await scan(label);
       await page.keyboard.press('Escape');
     }
-    // 3.1 设置页的其他分类：开会与干活、连接（含"添加"里的钉钉模板表单）、花费、技能库
-    for (const sec of ['work', 'connect', 'spend', 'skills']) {
+    // 6.0 PRISM 设置页的其他分类：开会与干活、连接（含"添加"里的钉钉模板表单）、接入模型、技能库（已移除用量/花费）
+    for (const sec of ['work', 'connect', 'ai', 'skills']) {
       await page.evaluate((s) => goSet(s), sec);
       await page.waitForTimeout(300);
       if (sec === 'connect') { await page.click('#mcpAdd'); await page.waitForSelector('#mkGrid .mkcard'); await scan('设置·连接市场'); await page.click('#mkGrid .mkcard[data-key="dingtalk"]'); await page.waitForSelector('#mcpForm:not([hidden])'); }
@@ -873,7 +872,7 @@ describe('桌面版', { skip }, () => {
       await page.click('.term .xterm');
       await page.keyboard.type('echo hola-pty-$((6*7))'.replace('$((6*7))', '42'));
       await page.keyboard.press('Enter');
-      await page.waitForFunction(() => /hola-pty-42[\s\S]*hola-pty-42/.test(document.querySelector('.term .xterm-rows').innerText), null, { timeout: 20000 });
+      await page.waitForFunction(() => /^hola-pty-42$/m.test(document.querySelector('.term .xterm-rows').innerText), null, { timeout: 20000 });
       // 搭子（演示模式的假队友）改代码 → 改动卡片 → 看对比
       await page.fill('#codeInput', '加一个打招呼的函数 greet');
       await page.keyboard.press('Enter');
@@ -925,7 +924,7 @@ describe('桌面版', { skip }, () => {
     await page.click('#hubCard');
     await page.waitForFunction(() => document.body.dataset.kind === 'hub', null, { timeout: 20000 });
     assert.equal(await $text('#title'), 'Hola');
-    assert.equal(await page.locator('#hubAv .av2 canvas.avc').count(), 1, '主脑头像是会动的水银');
+    assert.equal(await page.locator('#hubAv .av-brand').count(), 1, '主脑头像是 PRISM 光学徽标');
     const n0 = await page.locator('#feed .row.mem').count();
     await page.fill('#input', '新页面测试：今天先做什么');
     await page.press('#input', 'Enter');

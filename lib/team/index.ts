@@ -4,7 +4,7 @@ export { answerRuleHint, seqOf, newSinceMemory, needsMemory, memoryPrompt, updat
 export { enqueue, answerPlan, pendingPlan, ALL_WORDS, mentionsIn, brainIds, mainBrain, onBossMessage } from './dispatch.ts';
 export { resumeWork, anyRunning } from './resume.ts';
 export { escalate, pump, parallelRound, runDiscussion, pendingDecision, decide, attachFiles, queueHandoffs } from './flow.ts';
-export { agentTurn, stopConv } from './turn.ts';
+export { agentTurn, stopConv, interruptConv } from './turn.ts';
 import './dispatch.ts';
 import './flow.ts';
 import './hub.ts';

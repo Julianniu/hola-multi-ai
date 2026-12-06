@@ -102,7 +102,6 @@ export async function handle(x: Ctx): Promise<boolean> {
     case '/api/code/send': {
       const c = task(b.task); if (!c) { json({ error: 'no task' }, 404); return true; }
       const text = String(b.text || '').trim(); if (!text) { json({ error: 'empty' }, 400); return true; }
-      if (c.rt && c.rt.running) { json({ error: T('搭子还在干活，等这一轮做完，或者先点叫停', 'Still working') }, 409); return true; }
       A.send(c, text, { mate: b.mate }).catch(() => {});
       json({ ok: true }); return true;
     }

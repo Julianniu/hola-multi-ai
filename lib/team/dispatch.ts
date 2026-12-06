@@ -41,6 +41,7 @@ import m218 from '../wick-api.js';
 const { overBudget } = m218;
 import { decide, pendingDecision, pump } from './flow.ts';
 import { dmMessage, groupMessage, hubPlanGo, liveMeeting, meetFromHub } from './hub.ts';
+import { interruptConv } from './turn.ts';
 
 // ---------------------------------------------------------------- 点名与调度
 
@@ -112,7 +113,7 @@ export function titleOf(c, job) {
 
 // mode：'discuss' = 老板点了"开会讨论"；不点名、也没开会时，由主脑一个人直接回答
 // extra：这条老板消息上另外要带的东西（引用 quote，5.7.4）
-export function onBossMessage(c, text, attachments, mode, extra?) {
+export function onBossMessage(c, text, attachments, mode, extra?, forcedInterrupted?) {
   if (c.kind === 'dm') return dmMessage(c, text, attachments, extra);
   // 群：5.1 起直接发 = 干活（在群里交给负责人）；点"开会讨论"、写 @大家，或者有一场会还没开完，才走开会
   if (c.kind === 'group' && !(doMode(c) && mode !== 'discuss' && !mentionsIn(text, null).all && !liveMeeting(c))) return groupMessage(c, text, attachments, undefined, extra);
@@ -124,9 +125,14 @@ export function onBossMessage(c, text, attachments, mode, extra?) {
   // 有一份分工方案在等老板开工时，没 @ 人的回复就当作"方案要改"
   const isPlanChange = !!(!isDecision && plan && text && !ids.length && !all && mode !== 'discuss');
   const r = rt(c);
-  // 大家正在按方案干活，老板插话（没 @ 人）：当作要求变了，主脑调整分工
-  const working = r.running && !['initial', 'discuss', 'conclusion'].includes(r.phase) && openItems(c).some((x) => x.status === 'running' && x.reason !== 'discuss');
-  const isInsert = !!(!isDecision && !isPlanChange && working && text && !ids.length && !all && mode !== 'discuss' && wick('replan'));
+  // 大家正在按方案接力干活（handoff / review / fix），老板插话（没 @ 人）：当作要求变了，立即停下旧活、由主脑调整分工
+  const delegatedWorking = r.running && !['initial', 'discuss', 'conclusion'].includes(r.phase) && openItems(c).some((x) => x.status === 'running' && ['handoff', 'review', 'fix'].includes(x.reason));
+  const isInsert = !!(!isDecision && !isPlanChange && delegatedWorking && !(c.kind === 'group' && doMode(c)) && text && !ids.length && !all && mode !== 'discuss' && wick('replan'));
+  // 6.0 老板插嘴打断：AI 正在思考、回答或讨论时，立即停下当前回合，马上跟随老板的新指令
+  const ir = !isDecision && !isPlanChange && (r.running || r.jobs.length) ? interruptConv(c) : { interrupted: false, wasPhase: '' };
+  const interrupted = !!(forcedInterrupted || ir.interrupted);
+  const wasMeeting = ['initial', 'discuss', 'conclusion'].includes(ir.wasPhase);
+  const intr = interrupted ? { interrupted: true } : {};
   newMsg(c, 'boss', text, { attachments, ...(extra || {}), ...(isDecision ? { reason: 'decision' } : isPlanChange ? { reason: 'planchange' } : isInsert ? { reason: 'insert' } : {}) });
   if (['新对话', 'New chat', '新建', 'New'].includes(c.title) && !c.kind && text) {
     c.title = text.replace(/@\S+/g, '').replace(/\s+/g, ' ').trim().slice(0, EN() ? 40 : 20) || T('新对话', 'New chat');
@@ -150,34 +156,29 @@ export function onBossMessage(c, text, attachments, mode, extra?) {
     const writer = activeIds(c).includes(plan.from) && members[plan.from] && members[plan.from].online ? plan.from : mainBrain(c);
     if (writer) enqueue(c, { type: 'turn', member: writer, reason: 'replan', of: plan.id });
   } else if (isInsert) {
-    // 正在干活时老板插话：还没开始的接力先撤下，当前这一步做完后主脑按新要求调整（新的分工要再确认一次）
-    for (const q of r.jobs.filter((q) => q.type === 'turn' && ['handoff', 'review'].includes(q.reason))) boardSet(c, q.id, { status: 'cancelled', note: T('老板插话，先撤下', 'Withdrawn: you changed the request') });
-    r.jobs = r.jobs.filter((q) => !(q.type === 'turn' && ['handoff', 'review'].includes(q.reason)));
+    // 正在按方案接力干活时老板插话：当前这步和未开始的接力已停下，主脑马上按新要求调整
     setPlan(c, null);
     const main = mainBrain(c);
-    if (main) enqueue(c, { type: 'turn', member: main, reason: 'replan' }, true);
+    if (main) enqueue(c, { type: 'turn', member: main, reason: 'replan', ...intr }, true);
   } else if (ids.length && !all) {
     // 点了名：按 @ 的先后顺序依次来
     if (!openItems(c).length) boardReset(c, text);
-    ids.forEach((id, i) => enqueue(c, { type: 'turn', member: id, reason: 'mention', after: ids.slice(0, i) }));
+    ids.forEach((id, i) => enqueue(c, { type: 'turn', member: id, reason: 'mention', after: ids.slice(0, i), ...intr }));
     r.hops = 0;
-  } else if (r.running && r.phase === 'discuss') {
-    sys(c, T('大家会在下一轮讨论里看到老板这条消息。', 'The team will see this message in the next discussion round.'));
-    return;
-  } else if (all || mode === 'discuss') {
-    // 老板发起开会（"开会讨论"按钮，或者写了 @大家 / @全员）
+  } else if (all || mode === 'discuss' || (wasMeeting && c.kind !== 'hub')) {
+    // 老板发起开会（或打断了正在开的会，马上按新指令重开讨论）
     if (!openItems(c).length) boardReset(c, text);
-    enqueue(c, { type: 'discuss' });
+    enqueue(c, { type: 'discuss', ...intr });
     r.hops = 0;
   } else if (c.kind === 'group' && doMode(c)) {
     // 群里直接发：Hola 判断这件事归谁，交给一个负责人（自己几句话能答完就自己答）
     if (!openItems(c).length) boardReset(c, text);
     const who = dispatcherOf(c);
-    if (who) enqueue(c, { type: 'turn', member: who, reason: 'route' });
+    if (who) enqueue(c, { type: 'turn', member: who, reason: 'route', ...intr });
     r.hops = 0;
   } else {
     if (!openItems(c).length) boardReset(c, text);
-    enqueue(c, { type: 'turn', member: mainBrain(c), reason: 'main' });
+    enqueue(c, { type: 'turn', member: mainBrain(c), reason: 'main', ...intr });
     r.hops = 0;
   }
   if (!r.running) pump(c); else broadcastState(c);

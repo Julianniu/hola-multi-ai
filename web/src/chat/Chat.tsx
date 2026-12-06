@@ -1,6 +1,8 @@
 // 聊天模式的界面：侧栏（主脑、群聊、队友）、顶栏（谁在线、开会的水银）、聊天记录、输入框。
 // 网页结构、id、class 和老页面（public/index.html + app.js）一模一样：样式（app.css）、自动测试、英文词典都能直接用
 import { UpdatePill } from '../ui/UpdatePill.tsx';
+import { MacTraffic, isMacUI } from '../ui/MacTraffic.tsx';
+import { P, usePrism } from '../prism.ts';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { post, type Json } from '../api.ts';
 import { useStore, S } from '../store.ts';
@@ -15,26 +17,31 @@ import { MailDialog } from './Mail.tsx';
 import { L } from './legacy/port.ts';
 import { LibHost, DrawerHost, AsksHost } from './islands.tsx';
 import {
-  enabledMembers, member, mainId, mainName, isMain, nameOf, vendorOf, badgeBg, modelOf, timeOf, unread, previewOf, busyOf, busyWord, gmem, groupWho,
-  activeFor, toast, dur, colorOf, esc, fileUrl, assistName,
+  enabledMembers, member, mainId, mainName, isMain, nameOf, vendorOf, modelOf, timeOf, unread, previewOf, busyOf, gmem, groupWho,
+  activeFor, toast, dur, colorOf, esc, fileUrl, assistName, PRISM_SVG,
 } from './util.ts';
 
 const T = ({ children }: { children: string }) => <>{tz(children)}</>;
 const Ic = ({ id, style }: { id: string; style?: React.CSSProperties }) => <svg className="i" style={style} aria-hidden="true"><use href={'#' + id} /></svg>;
 
-// ---------------------------------------------------------------- 头像：Hola 的水银（主脑三颗、队友一颗、群几颗分开）+ 右下角模型小标
-function Av({ id = '', size, n = 0, busy = false }: { id?: string; size: number; n?: number; busy?: boolean }) {
-  const cv = useRef<HTMLCanvasElement>(null);
-  const api = useRef<any>(null);
-  const trio = !n && isMain(id);
-  useEffect(() => { const M = (window as any).Merc; if (cv.current && M && M.avatar) api.current = M.avatar(cv.current, { trio, n }); }, [trio, n]);
-  useEffect(() => { if (api.current) api.current.set(busy); }, [busy]);
-  const v = n ? 'generic' : vendorOf(member(id));
+// ---------------------------------------------------------------- 6.0 PRISM 纯单色光学头像（零 3D 银色水银球）
+function Av({ id = '', size, n = 0, busy = false, soft = false }: { id?: string; size: number; n?: number; busy?: boolean; soft?: boolean }) {
+  if (n > 0) {
+    return (
+      <span className={'prism-grp-ic' + (busy ? ' busy' : '')} aria-hidden="true">
+        <Ic id="i-users" style={{ width: 15, height: 15 }} />
+      </span>
+    );
+  }
+  const trio = isMain(id);
+  const v = vendorOf(member(id));
   return (
-    <span className={'av2' + (trio ? ' trio' : '') + (n ? ' grp' : '')} style={{ ['--s' as any]: size + 'px' }}>
-      <canvas ref={cv} className="avc" aria-hidden="true" />
-      <span className="avfb" />
-      <span className="avb" style={n ? undefined : { background: badgeBg(id) }} title={n ? undefined : modelOf(id)}><svg viewBox="0 0 24 24" aria-hidden="true"><use href={'#v-' + v} /></svg></span>
+    <span
+      className={'av-brand' + (trio ? ' main' : '') + (size <= 24 ? ' sm' : size >= 32 ? ' lg' : '') + (busy ? ' orbit' : '') + (soft ? ' soft' : '')}
+      style={{ width: size, height: size }}
+      title={trio ? mainName() : modelOf(id)}
+    >
+      {trio ? <span className="av-svg" dangerouslySetInnerHTML={{ __html: PRISM_SVG }} /> : <svg viewBox="0 0 24 24" aria-hidden="true"><use href={'#v-' + v} /></svg>}
     </span>
   );
 }
@@ -104,34 +111,31 @@ export function ChatSide({ modes }: { modes: ReactNode }) {
   const assistRow = (c: Json) => (
     <div key={'g' + c.id} className={'conv grp assist' + (c.id === cur ? ' on' : '')} data-id={c.id} data-channel={c.channel} role="button" tabIndex={0}
       onClick={() => go(() => A.openConv(c.id))} onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) A.openConv(c.id); }}>
-      <span className="av appav" style={{ width: 40, height: 40 }}><img src={'/apps/' + c.channel + '.png'} alt="" aria-hidden="true" /></span>
+      <span className="av appav prism-appav"><img src={'/apps/' + c.channel + '.png'} alt="" aria-hidden="true" /></span>
       <span className="cm">
-        <span className="cl"><span className="t">{assistName(c.channel)}</span>{(c.waiting || 0) > 0 ? <em className="chip warn">{tz(c.waiting + ' 件等你处理')}</em> : null}<span className="tm">{timeOf((c.last && c.last.ts) || c.updated)}</span></span>
-        <span className="cl"><span className={'pv' + (c.running ? ' busy' : '')} data-raw>{c.running ? tz(previewOf(c)) : previewOf(c)}</span>{unread(c) ? <i className="udot" /> : null}</span>
+        <span className="cl"><span className="t">{assistName(c.channel)}</span><span className={'prism-sdot' + ((c.waiting || 0) > 0 ? ' amber' : unread(c) ? ' ok' : '')} aria-hidden="true" /></span>
       </span>
     </div>
   );
   const groupRow = (c: Json) => c.kind === 'hub' ? assistRow(c) : (
     <div key={'g' + c.id} className={'conv grp' + (c.id === cur ? ' on' : '')} data-id={c.id} role="button" tabIndex={0}
       onClick={(e) => { if ((e.target as Element).closest('[data-menu]')) return; go(() => A.openConv(c.id)); }} onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) A.openConv(c.id); }}>
-      <Av size={40} n={grpN(c)} busy={!!c.running} />
+      <Av size={24} n={grpN(c)} busy={!!c.running} />
       <span className="cm">
-        <span className="cl"><span className="t" data-raw>{c.title}</span><span className="tm">{timeOf((c.last && c.last.ts) || c.updated)}</span></span>
-        <span className="cl"><span className={'pv' + (c.running ? ' busy' : '')} data-raw>{c.running ? tz(previewOf(c)) : previewOf(c)}</span>{unread(c) ? <i className="udot" /> : null}</span>
+        <span className="cl"><span className="t" data-raw>{c.title}</span>{c.running || unread(c) ? <span className={'prism-sdot' + (c.running ? ' run' : ' amber')} aria-hidden="true" /> : null}</span>
       </span>
       {c.standing ? null : <button className="x" data-menu title={tz('更多')} aria-label={tz('更多')} onClick={(e) => { e.stopPropagation(); L.convMenu(e.currentTarget, c); }}><Ic id="i-dots" style={{ width: 15, height: 15 }} /></button>}
     </div>
   );
   const mateRow = (m: Json, c: Json | undefined) => {
     const busy = busyOf(m.id);
-    const pv = busy ? tz(busyWord(m.id)) : !m.online ? tz(m.problem || '不在线') : c && c.last ? (c.running ? tz(previewOf(c)) : previewOf(c)) : '';
     return (
       <div key={'m' + m.id} className={'conv mate' + (c && c.id === cur ? ' on' : '') + (m.online ? '' : ' off')} data-mate={m.id} role="button" tabIndex={0}
         onClick={() => go(() => { A.openMate(m.id); })} onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) A.openMate(m.id); }}>
-        <Av id={m.id} size={40} busy={busy} />
+        <Av id={m.id} size={24} busy={busy} soft={!m.online} />
         <span className="cm">
-          <span className="cl"><span className="t" data-raw>{m.name}</span>{m.role === 'helper' ? <em className="chip"><T>帮手</T></em> : null}<span className="tm">{c && c.last ? timeOf(c.last.ts) : ''}</span></span>
-          <span className="cl"><span className={'pv' + (busy ? ' busy' : '')} data-raw>{pv}</span>{unread(c) ? <i className="udot" /> : null}</span>
+          <span className="cl"><span className="t" data-raw>{m.name}</span>{m.role === 'helper' ? <em className="chip"><T>帮手</T></em> : null}{busy || unread(c) ? <span className={'prism-sdot' + (busy ? ' run' : ' amber')} aria-hidden="true" /> : null}</span>
+          {!m.online ? <span className="cl"><span className="pv" data-raw>{tz(m.problem || '不在线')}</span></span> : null}
         </span>
       </div>
     );
@@ -176,12 +180,15 @@ export function ChatSide({ modes }: { modes: ReactNode }) {
     </div>
   ) : null;
   const ava = profile.avatar ? { backgroundImage: `url('${profile.avatar}')` } : undefined;
+  const islOn = usePrism((s) => s.islandVisible);
   return (
     <>
       {searching && canSearch ? <SideSearch q={q} setQ={setQ} close={() => setSearching(false)} /> : (
-        <div className="brand"><svg className="word" viewBox={WORD_BOX} role="img" aria-label="HolaBot"><use href="#hola-word" /></svg><button className="build" id="buildTag" hidden /><span className="sp" />
-          {canSearch ? <button className="ibtn" id="searchBtn" title={tz('搜索')} aria-label={tz('搜索')} onClick={() => setSearching(true)}><Svg id="p-search" /></button> : null}
-          <button className="ibtn" id="newConv" title={tz('新建群聊 / 添加队友')} aria-label={tz('新建')} aria-haspopup="menu" onClick={(e) => { e.stopPropagation(); setMenu((m) => (m === 'plus' ? '' : 'plus')); }}><Ic id="i-plus" /></button>
+        <div className="brand">
+          {isMacUI() ? <MacTraffic /> : <svg className="word" viewBox={WORD_BOX} role="img" aria-label="HolaBot"><use href="#hola-word" /></svg>}
+          <button className="build" id="buildTag" hidden /><span className="sp" />
+          {canSearch ? <button className="ibtn" id="searchBtn" title={tz('搜索')} data-tip={tz('搜索 / 命令台 (⌘ K)')} aria-label={tz('搜索')} onClick={() => setSearching(true)}><Svg id="p-search" /></button> : null}
+          <button className="ibtn" id="newConv" title={tz('新建群聊 / 添加队友')} data-tip={tz('新建')} aria-label={tz('新建')} aria-haspopup="menu" onClick={(e) => { e.stopPropagation(); setMenu((m) => (m === 'plus' ? '' : 'plus')); }}><Ic id="i-plus" /></button>
         </div>
       )}
       <div className="popmenu" id="plusMenu" role="menu" hidden={menu !== 'plus'}>
@@ -191,8 +198,10 @@ export function ChatSide({ modes }: { modes: ReactNode }) {
       </div>
       <div className="hubwrap">
         <button className={'hubcard' + (hc && hc.id === cur ? ' on' : '') + (hc && unread(hc) && !wait ? ' unread' : '') + (mainOff ? ' off' : '')} id="hubCard" type="button" title={mainOff ? tz(member(mainId()).problem || '不在线') : undefined} onClick={() => go(() => { A.openHub(); })}>
-          <span className="hcav" id="hubAv"><Av id={mainId()} size={64} busy={busyOf(mainId())} /></span><b id="hubName" className="mname" data-raw>{mainName()}</b>
-          <span className="hcpend" id="hubPend" hidden={!wait}>{tz(wait + ' 件等你处理')}</span>
+          <span className="hcav" id="hubAv"><Av id={mainId()} size={32} busy={busyOf(mainId())} soft={mainOff} /></span>
+          <b id="hubName" className="mname" data-raw>{mainName()}</b>
+          <span className={'prism-hdot' + (wait > 0 ? ' amber' : busyOf(mainId()) ? ' run' : mainOff ? ' off' : '')} aria-hidden="true" />
+          <span className="hcpend" id="hubPend" hidden>{wait > 0 ? tz(wait + ' 件等你处理') : ''}</span>
         </button>
         <RoutinesButton />
       </div>
@@ -213,11 +222,19 @@ export function ChatSide({ modes }: { modes: ReactNode }) {
         </>)}
       </div>
       <UpdatePill />
+      <div className="side-mode-row">{modes}</div>
       <div className="sbot">
-        <button className="mebtn" id="meBtn" type="button" title={tz('我的菜单')} aria-label={tz('我的菜单')} aria-haspopup="menu" onClick={(e) => { e.stopPropagation(); setMenu((m) => (m === 'me' ? '' : 'me')); }}>
-          <span className={'ava' + (profile.avatar ? ' pic' : '')} id="meAva" style={ava} />
-        </button>
-        {modes}
+        <div className="sbot-group">
+          <button className="mebtn" id="meBtn" type="button" title={tz('我的菜单')} data-tip={tz('我的菜单')} aria-label={tz('我的菜单')} aria-haspopup="menu" onClick={(e) => { e.stopPropagation(); setMenu((m) => (m === 'me' ? '' : 'me')); }}>
+            <span className={'ava' + (profile.avatar ? ' pic' : '')} id="meAva" style={ava} />
+          </button>
+        </div>
+        <div className="sbot-group">
+          <button className={'prism-uicon' + (islOn ? ' on' : '')} id="prismIslandBtn" type="button" data-tip={tz('伴生灵动岛')} aria-label={tz('伴生灵动岛')} onClick={() => P().set({ islandVisible: !islOn, islandOpen: !islOn })}>
+            <svg className="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="8" width="16" height="8" rx="4" /><circle cx="9" cy="12" r="1.2" fill="currentColor" stroke="none" /><path d="M13 12h3.5" /></svg>
+          </button>
+          <button className="prism-uicon" id="prismThemeBtn" type="button" data-tip={tz('切换深浅色')} aria-label={tz('切换深浅色')} onClick={toggleTheme}><Svg id="p-moon" /></button>
+        </div>
       </div>
       <nav className="popmenu memenu" id="meMenu" aria-label={tz('我的菜单')} hidden={menu !== 'me'} onClick={(e) => { if ((e.target as Element).closest('button')) setTimeout(() => setMenu(''), 0); }}>
         <button className="me" id="openProfile" title={tz('个人主页')} aria-label={tz('个人主页')}><span className={'ava' + (profile.avatar ? ' pic' : '')} style={ava} /><span className="sr"><b id="meName" data-raw>{profile.name || tz('你')}</b></span></button>
@@ -389,13 +406,14 @@ export function ChatMain() {
   const k = cv && cv.kind;
   useEffect(() => { document.body.dataset.kind = k || ''; return () => { document.body.dataset.kind = ''; }; }, [k]);
   const running = !!(cs && cs.running);
-  // 顶部和输入框：跟着对话种类变（5.1.12 去掉了标题下面那行说明，输入框只留「跟谁说…」）
-  let title = cv ? cv.title : 'HolaBot', ph = '说点什么…', head: ReactNode = null;
-  if (k === 'hub' && cv!.channel) { title = assistName(cv!.channel); head = <span className="av appav" style={{ width: 36, height: 36 }}><img src={'/apps/' + cv!.channel + '.png'} alt="" aria-hidden="true" /></span>; ph = '跟 ' + mainName() + ' 说' + (cv!.channel === 'feishu' ? '飞书' : '钉钉') + '的事…'; }
-  else if (k === 'hub') { title = mainName(); head = <Av id={mainId()} size={36} busy={busyOf(mainId())} />; ph = '跟 ' + mainName() + ' 说…'; }
-  else if (k === 'dm') { const m = member(cv!.peer); title = m.name; head = <Av id={cv!.peer} size={36} busy={busyOf(cv!.peer)} />; ph = '跟 ' + m.name + ' 说…'; }
-  else if (k === 'group') { head = <HeadLights conv={cv!} />; ph = '在群里说…'; }
+  // 6.0 PRISM：极简纯净输入提示 + 主脑顶栏零球体干扰（AI 思考中支持随时插嘴切到新指令）
+  let title = cv ? cv.title : 'Hola', ph = running ? '插嘴发新指令，AI 会立即停下并跟随…' : '输入消息…', head: ReactNode = null;
+  if (k === 'hub' && cv!.channel) { title = assistName(cv!.channel); head = <span className="av appav prism-appav"><img src={'/apps/' + cv!.channel + '.png'} alt="" aria-hidden="true" /></span>; }
+  else if (k === 'hub') { title = mainName(); head = null; }
+  else if (k === 'dm') { const m = member(cv!.peer); title = m.name; head = <Av id={cv!.peer} size={24} busy={busyOf(cv!.peer)} />; }
+  else if (k === 'group') { head = <HeadLights conv={cv!} />; }
   else if (conv && !lib) head = <HeadLights conv={conv} />;
+  const waitTotal = convs.reduce((n, c) => n + (c.kind ? (c.waiting || 0) : 0), 0);
   const canSend = !!(text.trim() || pending.some((p) => p.done)) && !pending.some((p) => !p.done);
   const grow = () => { const el = input.current; if (!el) return; el.style.height = 'auto'; el.style.height = Math.min(el.scrollHeight, 220) + 'px'; };
   useEffect(grow, [text]);
@@ -411,14 +429,18 @@ export function ChatMain() {
       onDragOver={(e) => e.preventDefault()}
       onDrop={(e) => { e.preventDefault(); dragN.current = 0; setDrag(false); const fs = [...e.dataTransfer.files]; if (C().lib) L.libUploadFiles(fs); else A.addFiles(fs); }}>
       <header>
+        <MacTraffic className="in-head" />
         <button className="ibtn menu" id="menuBtn" aria-label={tz('收起 / 展开对话列表')} title={tz('收起 / 展开对话列表')} onClick={() => { if (matchMedia('(max-width:760px)').matches) { document.getElementById('side')!.classList.toggle('show'); return; } store.set('hola.sideOff', document.body.classList.toggle('side-off') ? '1' : ''); }}><Ic id="i-menu" /></button>
         <span className="hav" id="headAv">{head}</span>
         <div className="ttl"><div className={'title' + (k === 'hub' && !cv!.channel && !lib ? ' mname' : '')} id="title" data-raw>{lib ? tz(lib === 'images' ? '图片库' : '文件库') : title}</div></div>
         {/* 老代码还给这两个按钮挂了点击：改名挪到侧栏 ⋯ 和设置里，技能库挪到"我"的菜单，按钮留着但不显示 */}
         <span style={{ display: 'none' }}><button id="editThread" type="button" /><button id="skillsBtn" type="button" /></span>
-        <button className="hbtn" id="memBtn" title={tz('对话记忆')} aria-label={tz('对话记忆')}><Ic id="i-brain" /></button>
-        <button className={'hbtn' + (folder ? ' on' : '') + (files ? ' open' : '')} id="dirBtn" title={tz('这个对话的文件')} aria-label={tz('这个对话的文件')} aria-expanded={files} onClick={() => { if (lib) { post('open', { library: true }); return; } setFiles((v) => !v); }}><Ic id="i-folder" /></button>
-        <button className="hbtn" id="browserBtn" hidden title={tz('内置浏览器')} aria-label={tz('内置浏览器')}><Ic id="i-globe" /></button>
+        <button type="button" className={'prism-decision-pill' + (waitTotal > 0 ? ' pending' : '')} id="prismDecisionPill" data-tip={waitTotal > 0 ? `${tz('待你拍板')} · ${waitTotal}` : tz('老板待办决策坞')} aria-label={tz('老板待办决策坞')} onClick={() => P().set({ deckOpen: true })}>
+          <span className="pdot" /><span>{waitTotal}</span>
+        </button>
+        <button className="hbtn" id="memBtn" title={tz('对话记忆')} data-tip={tz('对话记忆')} aria-label={tz('对话记忆')}><Ic id="i-brain" /></button>
+        <button className={'hbtn' + (folder ? ' on' : '') + (files ? ' open' : '')} id="dirBtn" title={tz('这个对话的文件')} data-tip={tz('这个对话的文件')} aria-label={tz('这个对话的文件')} aria-expanded={files} onClick={() => { if (lib) { post('open', { library: true }); return; } setFiles((v) => !v); }}><Ic id="i-folder" /></button>
+        <button className="hbtn" id="browserBtn" hidden title={tz('内置浏览器')} data-tip={tz('内置浏览器')} aria-label={tz('内置浏览器')}><Ic id="i-globe" /></button>
         {files && conv ? <FilesPanel close={() => setFiles(false)} hooks={hooks} /> : null}
       </header>
 
@@ -428,7 +450,7 @@ export function ChatMain() {
 
       <div className="composer-wrap">
         <Board />
-        <div className="composer">
+        <div className="composer prism-rim">
           <Mentions text={text} input={input} setText={setText} />
           {quote && quote.forConv === cur ? (
             <div className="qbar" id="quoteBar" data-raw>
@@ -441,27 +463,33 @@ export function ChatMain() {
               <div key={i} className={'item' + (p.done ? '' : ' up')}>{p.preview ? <img src={p.preview} alt="" /> : <Ic id="i-file" style={{ color: 'var(--ink3)' }} />}<span className="n" data-raw>{p.name}</span><button className="rm" aria-label={tz('移除')} onClick={() => A.removePending(i)}><Ic id="i-x" style={{ width: 14, height: 14 }} /></button></div>
             ))}
           </div>
-          <div className="inrow">
-            <button className="ibtn" id="attachBtn" title={tz('添加图片或文件')} aria-label={tz('添加图片或文件')} onClick={() => fileIn.current?.click()}><Ic id="i-clip" /></button>
+          <div className="inrow prism-comp-top">
             <input type="file" id="fileInput" multiple hidden ref={fileIn} onChange={(e) => { A.addFiles([...(e.target.files || [])]); e.target.value = ''; }} />
             <textarea id="input" rows={1} ref={input} value={text} placeholder={tz(ph)}
               onChange={(e) => setText(e.target.value)}
               onPaste={(e) => { const fs = [...(e.clipboardData?.files || [])]; if (fs.length) { e.preventDefault(); A.addFiles(fs); } }}
               onKeyDown={(e) => { if ((window as any).__mpopKey && (window as any).__mpopKey(e)) return; if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); doSend(); } }} />
-            <button className={'stop' + (running ? ' show' : '')} id="stopBtn" title={tz('叫停')} onClick={A.stop}><Ic id="i-stop" /><T>叫停</T></button>
-            <button className="meet" id="meetBtn" disabled={!canSend} hidden={k === 'dm' || (k === 'group' && !groupMeet)} title={tz(k === 'hub' ? '拉群讨论' : '开会讨论')} aria-label={tz('开会讨论')} onClick={() => doSend('discuss')}><Ic id="i-meet" /></button>
-            <SendButton disabled={!canSend} title={tz('发送')} onClick={() => doSend()} />
           </div>
-        </div>
-        <div className="under" id="under">
-          {members.filter((m) => m.enabled).map((m) => {
-            const on = act.includes(m.id);
-            return (
-              <button key={m.id} className={'part' + (on ? '' : ' off') + (m.online ? '' : ' down')} style={{ ['--mc' as any]: m.color }} data-part={m.id} data-orb title={tz(on ? '点一下：这次不让 Ta 参与' : '点一下：让 Ta 参与') + (m.online ? '' : tz('（不在线）'))} onClick={() => A.setActive(m.id, enabledMembers().map((x) => x.id))}>
-                <span className="orb"><svg viewBox="0 0 24 24" aria-hidden="true"><use href={'#v-' + vendorOf(m)} /></svg></span><span>{m.name}</span>{m.role === 'helper' ? <em><T>帮手</T></em> : null}
-              </button>
-            );
-          })}
+          <div className="prism-comp-bar">
+            <div className="prism-comp-left">
+              <button className="ibtn" id="attachBtn" title={tz('添加图片或文件')} data-tip={tz('添加图片或文件')} aria-label={tz('添加图片或文件')} onClick={() => fileIn.current?.click()}><Ic id="i-clip" /></button>
+              <div className="under" id="under">
+                {members.filter((m) => m.enabled).map((m) => {
+                  const on = act.includes(m.id);
+                  return (
+                    <button key={m.id} className={'part' + (on ? '' : ' off') + (m.online ? '' : ' down')} style={{ ['--mc' as any]: m.color }} data-part={m.id} data-orb data-tip={m.name + (m.online ? '' : ' · ' + tz('不在线'))} title={tz(on ? '点一下：这次不让 Ta 参与' : '点一下：让 Ta 参与') + (m.online ? '' : tz('（不在线）'))} onClick={() => A.setActive(m.id, enabledMembers().map((x) => x.id))}>
+                      <span className="orb"><svg viewBox="0 0 24 24" aria-hidden="true"><use href={'#v-' + vendorOf(m)} /></svg></span><span>{m.name}</span>{m.role === 'helper' ? <em><T>帮手</T></em> : null}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+            <div className="prism-comp-right">
+              <button className={'stop' + (running ? ' show' : '')} id="stopBtn" title={tz('叫停')} onClick={A.stop}><Ic id="i-stop" /><T>叫停</T></button>
+              <button className="meet" id="meetBtn" disabled={!canSend} hidden={k === 'dm' || (k === 'group' && !groupMeet)} title={tz(k === 'hub' ? '拉群讨论' : '开会讨论')} data-tip={tz(k === 'hub' ? '拉群讨论' : '开会讨论')} aria-label={tz('开会讨论')} onClick={() => doSend('discuss')}><Ic id="i-meet" /></button>
+              <SendButton disabled={!canSend} title={tz(running ? '插嘴并立即执行新指令' : '发送')} onClick={() => doSend()} />
+            </div>
+          </div>
         </div>
       </div>
 

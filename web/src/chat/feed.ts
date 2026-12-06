@@ -65,7 +65,7 @@ export function filesHTML(list: Json[], boss: boolean, conv?: string) {
     : `<div class="tile vid"><button class="tm" data-preview="${esc(f.path)}" data-pconv="${cvOf(f)}" title="${esc(f.name)}"><video muted preload="metadata" src="${fileUrl(f.path, false, cvOf(f))}#t=0.1"></video><span class="play"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5z" fill="currentColor"/></svg></span><small>${size(f.size || 0)}</small></button>${acts(f)}</div>`;
   const card = (f: Json) => {
     const t = fileKind(f), pv = f.preview || f.audio;
-    return `<div class="att"><button class="am" data-pconv="${cvOf(f)}" ${pv ? `data-preview="${esc(f.path)}" title="预览"` : `data-reveal="${esc(f.path)}" title="打开"`}><span class="ft ${t.k}" data-raw>${esc(t.label)}</span><span class="an"><b data-raw>${esc(f.name)}</b><small data-raw>${esc(t.ext ? t.ext.toUpperCase() + ' · ' : '')}${size(f.size || 0)}</small></span></button>${acts(f)}</div>`;
+    return `<div class="att"><button class="am" data-pconv="${cvOf(f)}" ${pv ? `data-preview="${esc(f.path)}" title="预览"` : `data-reveal="${esc(f.path)}" title="打开"`}><span class="ft ${t.k}" aria-hidden="true"><svg class="i" viewBox="0 0 24 24"><path d="M14 3.5H7a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8.5L14 3.5Z"/><path d="M14 3.5v5h5"/></svg></span><span class="an"><b data-raw>${esc(f.name)}</b><small data-raw>${esc(t.ext ? t.ext.toUpperCase() + ' · ' : '')}${size(f.size || 0)}</small></span></button>${acts(f)}</div>`;
   };
   return `<div class="files${boss ? ' mine' : ''}">${tiles.length ? `<div class="tiles">${tiles.map(tile).join('')}</div>` : ''}${cards.length ? `<div class="cards">${cards.map(card).join('')}</div>` : ''}</div>`;
 }
@@ -87,9 +87,10 @@ function remAt(at: number) {
   return `<span>${day}</span> ${fmtTime(at)}`;
 }
 function remindHTML(m: Json) {
+  const bell = '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 8a6 6 0 1 0-12 0c0 7-3 7-3 7h18s-3 0-3-7"/><path d="M10.3 19a2 2 0 0 0 3.4 0"/></svg>';
   return (m.reminders || []).map((r: Json) => {
     const off = r.cancelled || r.done;
-    return `<div class="remcard${off ? ' off' : ''}"><span class="rmi" aria-hidden="true">⏰</span><span class="rmt"><b><span>${r.cancelled ? '提醒已取消' : r.done ? '已提醒' : '已设提醒'}</span> <span data-raw>${esc(r.text)}</span></b><small>${remAt(r.at)}${r.repeat ? ` · <span>${REPEAT[r.repeat] || ''}</span>` : ''}</small></span>${off ? '' : `<button type="button" class="btn small" data-remcancel="${esc(r.id)}">取消</button>`}</div>`;
+    return `<div class="remcard${off ? ' off' : ''}"><span class="rmi" aria-hidden="true">${bell}</span><span class="rmt"><b><span>${remAt(r.at)}</span> · <span data-raw>${esc(r.text)}</span></b></span>${off ? '' : `<button type="button" class="btn ghost small" data-remcancel="${esc(r.id)}" aria-label="取消">×</button>`}</div>`;
   }).join('');
 }
 // 5.1 钉钉 / 飞书里找老板的消息：Hola 整理后一条一行，等你批的带草稿和按钮（发送 / 不用回）。
@@ -255,7 +256,7 @@ export function msgHTML(m: Json, conv?: string): string {
     const txt = (cv.kind || cv.parent) && raw && raw !== mainName() ? String(m.text).split('由 ' + raw + ' ').join('由 ' + mainName() + ' ').split(raw + ' 的回答').join(mainName() + ' 的回答') : m.text;
     return `<div class="divider"><span><i></i>${esc(txt)}</span></div>`;
   }
-  const tag = m.from === 'boss' ? '' : ({ main: '主脑', review: '验收', mention: '被你点名', handoff: `${esc(nameOf(m.by))} 交给 Ta`, initial: '独立作答', discuss: `讨论 · 第 ${m.round} 轮`, conclusion: '', decided: '按你的拍板执行', all: '依次发言', fix: '自查返工', replan: '按你的新要求调整', report: '事项结果', remind: '提醒', route: '派活', inbox: '外部消息', guest: '在飞书群里回答' } as any)[m.reason] || '';
+  const tag = m.from === 'boss' ? '' : ({ main: '', review: '验收', mention: '被你点名', handoff: `${esc(nameOf(m.by))} 交给 Ta`, initial: '独立作答', discuss: `讨论 · 第 ${m.round} 轮`, conclusion: '', decided: '按你的拍板执行', all: '依次发言', fix: '自查返工', replan: '按你的新要求调整', report: '事项结果', remind: '提醒', route: '派活', inbox: '外部消息', guest: '在飞书群里回答' } as any)[m.reason] || '';
   // 退回重做是一个红色小标签；通过时在正文上面流出一个水银对勾
   const reviewTag = m.reason === 'review' && m.status === 'done' && m.review === 'redo' ? `<span class="review redo">退回重做</span>` : '';
   const passed = m.reason === 'review' && m.status === 'done' && (m.review === 'pass' || m.review === 'fixed');
@@ -297,7 +298,7 @@ export function msgHTML(m: Json, conv?: string): string {
   const latest = !running ? '' : sp ? (last ? `<div class="latest" data-raw>${esc(tz(KIND[last.k] || ''))}　${esc(String(last.t).split('\n')[0])}</div>` : '') : (m.text ? `<div class="latest" data-raw data-fun="${m.id}">${esc(funLabel(m))}</div>` : '');
   const steps = proc0.filter((it: Json) => it.k !== 'say');
   const proc = !sp ? '' : steps.length ? `<details class="proc"><summary><svg class="i"><use href="#i-chev"/></svg>${'过程 ' + steps.length + ' 步' + (m.endedAt && m.startedAt ? ' · 用时 ' + dur(m.endedAt - m.startedAt) : '')}</summary><div class="steps">${steps.map(stepHTML).join('')}</div></details>` : '';
-  const state = m.status === 'stopped' ? ' · 已叫停' : m.status === 'error' ? ' · 出错' : '';
+  const state = m.status === 'stopped' ? (m.interrupted ? ' · 已切到新指令' : ' · 已叫停') : m.status === 'error' ? ' · 出错' : '';
   const files = m.from === 'boss' ? filesHTML(m.attachments, true, conv) : '';
   const out = m.from !== 'boss' && m.files && m.files.length ? `<div class="filebar">${'产出 ' + m.files.length + ' 个文件'}</div>${filesHTML(m.files, false, conv)}` : '';
   const showBubble = (m.text || running || m.from !== 'boss') && !quietWait;
@@ -313,7 +314,7 @@ export function msgHTML(m: Json, conv?: string): string {
   // 队友的名字按页面上的叫法写（主脑叫 Hola / 老板起的名字）；外部消息、卡片、事项用后台写好的说明
   const qlabel = !q ? '' : q.n ? String(q.label || '') + ' #' + q.n : q.card != null || q.task ? String(q.label || '') : q.from === 'boss' ? tz('你自己说的') : q.from === 'system' ? tz('系统提示') : nameOf(q.from);
   const qref = q && q.text ? `<button type="button" class="qref" data-qjump="${esc(q.id || '')}" data-qconv="${esc(q.conv || '')}"${q.n ? ` data-qrow="${Number(q.n)}"` : ''} title="跳到原消息"><b data-raw>${esc(qlabel)}</b><span data-raw>${esc(String(q.text).replace(/\s+/g, ' ').slice(0, 200))}</span></button>` : '';
-  return `<div class="row ${memb ? 'mem' : 'boss'}${concl ? ' concl' : ''}${quietWait ? ' waiting' : ''}" data-conv="${conv || cur}" data-ts="${m.ts}"${quietWait ? ` data-wait="${esc(m.from)}"` : ''}${memb ? ` style="--mc:${colorOf(m.from)}"` : ''}><span class="av ${memb ? 'mem' : 'boss'}${bossPic}">${memb ? avStillHTML(m.from) : ''}</span><div class="col">
+  return `<div class="row ${memb ? 'mem' : 'boss'}${concl ? ' concl' : ''}${quietWait ? ' waiting' : ''}${m.status === 'stopped' && m.interrupted ? ' interrupted' : ''}" data-conv="${conv || cur}" data-ts="${m.ts}"${quietWait ? ` data-wait="${esc(m.from)}"` : ''}${memb ? ` style="--mc:${colorOf(m.from)}"` : ''}><span class="av ${memb ? 'mem' : 'boss'}${bossPic}">${memb ? avStillHTML(m.from) : ''}</span><div class="col">
     <div class="meta"><span class="who${isMain(m.from) ? ' mname' : ''}">${esc(nameOf(m.from))}</span>${tag ? `<span>${tag}</span>` : ''}${stance}${reviewTag}${(m.skills || []).map((k: Json) => `<span class="skilltag" data-openskill="${esc(k.id)}" title="用了技能库里的这个技能"><svg class="i"><use href="#i-book"/></svg><span data-raw>${esc(k.name)}</span></span>`).join('')}<span>${fmtTime(m.ts) + state}</span></div>
     ${files}${pre}${qref}${showBubble ? `<div class="bline"><div class="bubble${m.status === 'error' ? ' err' : ''}${!memb0 && viaIco ? ' has-via' : ''}">${body}${latest}${!memb0 ? viaIco : ''}</div>${copyB}${more}</div>` : ''}${out}${proc}</div></div>`;
 }

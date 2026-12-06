@@ -199,8 +199,8 @@ export async function updateMemory(c, myGen, quiet?) {
   if (!quiet) r.working.add(m.id);
   broadcastState(c);
   const res = await runMember(c, m, memoryPrompt(c, fresh), msg, []);
-  if (!quiet) r.working.delete(m.id);
   if (myGen !== r.gen) return;
+  if (!quiet) r.working.delete(m.id);
   msg.endedAt = Date.now();
   const out = res.text || '';
   const body = out.match(/<<<\s*记忆\s*\n([\s\S]*?)\n?\s*记忆\s*>>>/);
@@ -287,8 +287,8 @@ export async function distillSkill(c, myGen, job) {
   r.working.add(m.id);
   broadcastState(c);
   const res = await runMember(c, m, distillPrompt(c, fromMsg), msg, []);
-  r.working.delete(m.id);
   if (myGen !== r.gen) return;
+  r.working.delete(m.id);
   msg.endedAt = Date.now();
   const out = res.text || '';
   const block = out.match(/<<<\s*技能\s*\n([\s\S]*?)\n?\s*技能\s*>>>/);

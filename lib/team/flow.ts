@@ -98,6 +98,7 @@ export async function pump(c) {
       boardSet(c, job.id, { status: 'running', start: Date.now() });
       const before = listFiles(c);
       const msg = await agentTurn(c, m, job, myGen);
+      if (myGen !== r.gen) return;
       if (!msg) { boardSet(c, job.id, { status: 'stopped', end: Date.now() }); continue; }
       const cancelled = item && boardItem(c, job.id).status === 'cancelled';
       if (cancelled) { msg.status = 'stopped'; if (!msg.text) msg.text = T('（老板取消了这一项）', '(You cancelled this step)'); update(c, msg); }
@@ -154,7 +155,7 @@ export async function runDiscussion(c, myGen, job: any = {}) {
 
   r.phase = 'initial';
   broadcastState(c);
-  const first = await parallelRound(c, ids, () => ({ reason: 'initial', flow, round: 0, hide: base ? [base.id] : [] }), myGen);
+  const first = await parallelRound(c, ids, () => ({ reason: 'initial', flow, round: 0, hide: base ? [base.id] : [], ...(job.interrupted ? { interrupted: true } : {}) }), myGen);
   if (myGen !== r.gen) return;
   const ok = (base ? [base] : []).concat(first.filter((m) => m.status === 'done'));
   if (ok.length < 2) return; // 只有一个人能答，就不讨论了

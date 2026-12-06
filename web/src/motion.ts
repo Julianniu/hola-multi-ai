@@ -6,7 +6,7 @@ const calm = matchMedia('(prefers-reduced-motion: reduce)');
 const on = () => root.classList.contains('m2') && !calm.matches;
 
 // 哪些容器里有"选中的那一项"
-const KINDS: [string, string][] = [['#convs', '.conv.on'], ['.setnav', 'button.on'], ['.seg', 'button.on'], ['.seg2', 'button.on'], ['.modes', 'button.on']];
+const KINDS: [string, string][] = [['#convs', '.conv.on'], ['.setnav', 'button.on'], ['.seg', 'button.on'], ['.seg2', 'button.on'], ['.prism-seg', 'button.on'], ['.modes', 'button.on']];
 const CONT = KINDS.map((k) => k[0]).join(',');
 type Pill = HTMLElement & { _el?: Element | null; _x?: number; _y?: number };
 

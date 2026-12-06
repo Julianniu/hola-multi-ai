@@ -173,7 +173,7 @@ onEvent(async (ev: Json) => {
     const list = task.messages.map((m: Json) => (m.id === ev.id ? { ...m, process: [...(m.process || []), ev.item] } : m));
     S().set({ task: { ...task, messages: list } });
   } else if (ev.type === 'draft') {
-    const list = task.messages.map((m: Json) => (m.id === ev.id ? { ...m, draft: ev.text } : m));
+    const list = task.messages.map((m: Json) => (m.id === ev.id && m.status === 'running' ? { ...m, draft: ev.text } : m));
     S().set({ task: { ...task, messages: list } });
   }
 });

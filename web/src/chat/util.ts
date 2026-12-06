@@ -33,42 +33,19 @@ export const vendorSVG = (id: string) => `<svg viewBox="0 0 24 24" aria-hidden="
 export const orbHTML = (id: string, cls?: string) => `<span class="orb${cls ? ' ' + cls : ''}">${vendorSVG(id)}</span>`;
 export const LOGO = '<svg class="logo" viewBox="0 0 256 256" aria-hidden="true"><use href="#hola-logo"/></svg>';
 export function modelOf(id: string) { const m = member(id); return m.model || ({ claude: 'Claude', openai: 'Codex', gemini: 'Gemini', deepseek: 'DeepSeek' } as any)[vendorOf(m)] || m.name || ''; }
-// 聊天记录里的静止头像：画好的直接用；水银的着色器还在后台编译时先放一个空位（data-still），编好了再填上、淡入
-// （以前每次开页面都要停下来等编译，几百毫秒）。换深浅色时按新主题重画
-const pendStill = new Set<string>(); let stillRaf = 0;
+export const PRISM_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M12 4.2 19.6 17.8H4.4L12 4.2Z"/><path d="M12 4.2v13.6" opacity=".52" stroke-width="1.35"/></svg>';
+// 6.0 PRISM：纯单色光学圆形头像（零 3D 银色水银球）
 export function stillImg(id: string, px: number) {
-  const M = (window as any).Merc, trio = isMain(id), k = (trio ? 't' : 'o') + px;
-  const u = M && M.avatarStill ? M.avatarStill(trio, px, 0, 'peek') : '';
-  if (u) return '<img class="avst" data-still="' + k + '" src="' + u + '" alt="" style="--s:' + px + 'px">';
-  if (u === null) { pendStill.add(k); stillSoon(); return '<img class="avst pend" data-still="' + k + '" alt="" style="--s:' + px + 'px">'; }
-  return '<span class="avst fb" style="--s:' + px + 'px"></span>';
+  const main = isMain(id);
+  const inner = main ? PRISM_SVG : vendorSVG(id);
+  return `<span class="av-brand${main ? ' main' : ''}" style="width:${px}px;height:${px}px" aria-hidden="true">${inner}</span>`;
 }
-// 页面空下来时再画（画一张要从显卡读回来，第一次可能要等几百毫秒，不能挡在打开对话的路上）
-const idle = (f: () => void) => ((window as any).requestIdleCallback ? (window as any).requestIdleCallback(f, { timeout: 400 }) : setTimeout(f, 60));
-function stillSoon() { if (!stillRaf) stillRaf = idle(() => fillStills()); }
-export function fillStills(all?: boolean) {
-  stillRaf = 0;
-  const M = (window as any).Merc;
-  if (!M || !M.avatarStill) return;
-  const keys = all ? new Set([...document.querySelectorAll<HTMLElement>('img[data-still]')].map((x) => x.dataset.still || '')) : new Set(pendStill);
-  for (const k of keys) {
-    if (!k) continue;
-    const u = M.avatarStill(k[0] === 't', +k.slice(1), 0, 'try');
-    if (u === null) { pendStill.add(k); continue; }
-    pendStill.delete(k);
-    document.querySelectorAll<HTMLImageElement>('img[data-still="' + k + '"]').forEach((img) => {
-      if (!u) { const fb = document.createElement('span'); fb.className = 'avst fb'; fb.style.cssText = img.style.cssText; img.replaceWith(fb); return; }
-      if (img.getAttribute('src') !== u) img.src = u;
-      img.classList.remove('pend');
-    });
-  }
-  if (pendStill.size) stillSoon();
+export function fillStills(_all?: boolean) {}
+export function avStillHTML(id: string) {
+  const main = isMain(id);
+  const inner = main ? PRISM_SVG : vendorSVG(id);
+  return `<span class="av-brand${main ? ' main' : ''}" title="${esc(main ? mainName() : modelOf(id))}">${inner}</span>`;
 }
-try {
-  new MutationObserver(() => fillStills(true)).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
-  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => fillStills(true));
-} catch (_) {}
-export function avStillHTML(id: string) { return stillImg(id, 36) + '<span class="avb" style="background:' + badgeBg(id) + '">' + vendorSVG(id) + '</span>'; }
 
 export function fmtTime(ts: number) { return new Date(ts).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' }); }
 export function timeOf(ts: number) { if (!ts) return ''; const d = new Date(ts), now = new Date(); return d.toDateString() === now.toDateString() ? fmtTime(ts) : (EN() ? d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : (d.getMonth() + 1) + '月' + d.getDate() + '日'); }

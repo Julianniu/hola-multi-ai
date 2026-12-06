@@ -173,7 +173,7 @@ export function AiPanel() {
   const setFree = (v: boolean) => post('code/project/set', { project: pid, free: v });
   const go = async () => {
     const v = text.trim();
-    if (!v || running) return;
+    if (!v) return;
     setText('');
     await A.send(v, mateId);
   };
@@ -224,11 +224,11 @@ export function AiPanel() {
       <BrowserAsks />
       <div className="composer-wrap">
         <div className="composer"><div className="inrow">
-          <textarea id="codeInput" rows={1} value={text} placeholder={t(`跟 ${mate ? mate.name : '搭子'} 说…`, `Tell ${mate ? mate.name : 'your teammate'}…`)} aria-label={t('给搭子的话', 'Message')}
+          <textarea id="codeInput" rows={1} value={text} placeholder={running ? t('插嘴发新指令，搭子会立即停下…', 'Send a new instruction to interrupt…') : t(`跟 ${mate ? mate.name : '搭子'} 说…`, `Tell ${mate ? mate.name : 'your teammate'}…`)} aria-label={t('给搭子的话', 'Message')}
             onChange={(e) => { setText(e.target.value); e.target.style.height = 'auto'; e.target.style.height = Math.min(220, e.target.scrollHeight) + 'px'; }}
             onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); go(); } }} />
           {running ? <button className="stop" onClick={() => A.stop()}><Icon id="i-stop" />{t('叫停', 'Stop')}</button> : null}
-          <MercButton className="send" busy={running} disabled={!text.trim() || running || !mate} onClick={go} aria-label={t('发送', 'Send')} title={t('发送', 'Send')}><Icon id="i-send" /></MercButton>
+          <MercButton className="send" busy={running} disabled={!text.trim() || !mate} onClick={go} aria-label={t('发送', 'Send')} title={running ? t('插嘴并立即执行新指令', 'Interrupt and run new instruction') : t('发送', 'Send')}><Icon id="i-send" /></MercButton>
         </div></div>
       </div>
     </section>
@@ -244,10 +244,10 @@ function Msg({ m, task, showProc }: { m: Json; task: Json; showProc: boolean }) 
   const steps: Json[] = (m.process || []).filter((p: Json) => showProc || p.k !== 'log');
   const running = m.status === 'running';
   return (
-    <div className="row mem">
+    <div className={'row mem' + (m.status === 'stopped' && m.interrupted ? ' interrupted' : '')}>
       <Still size={36} vendor={vendorOf(who)} />
       <div className="col">
-        <div className="meta"><span className="who">{who ? who.name : m.from}</span>{m.reason === 'code-review' ? <span>{t('审一下', 'Review')}</span> : null}<span>{new Date(m.ts).toTimeString().slice(0, 5)}</span></div>
+        <div className="meta"><span className="who">{who ? who.name : m.from}</span>{m.reason === 'code-review' ? <span>{t('审一下', 'Review')}</span> : null}<span>{new Date(m.ts).toTimeString().slice(0, 5)}{m.status === 'stopped' ? (m.interrupted ? t(' · 已切到新指令', ' · interrupted') : t(' · 已叫停', ' · stopped')) : ''}</span></div>
         {steps.length ? (
           <details className="proc"><summary><Icon id="i-chev" />{t(`${steps.length} 步`, `${steps.length} steps`)}{m.endedAt ? t(` · 用时 ${dur(m.endedAt - m.startedAt)}`, ` · ${dur(m.endedAt - m.startedAt)}`) : ''}</summary>
             <div className="steps">{steps.slice(-80).map((p, i) => <div key={i} className={'step ' + p.k}>{tz(p.t)}</div>)}</div>

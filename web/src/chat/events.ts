@@ -2,6 +2,7 @@
 import { startOpenWith } from './openwith.ts';
 import { startVault } from './vault.ts';
 import { startPanes } from './panes.ts';
+import { startImgGallery } from './imgGallery.ts';
 import { onEvent, post, type Json } from '../api.ts';
 import { S } from '../store.ts';
 import { C, bump, store } from './cstore.ts';
@@ -33,6 +34,7 @@ export function startChatPanels() {
   startGuide();
   startVault();
   startPanes();
+  startImgGallery();
 }
 
 let started = false;

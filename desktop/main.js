@@ -80,13 +80,13 @@ if (!app.requestSingleInstanceLock()) {
     win = new BrowserWindow({
       width: 1300, height: 880, minWidth: 720, minHeight: 520, title: 'HolaBot', show: false,
       icon: WIN_ICON, autoHideMenuBar: true,
-      // 不用系统自带的标题栏：Windows 只保留右上角的最小化 / 最大化 / 关闭（颜色跟着 Hola 的主题），Mac 保留左上角的红黄绿三个按钮
-      titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'hidden',
-      // 外壳 3.0 起 Windows 不再用系统画的窗口按钮：页面在右上角自己画一个玻璃胶囊（最小化 / 最大化 / 关闭），四周的缝一样宽
-      // 5.2.9 Mac 顶上不再留一条标题栏（深色时是一道黑边）：红黄绿三个按钮放进侧栏左上角，离面板边和圆角各留一点
-      ...(process.platform === 'darwin' ? { trafficLightPosition: { x: 24, y: 24 } } : {}),
+      // 不用系统自带的标题栏：Windows 保留右上角自定义玻璃胶囊；Mac 隐藏 Electron 原生交通灯（保留原生圆角阴影），由界面左上角自己画 PRISM 风格红黄绿
+      titleBarStyle: 'hidden',
       webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, spellcheck: false, backgroundThrottling: !process.env.HOLA_TEST_HIDDEN },
     });
+    if (process.platform === 'darwin' && typeof win.setWindowButtonVisibility === 'function') {
+      win.setWindowButtonVisibility(false);
+    }
     // HOLA_TEST_HIDDEN：自动测试时窗口不弹出来，免得打扰正在用电脑的人
     if (!process.env.HOLA_TEST_HIDDEN) win.once('ready-to-show', () => { win.show(); setTimeout(hideSplash, 150); });
     // 外部网址用系统浏览器打开；Hola 自己的页面（比如"在新窗口打开"预览）开在新窗口里
@@ -239,11 +239,12 @@ span{font-size:12px;letter-spacing:.2em;color:${c.ink3}}
   // 内置浏览器：只听 Hola 主窗口的（"在新窗口打开"的预览页也带着这个小口子，但不许它们控制浏览器）
   let browser = null, vault = null;
   const fromMain = (e) => win && !win.isDestroyed() && e.sender === win.webContents;
-  // 页面自己画的窗口按钮（Windows）：最小化 / 最大化 / 关闭（关闭 = 缩到托盘，和以前点 X 一样）
+  // 页面自己画的窗口按钮（Windows 右上角玻璃胶囊 / Mac 左上角 PRISM 红黄绿）
   ipcMain.on('hola:win', (e, op) => {
     if (!fromMain(e)) return;
     if (op === 'min') win.minimize();
     else if (op === 'max') { if (win.isMaximized()) win.unmaximize(); else win.maximize(); }
+    else if (op === 'full') win.setFullScreen(!win.isFullScreen());
     else if (op === 'close') win.close();
   });
   ipcMain.handle('hola:win-state', (e) => (fromMain(e) ? { max: win.isMaximized() } : null));

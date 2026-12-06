@@ -6,6 +6,23 @@
   const LANG = store.get('hola.lang') || guess;
 
   const D = {
+    // 6.0 PRISM 光学建筑主义界面
+    "工作台": "Workspace", "AI 团队": "AI team", "连接与账号": "Connections & account",
+    "队友与接入": "Team & models", "我的队友": "My teammates", "接入模型": "Connect models",
+    "素白": "Porcelain", "曜石": "Obsidian",
+    "伴生灵动岛": "Companion island", "老板待办决策坞": "Decision deck",
+    "输入消息…": "Type a message…", "搜索或输入指令…": "Search or run a command…",
+    "插嘴发新指令，AI 会立即停下并跟随…": "Send a new instruction to interrupt and redirect…",
+    "插嘴并立即执行新指令": "Interrupt and run new instruction",
+    "（已按你的新指令停下）": "(Stopped for your new instruction)",
+    "老板插嘴转向新指令": "Interrupted by your new instruction",
+    "搜索 / 命令台 (⌘ K)": "Search / Command (⌘K)", "切换素白 / 曜石": "Switch Porcelain / Obsidian",
+    "待你拍板": "Pending decisions", "已全部清零": "All clear",
+    "展开伴生灵动岛": "Expand island", "折叠为紧凑胶囊": "Collapse island", "隐藏灵动岛": "Hide island",
+    "打开决策坞": "Open decision deck", "去处理": "Handle now", "跳过": "Skip",
+    "上一张": "Previous", "下一张": "Next", "上一张 (←)": "Previous (←)", "下一张 (→)": "Next (→)",
+    "直接派活": "Dispatch to Hola", "打开设置": "Open settings", "打开团队与接入": "Open team & models",
+    "回到主脑": "Open main brain", "全员就绪": "All ready", "工作中": "Working", "待拍板": "Pending",
     // 5.9.0 外部消息：链接变按钮、会议卡、纪要卡（不再出现大段链接）
     "入会": "Join", "去审批": "Review approval", "看听记": "Open minutes", "看妙记": "Open minutes", "存为文档": "Save as doc", "看日程": "Open event", "进群": "Join group",
     "在钉钉里打开": "Open in DingTalk", "在飞书里打开": "Open in Feishu", "打开链接": "Open link", "找不到这条链接了": "Link not found",
@@ -523,6 +540,7 @@
     [/^过程 (\d+) 步(?: · 用时 ([\d:]+))?$/, (m, n, t) => `Process · ${n} step${n === '1' ? '' : 's'}${t ? ' · ' + t : ''}`],
     [/^产出 (\d+) 个文件$/, (m, n) => `${n} file${n === '1' ? '' : 's'} produced`],
     [/^(\d\d:\d\d) · 已叫停$/, (m, t) => `${t} · stopped`],
+    [/^(\d\d:\d\d) · 已切到新指令$/, (m, t) => `${t} · interrupted`],
     [/^(\d\d:\d\d) · 出错$/, (m, t) => `${t} · error`],
     [/^(.+) 正在整理对话记忆…$/, (m, n) => `${n} is updating the conversation memory…`],
     [/^下载 (.+)$/, (m, n) => `Download ${n}`],

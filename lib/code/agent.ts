@@ -102,7 +102,7 @@ function gitBranch(p: Project) {
   try { const h = fs.readFileSync(path.join(p.path, '.git', 'HEAD'), 'utf8').trim(); return h.startsWith('ref:') ? h.replace(/^ref:\s*refs\/heads\//, '') : h.slice(0, 8); } catch (_) { return ''; }
 }
 
-function fullPrompt(c: any, m: any, p: Project, text: string, free: boolean, userEdits: string[]) {
+function fullPrompt(c: any, m: any, p: Project, text: string, free: boolean, userEdits: string[], interrupted = false) {
   const instr = projectInstructions(p);
   const git = isGitRepo(p.path);
   return [
@@ -118,23 +118,39 @@ function fullPrompt(c: any, m: any, p: Project, text: string, free: boolean, use
     '- 最后用简短的大白话说清楚：做了什么、结果怎样（测试过没过）、还有什么需要用户决定的。',
     free ? '' : '- 这个项目关掉了“放手干”：要运行命令时，会先请用户在界面上点同意；用户不同意就换个办法或说明原因。',
     userEdits.length ? `\n【用户自己刚改过的文件】${userEdits.slice(0, 30).join('、')}（以磁盘上现在的内容为准）` : '',
+    interrupted ? '\n【注意】你上一条还在思考或修改到一半时，用户插嘴发了新指令；请以磁盘上现在的文件为准，不要继续旧指令，直接按下面用户最新这条指令处理。' : '',
     '',
     replyLangRule(),
     '',
     `【用户这次说的】\n${text}`,
   ].filter((x) => x !== '').join('\n');
 }
-function deltaPrompt(text: string, userEdits: string[]) {
-  return [userEdits.length ? `【用户自己刚改过的文件】${userEdits.slice(0, 30).join('、')}（以磁盘上现在的内容为准）\n` : '', `【用户这次说的】\n${text}`].filter(Boolean).join('\n');
+function deltaPrompt(text: string, userEdits: string[], interrupted = false) {
+  return [
+    userEdits.length ? `【用户自己刚改过的文件】${userEdits.slice(0, 30).join('、')}（以磁盘上现在的内容为准）\n` : '',
+    interrupted ? '【注意】你上一条还在思考或修改到一半时，用户插嘴发了新指令；不要继续旧指令，直接按下面用户最新这条指令处理。\n' : '',
+    `【用户这次说的】\n${text}`,
+  ].filter(Boolean).join('\n');
 }
 
 // ---------------------------------------------------------------- 一轮
 
 const afterOf = new Map<string, Manifest>(); // 每个任务上一轮结束时的快照：下一轮开始时比一比，就知道用户自己改了什么
+const activeDone = new Map<string, Promise<void>>();
+const pendingSeq = new Map<string, number>();
 
-export async function send(c: any, text: string, opts: { mate?: string } = {}) {
+export async function send(c: any, text: string, opts: { mate?: string; interrupted?: boolean } = {}) {
   const r = rt(c);
-  if (r.running) return { error: T('搭子还在干活，等这一轮做完，或者先点叫停', 'Still working; wait for this turn or stop it first'), status: 409 };
+  const ticket = (pendingSeq.get(c.id) || 0) + 1;
+  pendingSeq.set(c.id, ticket);
+  let interrupted = !!opts.interrupted;
+  if (r.running) {
+    stop(c, true);
+    interrupted = true;
+    const prev = activeDone.get(c.id);
+    if (prev) await prev.catch(() => {});
+    if (pendingSeq.get(c.id) !== ticket) return { ok: true, superseded: true };
+  }
   const p = getProject(c.codeProject);
   if (!p || !fs.existsSync(p.path)) return { error: T('项目文件夹不在了', 'The project folder is gone'), status: 404 };
   if (opts.mate && members[opts.mate]) { c.mate = opts.mate; p.mate = opts.mate; }
@@ -143,59 +159,78 @@ export async function send(c: any, text: string, opts: { mate?: string } = {}) {
   c.mate = m0.id;
   if (c.title === T('新任务', 'New task') || c.title === '新任务' || c.title === 'New task') c.title = clip(text.replace(/\s+/g, ' '), 24);
   r.running = true;
+  r.stoppedByInterrupt = false;
   const myGen = ++r.gen;
-  watch(p);
-  broadcastState(c);
-  const before = snapshot(p);
-  const prev = afterOf.get(c.id);
-  const userEdits = prev ? changesBetween(prev, before).map((x) => x.path) : [];
-  newMsg(c, 'boss', text);
-  const free = p.free !== false;
-  const msg: any = newMsg(c, m0.id, '', { status: 'running', startedAt: Date.now(), reason: 'code' });
-  const ap = free ? { m: variant(m0, true), done() {} } : withApproval(c, variant(m0, false), msg);
-  const m = ap.m;
-  r.working.add(m.id);
-  broadcastState(c);
-  let res: any;
+  let releaseDone: () => void = () => {};
+  const doneP = new Promise<void>((res) => { releaseDone = res; });
+  activeDone.set(c.id, doneP);
   try {
-    let sess = wickSession.current(c, m);
-    let prompt = sess ? deltaPrompt(text, userEdits) : '';
-    if (!sess) { sess = wickSession.fresh(c, m); prompt = fullPrompt(c, m, p, text, p.free !== false, userEdits); }
-    msg.promptChars = prompt.length;
-    if (sess) msg.resumed = !sess.fresh;
-    res = await runMember(c, m, prompt, msg, [], () => fullPrompt(c, m, p, text, p.free !== false, userEdits), sess, '');
-    if (sess && !sess.fresh && !res.text && myGen === r.gen) {
-      addProc(c, msg, 'log', T('接着上次的会话没成功，换成完整的说明重来一次。', "Couldn't resume; starting over with the full prompt."));
-      wickSession.drop(c, m);
-      sess = wickSession.fresh(c, m);
-      msg.resumed = false;
-      res = await runMember(c, m, fullPrompt(c, m, p, text, p.free !== false, userEdits), msg, [], null, sess, '');
-    }
-    if (sess) { if (res.text && myGen === r.gen) wickSession.commit(c, m, sess, { sid: res.sessionId, sent: [msg.id], hashes: {}, ctx: msg.ctx }); else wickSession.drop(c, m); }
-  } catch (e: any) { res = { code: -1, text: '', err: e.message }; }
-  ap.done();
-  // 叫停了也照样记下改动：做到一半改了的文件也要能撤销
-  const after = snapshot(p);
-  afterOf.set(c.id, after);
-  const changes = changesBetween(before, after);
-  msg.changes = changes;
-  if (after.partial) msg.changesPartial = true;
-  r.working.delete(m.id);
-  clearDraft(msg);
-  msg.endedAt = Date.now();
-  if (myGen !== r.gen) { msg.status = 'stopped'; if (!msg.text) msg.text = T('（被叫停了）', '(Stopped)'); }
-  else if (res.text) { msg.text = res.text; msg.status = res.code === 0 ? 'done' : 'error'; }
-  else { msg.status = 'error'; msg.text = T('没能完成，出错了。', "Couldn't finish, something went wrong.") + (res.err ? T('\n\n错误信息：\n', '\n\nError:\n') + clip(res.err, 800) : '') + loginHint(m); msg.errRaw = clip(res.err || '', 600); }
-  update(c, msg);
-  r.running = false;
-  saveConv(c);
-  broadcastState(c);
-  broadcast({ type: 'codeTasks', project: p.id, tasks: tasksOf(p.id) });
-  return { ok: true, msg: msg.id };
+    watch(p);
+    broadcastState(c);
+    const before = snapshot(p);
+    const prev = afterOf.get(c.id);
+    const userEdits = prev ? changesBetween(prev, before).map((x) => x.path) : [];
+    newMsg(c, 'boss', text);
+    const free = p.free !== false;
+    const msg: any = newMsg(c, m0.id, '', { status: 'running', startedAt: Date.now(), reason: 'code' });
+    const ap = free ? { m: variant(m0, true), done() {} } : withApproval(c, variant(m0, false), msg);
+    const m = ap.m;
+    r.working.add(m.id);
+    broadcastState(c);
+    let res: any;
+    try {
+      let sess = wickSession.current(c, m);
+      let prompt = sess ? deltaPrompt(text, userEdits, interrupted) : '';
+      if (!sess) { sess = wickSession.fresh(c, m); prompt = fullPrompt(c, m, p, text, p.free !== false, userEdits, interrupted); }
+      msg.promptChars = prompt.length;
+      if (sess) msg.resumed = !sess.fresh;
+      res = await runMember(c, m, prompt, msg, [], () => fullPrompt(c, m, p, text, p.free !== false, userEdits, interrupted), sess, '');
+      if (sess && !sess.fresh && !res.text && myGen === r.gen) {
+        addProc(c, msg, 'log', T('接着上次的会话没成功，换成完整的说明重来一次。', "Couldn't resume; starting over with the full prompt."));
+        wickSession.drop(c, m);
+        sess = wickSession.fresh(c, m);
+        msg.resumed = false;
+        res = await runMember(c, m, fullPrompt(c, m, p, text, p.free !== false, userEdits, interrupted), msg, [], null, sess, '');
+      }
+      if (sess) { if (res.text && myGen === r.gen) wickSession.commit(c, m, sess, { sid: res.sessionId, sent: [msg.id], hashes: {}, ctx: msg.ctx }); else if (wickSession.current(c, m) === sess) wickSession.drop(c, m); }
+    } catch (e: any) { res = { code: -1, text: '', err: e.message }; }
+    ap.done();
+    // 叫停了也照样记下改动：做到一半改了的文件也要能撤销
+    const after = snapshot(p);
+    afterOf.set(c.id, after);
+    const changes = changesBetween(before, after);
+    msg.changes = changes;
+    if (after.partial) msg.changesPartial = true;
+    const partial = String(msg.draft || '').trim();
+    r.working.delete(m.id);
+    clearDraft(msg);
+    msg.endedAt = Date.now();
+    if (myGen !== r.gen) {
+      msg.status = 'stopped';
+      if (r.stoppedByInterrupt) {
+        msg.interrupted = true;
+        if (!msg.text) msg.text = partial ? partial + '\n\n' + T('（已按你的新指令停下）', '(Stopped for your new instruction)') : T('（已按你的新指令停下）', '(Stopped for your new instruction)');
+      } else if (!msg.text) {
+        msg.text = T('（被叫停了）', '(Stopped)');
+      }
+    } else if (res.text) { msg.text = res.text; msg.status = res.code === 0 ? 'done' : 'error'; }
+    else { msg.status = 'error'; msg.text = T('没能完成，出错了。', "Couldn't finish, something went wrong.") + (res.err ? T('\n\n错误信息：\n', '\n\nError:\n') + clip(res.err, 800) : '') + loginHint(m); msg.errRaw = clip(res.err || '', 600); }
+    update(c, msg);
+    r.running = false;
+    saveConv(c);
+    broadcastState(c);
+    broadcast({ type: 'codeTasks', project: p.id, tasks: tasksOf(p.id) });
+    return { ok: true, msg: msg.id };
+  } finally {
+    if (activeDone.get(c.id) === doneP) activeDone.delete(c.id);
+    releaseDone();
+  }
 }
 
-export function stop(c: any) {
+export function stop(c: any, interrupted = false) {
   const r = rt(c);
+  for (const id of r.working) if (members[id]) wickSession.drop(c, members[id]);
+  r.stoppedByInterrupt = !!interrupted;
   r.gen++;
   dropTask(c.id);
   for (const ch of r.children) { if ((ch as any).abort) (ch as any).abort(); else killTree(ch); }
@@ -233,25 +268,42 @@ export async function review(c: any, msgId: string, reviewerId: string) {
     replyLangRule(),
   ].join('\n');
   r.running = true;
+  r.stoppedByInterrupt = false;
   const myGen = ++r.gen;
-  const m = variant(m0, false);
-  const msg: any = newMsg(c, m.id, '', { status: 'running', startedAt: Date.now(), reason: 'code-review', reviewOf: msgId });
-  r.working.add(m.id);
-  broadcastState(c);
-  let res: any;
-  try { res = await runMember(c, m, prompt, msg, [], null, null, ''); } catch (e: any) { res = { code: -1, text: '', err: e.message }; }
-  r.working.delete(m.id);
-  clearDraft(msg);
-  msg.endedAt = Date.now();
-  if (myGen !== r.gen) { msg.status = 'stopped'; if (!msg.text) msg.text = T('（被叫停了）', '(Stopped)'); }
-  else if (res.text) {
-    const v = res.text.match(/【结论】\s*(通过|要改)/);
-    msg.verdict = v ? (v[1] === '通过' ? 'pass' : 'fix') : /【要改】/.test(res.text) ? 'fix' : 'pass';
-    msg.text = res.text.replace(/\n?【结论】\s*(通过|要改)\s*$/, '').trim() || res.text;
-    msg.status = 'done';
-  } else { msg.status = 'error'; msg.text = T('没审成，出错了。', "Review failed.") + (res.err ? '\n\n' + clip(res.err, 600) : '') + loginHint(m); }
-  update(c, msg);
-  r.running = false;
-  broadcastState(c);
-  return { ok: true, msg: msg.id };
+  let releaseDone: () => void = () => {};
+  const doneP = new Promise<void>((res) => { releaseDone = res; });
+  activeDone.set(c.id, doneP);
+  try {
+    const m = variant(m0, false);
+    const msg: any = newMsg(c, m.id, '', { status: 'running', startedAt: Date.now(), reason: 'code-review', reviewOf: msgId });
+    r.working.add(m.id);
+    broadcastState(c);
+    let res: any;
+    try { res = await runMember(c, m, prompt, msg, [], null, null, ''); } catch (e: any) { res = { code: -1, text: '', err: e.message }; }
+    const partial = String(msg.draft || '').trim();
+    r.working.delete(m.id);
+    clearDraft(msg);
+    msg.endedAt = Date.now();
+    if (myGen !== r.gen) {
+      msg.status = 'stopped';
+      if (r.stoppedByInterrupt) {
+        msg.interrupted = true;
+        if (!msg.text) msg.text = partial ? partial + '\n\n' + T('（已按你的新指令停下）', '(Stopped for your new instruction)') : T('（已按你的新指令停下）', '(Stopped for your new instruction)');
+      } else if (!msg.text) {
+        msg.text = T('（被叫停了）', '(Stopped)');
+      }
+    } else if (res.text) {
+      const v = res.text.match(/【结论】\s*(通过|要改)/);
+      msg.verdict = v ? (v[1] === '通过' ? 'pass' : 'fix') : /【要改】/.test(res.text) ? 'fix' : 'pass';
+      msg.text = res.text.replace(/\n?【结论】\s*(通过|要改)\s*$/, '').trim() || res.text;
+      msg.status = 'done';
+    } else { msg.status = 'error'; msg.text = T('没审成，出错了。', "Review failed.") + (res.err ? '\n\n' + clip(res.err, 600) : '') + loginHint(m); }
+    update(c, msg);
+    r.running = false;
+    broadcastState(c);
+    return { ok: true, msg: msg.id };
+  } finally {
+    if (activeDone.get(c.id) === doneP) activeDone.delete(c.id);
+    releaseDone();
+  }
 }

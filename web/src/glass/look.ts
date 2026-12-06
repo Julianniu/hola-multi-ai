@@ -27,11 +27,11 @@ export const hasGlass = () => !!glass;
 export function onLook(f: () => void) { subs.add(f); return () => { subs.delete(f); }; }
 const sceneOf = (l: Look): SceneName => (l === 'garden' ? 'garden' : l === 'photo' ? 'photo' : l === 'white' || l === 'black' ? 'plain' : 'mercury');
 
-// 第一次用：原来是深色的还是深色（水银），别的是绿植
+// 6.0 PRISM 默认纯素白（white）/ 纯曜石（black）单色画布，不再默认拉起绿植或 WebGL 压花背景
 function initial(): Look {
   const v = read(KEY);
-  if (v === 'light' || v === 'dark' || v === 'garden' || v === 'photo' || v === 'white' || v === 'black') return v;
-  return themeNow() === 'dark' ? 'dark' : 'garden';
+  if (v === 'photo' && hasPhoto()) return 'photo';
+  return themeNow() === 'dark' ? 'black' : 'white';
 }
 // 水银（头像、按钮……）照的是玻璃后面那个世界：外观变了就全部重画一遍
 function remerc() { try { const M = (window as any).Merc; if (M && M.redraw) M.redraw(); fillStills(true); } catch (_) {} }
@@ -47,7 +47,7 @@ export function setLook(l: Look) {
   look = l; write(KEY, l);
   if (PAIR[l]) setTheme(l === PAIR[l][1] ? 'dark' : 'light');
   apply();
-  if (l === 'photo') loadPhoto();
+  if (l === 'photo') ensureGlass().then(() => loadPhoto());
 }
 
 // ---------------------------------------------------------------- 玻璃质感（每款外观各记各的）
@@ -165,20 +165,11 @@ function startLookUI() {
   }).observe(document.body, { childList: true, subtree: true });
 }
 
-// ---------------------------------------------------------------- 开始
-export function bootLook() {
-  look = initial();
-  const hue = read(HUE); if (hue) de.style.setProperty('--ah', hue);
-  if (PAIR[look]) { const t = look === PAIR[look][1] ? 'dark' : 'light'; if (themeNow() !== t) setTheme(t); }
-  de.dataset.scene = sceneOf(look);
-  startLookUI();
-  // 月亮按钮（或别处）换了深浅色：水银那两款跟着换
-  new MutationObserver(() => {
-    const t = themeNow() as 'light' | 'dark';
-    if (PAIR[look]) { const l = PAIR[look][t === 'dark' ? 1 : 0]; if (l !== look) { look = l; write(KEY, l); apply(); } }
-  }).observe(de, { attributes: true, attributeFilter: ['data-theme'] });
-  // 玻璃后到：页面先出来（这时是纯色底），空下来再去拿 three 那一块
-  const start = async () => {
+let glassBoot: Promise<void> | null = null;
+function ensureGlass(): Promise<void> {
+  if (glass) return Promise.resolve();
+  if (glassBoot) return glassBoot;
+  glassBoot = (async () => {
     try {
       const { createGlass } = await import('./engine.ts');
       const canvas = document.createElement('canvas');
@@ -187,14 +178,12 @@ export function bootLook() {
       (wall && wall.parentNode ? wall.parentNode : document.body).insertBefore(canvas, wall ? wall.nextSibling : document.body.firstChild);
       const sw = (window as any).__holaSwap;
       const g = createGlass(canvas, sceneOf(look), sw && sw.scene === sceneOf(look) && sw.theme === themeNow() && typeof sw.clock === 'number' ? { clock: sw.clock } : null, texOf(look));
-      // <html data-glass>：'1' = 玻璃在画；'0' = 定下来不画（开不了 WebGL，或这台电脑没有显卡加速，见 soft.ts），页面留着纯色底。还没有这个标记 = 还没轮到
       if (!g) { canvas.remove(); de.dataset.glass = '0'; return; }
       glass = g;
       de.dataset.glass = '1';
       (window as any).__holaGlass = g;
       if (look === 'photo') loadPhoto();
       apply();
-      // 水银也交给 three.js 画（mercury.js 管摆法，这边管画）
       const M = (window as any).Merc;
       if (M && M.setPainter) {
         const { createPainter } = await import('./merc3.ts');
@@ -202,8 +191,25 @@ export function bootLook() {
         if (paint) { M.setPainter(paint); fillStills(true); }
       }
     } catch (e) { console.warn('glass', e); if (!glass) de.dataset.glass = '0'; }
-  };
-  (window.requestIdleCallback || ((f: () => void) => setTimeout(f, 200)))(() => { start(); }, { timeout: 1500 });
+  })();
+  return glassBoot;
+}
+
+// ---------------------------------------------------------------- 开始
+export function bootLook() {
+  look = initial();
+  const hue = read(HUE); if (hue) de.style.setProperty('--ah', hue);
+  if (PAIR[look]) { const t = look === PAIR[look][1] ? 'dark' : 'light'; if (themeNow() !== t) setTheme(t); }
+  de.dataset.scene = sceneOf(look);
+  startLookUI();
+  // 月亮按钮（或别处）换了深浅色：素白 / 曜石跟着换
+  new MutationObserver(() => {
+    const t = themeNow() as 'light' | 'dark';
+    if (PAIR[look]) { const l = PAIR[look][t === 'dark' ? 1 : 0]; if (l !== look) { look = l; write(KEY, l); apply(); } }
+  }).observe(de, { attributes: true, attributeFilter: ['data-theme'] });
+  // 6.0 PRISM：纯素白 / 纯曜石单色画布走原生 GPU CSS（0% 静置负载），仅在用户主动选用「我的图片」时才按需加载 WebGL 玻璃
+  if (look !== 'photo') { de.dataset.glass = '0'; return; }
+  (window.requestIdleCallback || ((f: () => void) => setTimeout(f, 200)))(() => { ensureGlass(); }, { timeout: 1500 });
 }
 export function setBusy(on: boolean) { if (glass) glass.setBusy(on); }
 // 重开页面之前调：把这一刻的玻璃存下来（index.html 开头那段脚本会取出来垫在底下），新页面的面板也不再做进场动画

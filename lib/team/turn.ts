@@ -78,8 +78,8 @@ async function describeOnce(c, rel, myGen, m): Promise<boolean> {
   r.working.add(m.id);
   broadcastState(c);
   const res = await runMember(c, m, describePrompt(rel), msg, [path.join(convDir(c), rel)]);
-  r.working.delete(m.id);
   if (myGen !== r.gen) return false;
+  r.working.delete(m.id);
   msg.endedAt = Date.now();
   const text = String(res.text || '').trim();
   const ok = res.code === 0 && text.length > 10;
@@ -143,9 +143,9 @@ export async function agentTurn(c, m, turn, myGen) {
     msg.resumed = false;
     res = await runMember(c, m, pr.text, msg, images, () => agentPrompt(c, m, turn), sess, sysHead);
   }
-  r.working.delete(m.id);
   clearDraft(msg);
-  if (myGen !== r.gen) { if (sess) wickSession.drop(c, m); return null; }
+  if (myGen !== r.gen) { if (sess && wickSession.current(c, m) === sess) wickSession.drop(c, m); return null; }
+  r.working.delete(m.id);
   if (sess) { if (res.text) wickSession.commit(c, m, sess, { sid: res.sessionId, sent: [...(pr.sent || []), msg.id], hashes: pr.hashes, ctx: msg.ctx }); else wickSession.drop(c, m); }
   msg.endedAt = Date.now();
   if (res.text) {
@@ -192,8 +192,10 @@ export async function agentTurn(c, m, turn, myGen) {
 export function stopConv(c, note?, boss?) {
   if (c.kind === 'hub' || c.kind === 'group') for (const x of childrenOf(c)) if (x.rt && (x.rt.running || x.rt.jobs.length)) stopConv(x, note, boss);
   const r = rt(c);
+  for (const id of r.working) if (members[id]) wickSession.drop(c, members[id]);
   r.gen++;
   r.jobs = [];
+  r.toReview = [];
   for (const ch of r.children) { if (ch.abort) ch.abort(); else killTree(ch); }
   r.children.clear();
   revokeConv(c.id);
@@ -203,10 +205,57 @@ export function stopConv(c, note?, boss?) {
   r.working.clear();
   r.running = false;
   r.phase = '';
-  for (const m of c.messages) if (m.status === 'running') { m.status = 'stopped'; if (!m.text) m.text = '（被老板叫停）'; clearDraft(m); update(c, m); }
+  for (const m of c.messages) if (m.status === 'running') { m.status = 'stopped'; m.endedAt = Date.now(); if (m.reason !== 'memory' && !m.text) m.text = '（被老板叫停）'; clearDraft(m); update(c, m); }
   if (boss && c.board) for (const it of c.board.items) if (it.status === 'queued' || it.status === 'running') boardSet(c, it.id, { status: 'stopped', note: T('老板叫停', 'Stopped by you') });
   if (note) sys(c, note);
   broadcastState(c);
   broadcastConvList();
+}
+
+// 6.0 老板插嘴打断当前思考/回答：立即停掉本对话正在跑的 AI 回合（不牵连 hub 里无关的在办事项），马上切到老板的新指令
+export function interruptConv(c) {
+  const r = rt(c);
+  const wasPhase = r.phase || '';
+  const hadForeground = c.messages.some((m) => m.status === 'running' && m.reason !== 'memory') || r.jobs.length > 0 || (r.running && r.phase !== 'memory');
+  if (!hadForeground && !r.running) return { interrupted: false, wasPhase: '' };
+  for (const id of r.working) if (members[id]) wickSession.drop(c, members[id]);
+  r.gen++;
+  r.jobs = [];
+  r.toReview = [];
+  for (const ch of r.children) { if (ch.abort) ch.abort(); else killTree(ch); }
+  r.children.clear();
+  revokeConv(c.id);
+  revokeMcpConv(c.id);
+  officeCli.revokeCliConv(c.id);
+  revokeTeamConv(c.id);
+  r.working.clear();
+  r.running = false;
+  r.phase = '';
+  for (const m of c.messages) {
+    if (m.status !== 'running') continue;
+    m.status = 'stopped';
+    m.endedAt = Date.now();
+    if (m.reason !== 'memory') {
+      m.interrupted = true;
+      const partial = String(m.draft || '').trim();
+      if (!m.text) {
+        m.text = partial
+          ? partial + '\n\n' + T('（已按你的新指令停下）', '(Stopped for your new instruction)')
+          : T('（已按你的新指令停下）', '(Stopped for your new instruction)');
+      }
+    }
+    clearDraft(m);
+    update(c, m);
+  }
+  if (c.board) {
+    for (const it of c.board.items) {
+      if (it.status === 'queued' || it.status === 'running') {
+        boardSet(c, it.id, { status: 'stopped', end: Date.now(), note: T('老板插嘴转向新指令', 'Interrupted by your new instruction') });
+      }
+    }
+  }
+  broadcastState(c);
+  broadcastConvList();
+  return { interrupted: hadForeground, wasPhase };
 }
 

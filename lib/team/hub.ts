@@ -39,9 +39,9 @@ import m217 from '../tools.js';
 const { canAct } = m217;
 import m218 from '../wick-api.js';
 const { overBudget } = m218;
-import { doMode, enqueue, mainBrain, onBossMessage, pendingPlan, planApproved, setPlan } from './dispatch.ts';
+import { doMode, enqueue, mainBrain, mentionsIn, onBossMessage, pendingPlan, planApproved, setPlan } from './dispatch.ts';
 import { escalate, pendingDecision, pump } from './flow.ts';
-import { stopConv } from './turn.ts';
+import { interruptConv, stopConv } from './turn.ts';
 
 // ---------------------------------------------------------------- 聊天模式（4.0）：主脑私聊、队友私聊、群、每场会、事项
 // 每个"地方"还是一个对话，只是多一个 kind：hub 主脑私聊 / dm 队友私聊 / group 群 / meeting 群里的一场会 / task 事项。
@@ -56,13 +56,14 @@ export function copyAtts(from, to, atts) {
 
 // 队友私聊：直接发 = 这位队友回答（老板点名的那种回合，不验收、不接力）
 export function dmMessage(c, text, attachments, extra?) {
+  const r = rt(c);
+  const { interrupted } = r.running || r.jobs.length ? interruptConv(c) : { interrupted: false };
   newMsg(c, 'boss', text, { attachments, ...(extra || {}) });
   broadcastConvList();
   const peer = c.peer;
   if (!activeIds(c).includes(peer)) { sys(c, T(`${nameOf(peer)} 现在不在线，或者没有启用。`, `${nameOf(peer)} is offline or disabled.`)); return; }
-  const r = rt(c);
   if (!openItems(c).length) boardReset(c, text);
-  enqueue(c, { type: 'turn', member: peer, reason: 'mention' });
+  enqueue(c, { type: 'turn', member: peer, reason: 'mention', ...(interrupted ? { interrupted: true } : {}) });
   r.hops = 0;
   if (!r.running) pump(c); else broadcastState(c);
 }
@@ -79,13 +80,16 @@ export function groupMessage(g, text, attachments, mode?, extra?) {
   if (live) {
     const r = rt(live);
     if (r.running && MEETING_PHASES.includes(r.phase) && !pendingDecision(live)) {
-      newMsg(live, 'boss', text, { attachments: copyAtts(g, live, attachments), ...(extra || {}) });
-      sys(live, T('大家会在下一轮讨论里看到老板这条消息。', 'The team will see this message in the next discussion round.'));
+      const { interrupted } = interruptConv(live);
+      const { ids } = mentionsIn(text, null);
+      onBossMessage(live, text, copyAtts(g, live, attachments), ids.length ? '' : 'discuss', extra, interrupted);
       return live;
     }
     onBossMessage(live, text, copyAtts(g, live, attachments), '', extra);
     return live;
   }
+  const gr = rt(g);
+  if (gr.running || gr.jobs.length) interruptConv(g);
   return startMeeting(g, { text, attachments, from: g, extra });
 }
 // 新开一场会：每场会单独一个对话（上一场的记录和记忆不会串进来）
@@ -264,13 +268,12 @@ export function afterHubMain(hub, msg, job) {
   msg.replanned = { conv: t.id, title: t.title };
   update(hub, msg);
   const boss = lastBossBefore(hub, msg);
-  newMsg(t, 'boss', boss ? boss.text : '', { reason: 'insert', attachments: boss ? copyAtts(hub, t, boss.attachments) : [] });
   const r = rt(t);
-  for (const q of r.jobs.filter((q) => q.type === 'turn' && ['handoff', 'review'].includes(q.reason))) boardSet(t, q.id, { status: 'cancelled', note: T('老板插话，先撤下', 'Withdrawn: you changed the request') });
-  r.jobs = r.jobs.filter((q) => !(q.type === 'turn' && ['handoff', 'review'].includes(q.reason)));
+  const { interrupted } = r.running || r.jobs.length ? interruptConv(t) : { interrupted: false };
+  newMsg(t, 'boss', boss ? boss.text : '', { reason: 'insert', attachments: boss ? copyAtts(hub, t, boss.attachments) : [] });
   setPlan(t, null);
   const main = mainBrain(t);
-  if (main) enqueue(t, { type: 'turn', member: main, reason: 'replan' }, true);
+  if (main) enqueue(t, { type: 'turn', member: main, reason: 'replan', ...(interrupted ? { interrupted: true } : {}) }, true);
   if (!r.running) pump(t); else broadcastState(t);
 }
 // 老板在主脑私聊点"开工"：这张卡来自主脑私聊自己 → 开一个事项；来自会议 → 按会议结论开事项；来自事项（调整后的新分工）→ 在那个事项里接着派

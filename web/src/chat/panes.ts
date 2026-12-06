@@ -132,6 +132,8 @@ function putFile(p: Pane, a: FileArg) {
   q('.xwith').hidden = !/^\/files\//.test(a.rawUrl);
   if (a.img) { q('.ximg img').src = a.viewUrl; q('.xframe').src = 'about:blank'; } else { q('.xframe').src = a.frame; q('.ximg img').removeAttribute('src'); }
   show(p);
+  const nav = (window as any).__holaImgNav;
+  if (nav) nav.sync(q('.ximg'), a.img ? a.viewUrl : '', a.img ? (it: any) => putFile(p, { name: it.name, viewUrl: it.viewUrl, rawUrl: it.rawUrl, img: true, title: it.title, frame: '' }) : null);
   refresh();
 }
 function putWeb(p: Pane, quiet?: boolean) {

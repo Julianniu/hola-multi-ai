@@ -1,6 +1,7 @@
 // 整个窗口：左边侧栏（模式切换 + 这个模式的列表），中间主区，右边分屏（编程 = AI 搭子，创作 = 节点设置）
 import { leaveSettings } from './leaveSettings.ts';
 import { beforeSwap } from './glass/look.ts';
+import { P, usePrism } from './prism.ts';
 import { useStore, useT } from './store.ts';
 import { Icon } from './ui/merc.tsx';
 import { Sprite } from './ui/Sprite.tsx';
@@ -12,6 +13,10 @@ import { lazy, Suspense, useEffect, type ComponentType } from 'react';
 import { WORD_BOX } from './ui/wordmark.ts';
 import { Grip } from './ui/Grip.tsx';
 import { UpdatePill } from './ui/UpdatePill.tsx';
+import { MacTraffic, isMacUI } from './ui/MacTraffic.tsx';
+import { DecisionDeck } from './ui/DecisionDeck.tsx';
+import { PrismIsland } from './ui/PrismIsland.tsx';
+import { CommandPalette } from './ui/CommandPalette.tsx';
 
 // 5.2.3 编程（Monaco 编辑器、终端）和创作（画布）用到时才下载：聊天页要下的脚本从 5 MB 降到一小块，打开更快
 const codeMod = () => import('./code/Code.tsx');
@@ -44,15 +49,33 @@ export function ModeSwitch() {
   );
 }
 
-// 编程、创作的左下角：头像（这两页没有搬来的设置和菜单，点头像回聊天）+ 模式切换
+// 编程、创作的左下角：上方全宽模式切换（与聊天页一致），下方实用图标底栏
 function SideBottom() {
   const t = useT();
   const pic = useStore((s) => s.avatar);
+  const islOn = usePrism((s) => s.islandVisible);
+  const flipTheme = () => {
+    const de = document.documentElement;
+    const dark = de.dataset.theme === 'dark' || (!de.dataset.theme && matchMedia('(prefers-color-scheme: dark)').matches);
+    const next = dark ? 'light' : 'dark';
+    de.dataset.theme = next;
+    try { localStorage.setItem('hola.theme', next); } catch (_) {}
+  };
   return (<>
     <UpdatePill />
+    <div className="side-mode-row"><ModeSwitch /></div>
     <div className="sbot">
-      <a className="mebtn" href="/" title={t('回到聊天', 'Back to chat')} aria-label={t('回到聊天', 'Back to chat')}><span className={'ava' + (pic ? ' pic' : '')} style={pic ? { backgroundImage: `url('${pic}')` } : undefined} /></a>
-      <ModeSwitch />
+      <div className="sbot-group">
+        <a className="mebtn" href="/" title={t('回到聊天', 'Back to chat')} aria-label={t('回到聊天', 'Back to chat')}><span className={'ava' + (pic ? ' pic' : '')} style={pic ? { backgroundImage: `url('${pic}')` } : undefined} /></a>
+      </div>
+      <div className="sbot-group">
+        <button type="button" className={'prism-uicon' + (islOn ? ' on' : '')} data-tip={t('伴生灵动岛', 'Companion island')} aria-label={t('伴生灵动岛', 'Companion island')} onClick={() => P().set({ islandVisible: !islOn, islandOpen: !islOn })}>
+          <svg className="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="8" width="16" height="8" rx="4" /><circle cx="9" cy="12" r="1.2" fill="currentColor" stroke="none" /><path d="M13 12h3.5" /></svg>
+        </button>
+        <button type="button" className="prism-uicon" data-tip={t('切换素白 / 曜石', 'Switch Porcelain / Obsidian')} aria-label={t('切换深浅色', 'Switch theme')} onClick={flipTheme}>
+          <Icon id="p-moon" />
+        </button>
+      </div>
     </div>
   </>);
 }
@@ -78,6 +101,9 @@ export function App() {
         {/* 5.6 多开分屏：右边这一块最多四格，第一格是原来的预览 / 浏览器，多出来的格子由 chat/panes.ts 往里加 */}
         <div className="splitdock" id="splitDock" hidden><SplitHost /></div>
         <WinCtl />
+        <PrismIsland />
+        <DecisionDeck />
+        <CommandPalette />
         <PanelsStarter />
       </>
     );
@@ -86,7 +112,7 @@ export function App() {
     <>
       <Sprite />
       <aside id="side">
-        <div className="brand"><svg className="word" viewBox={WORD_BOX} role="img" aria-label="HolaBot"><use href="#hola-word" /></svg><span className="sp" />
+        <div className="brand">{isMacUI() ? <MacTraffic /> : <svg className="word" viewBox={WORD_BOX} role="img" aria-label="HolaBot"><use href="#hola-word" /></svg>}<span className="sp" />
           {mode === 'create' ? <button className="ibtn" id="newCanvas" title={t('新画布', 'New canvas')} aria-label={t('新画布', 'New canvas')} onClick={() => newCanvas()}><Icon id="i-plus" /></button> : null}
         </div>
         <Suspense fallback={<SideSkel />}>{mode === 'code' ? <CodeSide /> : <CreateSide />}</Suspense>
@@ -106,6 +132,9 @@ export function App() {
         </Suspense>
       )}
       <WinCtl />
+      <PrismIsland />
+      <DecisionDeck />
+      <CommandPalette />
     </>
   );
 }

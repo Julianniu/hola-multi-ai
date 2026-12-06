@@ -171,9 +171,9 @@ function frameUrl(name, viewUrl, rawUrl){
   if(/\.pdf$/i.test(name)) return rawUrl+'#navpanes=0&view=FitH';
   return /^\/(preview|library-preview)\//.test(viewUrl) ? viewUrl+(viewUrl.includes('?')?'&':'?')+'theme='+themeNow() : viewUrl;
 }
-function openPreviewUrl(name, viewUrl, rawUrl, img, title){
+function openPreviewUrl(name, viewUrl, rawUrl, img, title, direct){
   // 多开分屏（panes.ts）：当前格是多出来的格子、或者第一格正开着浏览器，就开到那边去
-  if(window.__holaPanes&&window.__holaPanes.take({name,viewUrl,rawUrl,img:!!img,title,frame:frameUrl(name,viewUrl,rawUrl)})) return;
+  if(!direct&&window.__holaPanes&&window.__holaPanes.take({name,viewUrl,rawUrl,img:!!img,title,frame:frameUrl(name,viewUrl,rawUrl)})) return;
   setWebMode(false);
   $('#spName').textContent=name; $('#spName').title=title||name;
   $('#spDown').href=rawUrl+(rawUrl.includes('?')?'&':'?')+'download'; $('#spOpen').href=viewUrl; { const w=$('#spWith'); if(w) w.hidden=!/^\/files\//.test(rawUrl) }
@@ -181,10 +181,11 @@ function openPreviewUrl(name, viewUrl, rawUrl, img, title){
   $('#spImg').hidden=!img; $('#spFrame').hidden=img||noPdf; $('#spMsg').hidden=!noPdf;
   if(img||noPdf){ if(img) $('#spImg').querySelector('img').src=viewUrl; $('#spFrame').src='about:blank' } else $('#spFrame').src=frameUrl(name, viewUrl, rawUrl);
   $('#split').hidden=false; $('#splitGrip').hidden=false;
+  if(window.__holaImgNav) window.__holaImgNav.sync($('#spImg'), img?viewUrl:'', img?(it)=>openPreviewUrl(it.name,it.viewUrl,it.rawUrl,true,it.title,true):null);
 }
 // 换了浅色 / 深色：开着的预览页也跟着换
 function previewTheme(){ const f=$('#spFrame'), u=f.getAttribute('src')||''; if(!$('#split').hidden&&/[?&]theme=(dark|light)/.test(u)) f.src=u.replace(/([?&]theme=)(dark|light)/,'$1'+themeNow()) }
-function closePreview(){ setWebMode(false); $('#split').hidden=true; $('#splitGrip').hidden=true; $('#spFrame').src='about:blank'; $('#spImg').querySelector('img').removeAttribute('src') }
+function closePreview(){ setWebMode(false); $('#split').hidden=true; $('#splitGrip').hidden=true; $('#spFrame').src='about:blank'; $('#spImg').querySelector('img').removeAttribute('src'); if(window.__holaImgNav) window.__holaImgNav.sync($('#spImg'),'',null) }
 $('#spClose').onclick=closePreview;
 
 // ---------- 内置浏览器（只在桌面版里有）：开在右侧分屏里，你和队友都能用
@@ -565,7 +566,9 @@ function showSet(sec){
   // 5.2.4 dialog.show() 会把焦点放到第一个能按的东西上，常常是标题旁的 ⓘ，平白多一圈焦点框：拿掉
   { const a=document.activeElement; if(a&&a.closest&&a.closest('#setBody')&&a.closest('.tipi,h3')) a.blur() }
   if(id==='settings') $('#settings').dataset.sec=sec;
-  document.querySelectorAll('#setNav [data-go]').forEach(b=>b.classList.toggle('on',b.dataset.go===sec));
+  const navKey=sec==='ai'?'team':sec;
+  document.querySelectorAll('#setNav [data-go]').forEach(b=>b.classList.toggle('on',b.dataset.go===navKey));
+  document.querySelectorAll('[data-teamsub]').forEach(b=>b.classList.toggle('on',b.dataset.teamsub===sec));
   if(sec==='account') loadDevices();
   const was=!$('#setPage').hidden;
   $('#setPage').hidden=false; document.body.classList.add('view-set');
@@ -585,6 +588,7 @@ function closeSet(){
   if(typeof syncWeb==='function') syncWeb();
 }
 function goSet(sec){
+  if(sec==='spend') sec='general';
   if(PAGE_DLG[sec]==='settings'){ if($('#settings').open) showSet(sec); else { setSec=sec; $('#openSettings').onclick() } }
   else if(sec==='team') openTeam(); else if(sec==='skills') openSkills(); else openProfile();
 }
