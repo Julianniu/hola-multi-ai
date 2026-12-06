@@ -20,7 +20,7 @@ export const usePrism = create<{
 
 export const P = () => usePrism.getState();
 
-const RIM_SEL = 'aside#side, main#main > header, .composer, .split, .setpage, .hcard, .att, .remcard, .askcard, .prism-deck-box, .prism-cmd-box, .prism-island, .prism-decision-pill';
+const RIM_SEL = '.composer, .setpage, .hcard, .att, .remcard, .askcard, .prism-deck-box, .prism-cmd-box, .prism-island, .prism-decision-pill';
 
 let started = false;
 export function startPrism() {

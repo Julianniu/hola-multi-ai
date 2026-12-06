@@ -225,6 +225,23 @@ button:focus-visible, a:focus-visible, [role="button"]:focus-visible { outline: 
   transition: opacity 220ms ease;
 }
 .prism-rim:hover::after { opacity: 1; }
+/* 禁止任何伪元素盖住桌面端标题栏/分栏顶栏按钮，确保按钮永远是 no-drag 可点击 */
+body.desktop header::after,
+body.desktop .brand::after,
+body.desktop .split .sph::after {
+  display: none !important;
+}
+body.desktop header button,
+body.desktop header a,
+body.desktop header input,
+body.desktop .brand button,
+body.desktop .split .sph button,
+body.desktop .split .sph a,
+body.desktop .split .sph input {
+  position: relative;
+  z-index: 2;
+  -webkit-app-region: no-drag !important;
+}
 
 /* ==================== 4. UNIFIED 48PX ARCHITECTURAL SHELL ==================== */
 :root {
@@ -865,12 +882,20 @@ body[data-width="full"] #feed { max-width: 100% !important; }
 #feed .att .ft svg.i { width: 15px; height: 15px; }
 #feed .att .aa {
   position: static !important;
+  transform: none !important;
+  top: auto !important;
+  right: auto !important;
+  background: transparent !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  box-shadow: none !important;
   opacity: 1 !important;
   pointer-events: auto !important;
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  padding-right: 8px;
+  gap: 2px;
+  padding: 0 8px 0 0 !important;
+  flex-shrink: 0;
 }
 #feed .remcard {
   margin-top: 8px;
@@ -984,7 +1009,7 @@ html[data-theme="dark"] .composer:focus-within {
 .prism-comp-right { flex-shrink: 0; }
 
 .composer #attachBtn,
-.composer #meetBtn {
+.composer #meetBtn:not([hidden]) {
   width: 30px !important;
   height: 30px !important;
   border-radius: 9px !important;
@@ -996,6 +1021,9 @@ html[data-theme="dark"] .composer:focus-within {
   border: none !important;
   box-shadow: none !important;
   padding: 0 !important;
+}
+.composer #meetBtn[hidden] {
+  display: none !important;
 }
 .composer #attachBtn:hover,
 .composer #meetBtn:not(:disabled):hover {
@@ -1566,13 +1594,16 @@ html.m2 dialog input[type=checkbox] {
 #prismTip.show { opacity: 1; transform: translate(-50%, 0) scale(1); }
 
 /* ==================== 11. SAME-CHAT IMAGE PREVIEW PREV/NEXT ARROWS ==================== */
-.split .spimg {
+.split .spimg:not([hidden]) {
   position: relative !important;
   overflow: hidden !important;
   padding: 18px 20px !important;
   display: flex !important;
   align-items: center !important;
   justify-content: center !important;
+}
+.split .spimg[hidden] {
+  display: none !important;
 }
 .split .spimg:has(.prism-img-nav:not([hidden])) {
   padding: 18px 58px 50px !important;

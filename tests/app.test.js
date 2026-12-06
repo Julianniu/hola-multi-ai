@@ -129,6 +129,20 @@ describe('桌面版', { skip }, () => {
     await pv.click();
     await page.waitForSelector('#split:not([hidden])');
     assert.equal(await $text('#spName'), '结论要点.csv');
+    if (WEB) {
+      // 6.0.2 回归检查：非图片预览时 #spImg 必须隐藏、iframe 占满右侧分屏（不能只显示一半）；文件卡片 .aa 角标必须留在卡片内居中
+      const splitBox = await page.evaluate(() => {
+        const sp = document.querySelector('#split').getBoundingClientRect();
+        const fr = document.querySelector('#spFrame').getBoundingClientRect();
+        const imgDisp = getComputedStyle(document.querySelector('#spImg')).display;
+        const att = document.querySelector('#feed .att').getBoundingClientRect();
+        const aa = document.querySelector('#feed .att .aa').getBoundingClientRect();
+        return { spH: Math.round(sp.height), frH: Math.round(fr.height), imgDisp, attTop: Math.round(att.top), attBot: Math.round(att.bottom), aaTop: Math.round(aa.top), aaBot: Math.round(aa.bottom) };
+      });
+      assert.equal(splitBox.imgDisp, 'none', `非图片预览时 #spImg 必须隐藏 ${JSON.stringify(splitBox)}`);
+      assert.ok(splitBox.frH > splitBox.spH * 0.8, `文档预览 iframe 必须占满右侧分屏高度（不能只显示一半） ${JSON.stringify(splitBox)}`);
+      assert.ok(splitBox.aaTop >= splitBox.attTop - 1 && splitBox.aaBot <= splitBox.attBot + 1, `文件卡片角标必须在卡片内部居中，不能漂到卡片上方 ${JSON.stringify(splitBox)}`);
+    }
     const frame = page.frameLocator('#spFrame');
     await frame.locator('table').waitFor();
     assert.match(await frame.locator('table').innerText(), /设定成本上限/);
@@ -161,12 +175,16 @@ describe('桌面版', { skip }, () => {
       const region = (sel) => getComputedStyle(document.querySelector(sel)).webkitAppRegion || getComputedStyle(document.querySelector(sel)).getPropertyValue('app-region');
       const bar = document.querySelector('#dragbar').getBoundingClientRect(), main = document.querySelector('main').getBoundingClientRect(), side = document.querySelector('aside').getBoundingClientRect();
       const ctl = document.querySelector('.winctl'), c = ctl && ctl.getBoundingClientRect();
-      return { desktop: !!window.holaDesktop, header: region('header'), button: region('#skillsBtn'), strip: region('#dragbar'), barH: Math.round(bar.height), mainTop: Math.round(main.top), sideTop: Math.round(side.top), bottomGap: Math.round(innerHeight - main.bottom), rightGap: Math.round(innerWidth - main.right),
+      return { desktop: !!window.holaDesktop, header: region('header'), headerAfter: getComputedStyle(document.querySelector('header'), '::after').content, button: region('#skillsBtn'), memBtn: region('#memBtn'), dirBtn: region('#dirBtn'), pillBtn: document.querySelector('#prismDecisionPill') ? region('#prismDecisionPill') : 'no-drag', strip: region('#dragbar'), barH: Math.round(bar.height), mainTop: Math.round(main.top), sideTop: Math.round(side.top), bottomGap: Math.round(innerHeight - main.bottom), rightGap: Math.round(innerWidth - main.right),
         own: document.body.classList.contains('own-ctl'), ctl: c && { right: Math.round(innerWidth - c.right), mid: Math.round(c.top + c.height / 2), buttons: ctl.querySelectorAll('button').length }, headerMid: Math.round(document.querySelector('header').getBoundingClientRect().top + document.querySelector('header').getBoundingClientRect().height / 2) };
     });
     assert.equal(r.desktop, true);
     assert.equal(r.header, 'drag');
+    assert.equal(r.headerAfter, 'none', `header 不能有 ::after 覆盖层挡住按钮点击 ${JSON.stringify(r)}`);
     assert.equal(r.button, 'no-drag');
+    assert.equal(r.memBtn, 'no-drag');
+    assert.equal(r.dirBtn, 'no-drag');
+    assert.equal(r.pillBtn, 'no-drag');
     assert.equal(r.strip, 'drag');
     if (process.platform === 'win32') {
       // V3（外壳 3.0）：窗口按钮是右上角自己画的玻璃胶囊，和顶栏对齐；四周的缝一样宽
