@@ -11,9 +11,9 @@ import core from '../core.js';
 const { DATA_DIR, DEMO, T } = core;
 
 export type Ref = { mime: string; b64: string; name: string };
-export type Req = { model: string; prompt: string; ratio: string; n: number; refs: Ref[]; duration?: number; resolution?: string; audio?: boolean; signal: AbortSignal };
+export type Req = { model: string; prompt: string; ratio: string; n: number; refs: Ref[]; duration?: number; resolution?: string; quality?: string; negativePrompt?: string; style?: string; seed?: number; audio?: boolean; signal: AbortSignal };
 export type Out = { files: { url?: string; b64?: string; mime?: string }[] };
-export type ModelDef = { id: string; name: string; kind: 'image' | 'video'; refs?: number; maxN?: number; ratios?: string[]; durations?: number[]; resolutions?: string[]; note?: string };
+export type ModelDef = { id: string; name: string; kind: 'image' | 'video'; refs?: number; maxN?: number; ratios?: string[]; durations?: number[]; resolutions?: string[]; audio?: boolean; note?: string };
 export type Field = { key: string; label: string; secret?: boolean; placeholder?: string; optional?: boolean };
 export type Provider = {
   id: string; name: string; mark: string; color: string; get: string; doc?: string; fields: Field[]; models: ModelDef[]; tested?: boolean; custom?: boolean;

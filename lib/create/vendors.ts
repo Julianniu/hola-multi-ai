@@ -28,15 +28,17 @@ register({
   id: 'ark', name: '火山方舟', mark: '火', color: '#2563EB', get: 'https://console.volcengine.com/ark/region:ark+cn-beijing/apiKey', doc: 'https://www.volcengine.com/docs/82379/1541523',
   fields: [{ key: 'apiKey', label: 'API Key', secret: true }],
   models: [
-    { id: 'doubao-seedream-5-0-pro-260628', name: 'Seedream 5.0 Pro', kind: 'image', refs: 10, maxN: 4, ratios: IMG_RATIOS },
-    { id: 'doubao-seedance-2-5-260628', name: 'Seedance 2.5', kind: 'video', durations: [5, 10, 15], ratios: ['16:9', '9:16', '1:1', '4:3', '3:4'] },
-    { id: 'doubao-seedance-2-0-260128', name: 'Seedance 2.0', kind: 'video', durations: [5, 10], ratios: ['16:9', '9:16', '1:1', '4:3', '3:4'] },
+    { id: 'doubao-seedream-5-0-pro-260628', name: 'Seedream 5.0 Pro', kind: 'image', refs: 10, maxN: 4, ratios: IMG_RATIOS, resolutions: ['1K', '2K', '4K'] },
+    { id: 'doubao-seedance-2-5-260628', name: 'Seedance 2.5', kind: 'video', durations: [5, 10, 15], ratios: ['16:9', '9:16', '1:1', '4:3', '3:4'], resolutions: ['720p', '1080p'], audio: true },
+    { id: 'doubao-seedance-2-0-260128', name: 'Seedance 2.0', kind: 'video', durations: [5, 10], ratios: ['16:9', '9:16', '1:1', '4:3', '3:4'], resolutions: ['720p', '1080p'], audio: true },
   ],
   // Pro 版不支持一次出多张：要几张就调几次
   async image(cfg, req) {
-    const [w, h] = RATIO_PX(req.ratio, 2048);
+    const big = req.resolution === '4K' || req.quality === 'ultra' ? 2560 : req.resolution === '1K' || req.quality === 'standard' ? 1280 : 2048;
+    const [w, h] = RATIO_PX(req.ratio, big);
     const one = () => post(base(cfg, 'https://ark.cn-beijing.volces.com/api/v3') + '/images/generations', cfg.apiKey, {
       model: req.model, prompt: req.prompt, size: `${w}x${h}`, response_format: 'b64_json', watermark: false,
+      ...(req.seed != null ? { seed: req.seed } : {}),
       ...(req.refs.length ? { image: req.refs.length === 1 ? dataUri(req.refs[0]) : req.refs.map(dataUri) } : {}),
     }, req);
     const out: Out = { files: [] };
@@ -72,13 +74,15 @@ register({
     { id: 'wan2.7-image-pro', name: '万相 2.7 Pro', kind: 'image', refs: 9, maxN: 4, ratios: IMG_RATIOS },
     { id: 'wan2.7-image', name: '万相 2.7', kind: 'image', refs: 9, maxN: 4, ratios: IMG_RATIOS },
     { id: 'qwen-image-2.0-pro', name: 'Qwen-Image 2.0 Pro', kind: 'image', refs: 0, maxN: 4, ratios: IMG_RATIOS },
-    { id: 'wan2.7', name: '万相 2.7 视频', kind: 'video', durations: [5, 10, 15], ratios: ['16:9', '9:16', '1:1', '4:3', '3:4'], note: '文生 / 首尾帧' },
+    { id: 'wan2.7', name: '万相 2.7 视频', kind: 'video', durations: [5, 10, 15], ratios: ['16:9', '9:16', '1:1', '4:3', '3:4'], resolutions: ['720p', '1080p'], note: '文生 / 首尾帧' },
   ],
   async image(cfg, req) {
-    const [w, h] = RATIO_PX(req.ratio, req.model.startsWith('qwen') ? 2048 : 1536);
+    const basePx = req.model.startsWith('qwen') ? 2048 : 1536;
+    const big = req.resolution === '4K' || req.quality === 'ultra' ? Math.max(basePx, 2048) : req.resolution === '1K' || req.quality === 'standard' ? 1024 : basePx;
+    const [w, h] = RATIO_PX(req.ratio, big);
     const content: any[] = [{ text: req.prompt }];
     if (!req.model.startsWith('qwen')) for (const r of req.refs.slice(0, 9)) content.push({ image: dataUri(r) });
-    const j = await post(base(cfg, DS) + '/api/v1/services/aigc/multimodal-generation/generation', cfg.apiKey, { model: req.model, input: { messages: [{ role: 'user', content }] }, parameters: { size: `${w}*${h}`, n: req.n, watermark: false } }, req);
+    const j = await post(base(cfg, DS) + '/api/v1/services/aigc/multimodal-generation/generation', cfg.apiKey, { model: req.model, input: { messages: [{ role: 'user', content }] }, parameters: { size: `${w}*${h}`, n: req.n, watermark: false, ...(req.seed != null ? { seed: req.seed } : {}) } }, req);
     if (j.code) throw new Error(j.message || j.code);
     const items = (((j.output || {}).choices || [])[0] || {}).message?.content || [];
     return urls(items.map((x: any) => x.image));
@@ -86,9 +90,10 @@ register({
   async video(cfg, req, onTask) {
     const b = base(cfg, DS);
     const i2v = req.refs.length > 0;
+    const res = req.resolution === '1080p' ? '1080P' : '720P';
     const body = i2v
-      ? { model: 'wan2.7-i2v-2026-04-25', input: { prompt: req.prompt, media: req.refs.slice(0, 2).map((r, i) => ({ type: i === 0 ? 'first_frame' : 'last_frame', url: dataUri(r) })) }, parameters: { resolution: '720P', duration: req.duration || 5, watermark: false } }
-      : { model: 'wan2.7-t2v', input: { prompt: req.prompt }, parameters: { resolution: '720P', ratio: req.ratio, duration: req.duration || 5, watermark: false } };
+      ? { model: 'wan2.7-i2v-2026-04-25', input: { prompt: req.prompt, media: req.refs.slice(0, 2).map((r, i) => ({ type: i === 0 ? 'first_frame' : 'last_frame', url: dataUri(r) })) }, parameters: { resolution: res, duration: req.duration || 5, watermark: false } }
+      : { model: 'wan2.7-t2v', input: { prompt: req.prompt }, parameters: { resolution: res, ratio: req.ratio, duration: req.duration || 5, watermark: false } };
     const t = await post(b + '/api/v1/services/aigc/video-generation/video-synthesis', cfg.apiKey, body, req, { 'X-DashScope-Async': 'enable' });
     if (t.code) throw new Error(t.message || t.code);
     const id = t.output && t.output.task_id;
@@ -151,14 +156,15 @@ register({
   id: 'kling', name: '可灵', mark: '可', color: '#0EA5E9', get: 'https://app.klingai.com/cn/dev/api-key', doc: 'https://kling.ai/document-api',
   fields: [{ key: 'apiKey', label: T('API Key（视频）', 'API key (video)'), secret: true, optional: true }, { key: 'accessKey', label: 'Access Key（图片）', optional: true }, { key: 'secretKey', label: 'Secret Key（图片）', secret: true, optional: true }, { key: 'baseUrl', label: T('接口地址（一般不用改）', 'API address (usually unchanged)'), placeholder: 'https://api-singapore.klingai.com', optional: true }],
   models: [
-    { id: 'kling-v3', name: '可灵 图片 v3', kind: 'image', refs: 1, maxN: 4, ratios: ['1:1', '16:9', '9:16', '4:3', '3:4', '3:2', '2:3'], note: '要填 AccessKey / SecretKey' },
-    { id: 'kling-4.0', name: '可灵 4.0 视频', kind: 'video', durations: [5, 10], ratios: ['16:9', '9:16', '1:1'], note: '要填 API Key' },
+    { id: 'kling-v3', name: '可灵 图片 v3', kind: 'image', refs: 1, maxN: 4, ratios: ['1:1', '16:9', '9:16', '4:3', '3:4', '3:2', '2:3'], resolutions: ['1K', '2K'], note: '要填 AccessKey / SecretKey' },
+    { id: 'kling-4.0', name: '可灵 4.0 视频', kind: 'video', durations: [5, 10], ratios: ['16:9', '9:16', '1:1'], resolutions: ['720p', '1080p'], note: '要填 API Key' },
   ],
   async image(cfg, req) {
     if (!cfg.accessKey || !cfg.secretKey) throw new Error('可灵出图要填 Access Key 和 Secret Key');
     const b = base(cfg, 'https://api-singapore.klingai.com');
     const key = klingJwt(cfg.accessKey, cfg.secretKey);
-    const t = await post(b + '/v1/images/generations', key, { model_name: req.model, prompt: req.prompt, n: req.n, aspect_ratio: req.ratio, resolution: '2k', ...(req.refs.length ? { image: req.refs[0].b64 } : {}) }, req);
+    const res = req.resolution === '1K' || req.quality === 'standard' ? '1k' : '2k';
+    const t = await post(b + '/v1/images/generations', key, { model_name: req.model, prompt: req.prompt, n: req.n, aspect_ratio: req.ratio, resolution: res, ...(req.negativePrompt ? { negative_prompt: req.negativePrompt } : {}), ...(req.refs.length ? { image: req.refs[0].b64 } : {}) }, req);
     const id = t.data && t.data.task_id;
     return poll(async () => {
       const s = await getj(b + '/v1/images/generations/' + id, klingJwt(cfg.accessKey, cfg.secretKey), req);
@@ -171,9 +177,10 @@ register({
   async video(cfg, req, onTask) {
     if (!cfg.apiKey) throw new Error('可灵出视频要填 API Key');
     const b = base(cfg, 'https://api-singapore.klingai.com');
+    const res = req.resolution === '720p' ? '720p' : '1080p';
     const t = req.refs.length
-      ? await post(b + '/image-to-video/' + req.model, cfg.apiKey, { contents: [{ type: 'prompt', text: req.prompt }, ...req.refs.slice(0, 2).map((r, i) => ({ type: i === 0 ? 'first_frame' : 'last_frame', url: r.b64 }))], settings: { resolution: '1080p', duration: req.duration || 5 } }, req)
-      : await post(b + '/text-to-video/' + req.model, cfg.apiKey, { prompt: req.prompt, settings: { resolution: '1080p', aspect_ratio: req.ratio, duration: req.duration || 5 } }, req);
+      ? await post(b + '/image-to-video/' + req.model, cfg.apiKey, { contents: [{ type: 'prompt', text: req.prompt }, ...req.refs.slice(0, 2).map((r, i) => ({ type: i === 0 ? 'first_frame' : 'last_frame', url: r.b64 }))], settings: { resolution: res, duration: req.duration || 5 } }, req)
+      : await post(b + '/text-to-video/' + req.model, cfg.apiKey, { prompt: req.prompt, settings: { resolution: res, aspect_ratio: req.ratio, duration: req.duration || 5 } }, req);
     const id = t.data && t.data.id;
     onTask(id);
     return poll(async () => {
@@ -227,15 +234,16 @@ register({
   models: [
     { id: 'glm-image', name: 'GLM-Image', kind: 'image', refs: 0, maxN: 1, ratios: ['1:1', '3:2', '2:3', '16:9', '9:16'] },
     { id: 'cogview-4-250304', name: 'CogView-4', kind: 'image', refs: 0, maxN: 1, ratios: ['1:1', '3:4', '4:3', '16:9', '9:16'] },
-    { id: 'cogvideox-3', name: 'CogVideoX-3', kind: 'video', durations: [5, 10], ratios: ['16:9', '9:16', '1:1'], note: '文生 / 首尾帧' },
+    { id: 'cogvideox-3', name: 'CogVideoX-3', kind: 'video', durations: [5, 10], ratios: ['16:9', '9:16', '1:1'], audio: true, note: '文生 / 首尾帧' },
   ],
   async image(cfg, req) {
     const GLM: Record<string, string> = { '1:1': '1280x1280', '3:2': '1568x1056', '2:3': '1056x1568', '16:9': '1728x960', '9:16': '960x1728' };
     const COG: Record<string, string> = { '1:1': '1024x1024', '3:4': '864x1152', '4:3': '1152x864', '16:9': '1344x768', '9:16': '768x1344' };
     const size = (req.model === 'glm-image' ? GLM : COG)[req.ratio] || '1024x1024';
+    const quality = req.quality === 'standard' ? 'standard' : 'hd';
     const out: Out = { files: [] };
     for (let i = 0; i < req.n; i++) {
-      const j = await post(base(cfg, 'https://open.bigmodel.cn/api/paas/v4') + '/images/generations', cfg.apiKey, { model: req.model, prompt: req.prompt, size, quality: 'hd' }, req);
+      const j = await post(base(cfg, 'https://open.bigmodel.cn/api/paas/v4') + '/images/generations', cfg.apiKey, { model: req.model, prompt: req.prompt, size, quality }, req);
       for (const d of j.data || []) out.files.push({ url: d.url });
     }
     return out;
@@ -283,10 +291,11 @@ register({
   ],
   async image(cfg, req) {
     const SZ: Record<string, string> = { '1:1': '1024x1024', '3:2': '1536x1024', '2:3': '1024x1536' };
+    const q = req.quality === 'ultra' ? 'high' : req.quality === 'standard' ? 'low' : 'medium';
     const b = base(cfg, 'https://api.openai.com/v1');
     const j = req.refs.length
-      ? await post(b + '/images/edits', cfg.apiKey, { model: req.model, prompt: req.prompt, n: req.n, size: SZ[req.ratio] || 'auto', images: req.refs.slice(0, 16).map((r) => ({ image_url: dataUri(r) })) }, req)
-      : await post(b + '/images/generations', cfg.apiKey, { model: req.model, prompt: req.prompt, n: req.n, size: SZ[req.ratio] || 'auto' }, req);
+      ? await post(b + '/images/edits', cfg.apiKey, { model: req.model, prompt: req.prompt, n: req.n, quality: q, size: SZ[req.ratio] || 'auto', images: req.refs.slice(0, 16).map((r) => ({ image_url: dataUri(r) })) }, req)
+      : await post(b + '/images/generations', cfg.apiKey, { model: req.model, prompt: req.prompt, n: req.n, quality: q, size: SZ[req.ratio] || 'auto' }, req);
     return { files: (j.data || []).map((d: any) => (d.b64_json ? { b64: d.b64_json, mime: 'image/png' } : { url: d.url })) };
   },
 });
@@ -305,18 +314,20 @@ register({
   id: 'google', name: 'Google', mark: 'G', color: '#4285F4', get: 'https://aistudio.google.com/apikey', doc: 'https://aistudio.google.com/docs/image-generation',
   fields: [{ key: 'apiKey', label: 'Gemini API Key', secret: true }],
   models: [
-    { id: 'gemini-3.1-flash-image', name: 'Gemini 3.1 Flash Image', kind: 'image', refs: 14, maxN: 1, ratios: IMG_RATIOS },
-    { id: 'gemini-3-pro-image', name: 'Gemini 3 Pro Image', kind: 'image', refs: 14, maxN: 1, ratios: IMG_RATIOS },
-    { id: 'gemini-omni-1.1-flash', name: 'Gemini Omni 视频', kind: 'video', durations: [8], ratios: ['16:9', '9:16'] },
+    { id: 'gemini-3.1-flash-image', name: 'Gemini 3.1 Flash Image', kind: 'image', refs: 14, maxN: 1, ratios: IMG_RATIOS, resolutions: ['1K', '2K', '4K'] },
+    { id: 'gemini-3-pro-image', name: 'Gemini 3 Pro Image', kind: 'image', refs: 14, maxN: 1, ratios: IMG_RATIOS, resolutions: ['1K', '2K', '4K'] },
+    { id: 'gemini-omni-1.1-flash', name: 'Gemini Omni 视频', kind: 'video', durations: [8], ratios: ['16:9', '9:16'], resolutions: ['720p', '1080p'] },
   ],
   async image(cfg, req) {
     const input: any[] = [{ type: 'text', text: req.prompt }, ...req.refs.map((r) => ({ type: 'image', mime_type: r.mime, data: r.b64 }))];
-    const r = await call(GL + '/interactions', { method: 'POST', headers: gHead(cfg.apiKey), body: JSON.stringify({ model: req.model, input, response_format: { type: 'image', mime_type: 'image/png', aspect_ratio: req.ratio, image_size: '2K' }, store: false }) }, req.signal);
+    const imageSize = req.resolution === '4K' || req.quality === 'ultra' ? '4K' : req.resolution === '1K' || req.quality === 'standard' ? '1K' : '2K';
+    const r = await call(GL + '/interactions', { method: 'POST', headers: gHead(cfg.apiKey), body: JSON.stringify({ model: req.model, input, response_format: { type: 'image', mime_type: 'image/png', aspect_ratio: req.ratio, image_size: imageSize }, store: false }) }, req.signal);
     return { files: gParts(r, 'image').map((p) => (p.data ? { b64: p.data, mime: p.mime_type || 'image/png' } : { url: p.uri })) };
   },
   async video(cfg, req, onTask) {
     const input: any[] = [{ type: 'text', text: req.prompt }, ...req.refs.slice(0, 2).map((r) => ({ type: 'image', mime_type: r.mime, data: r.b64 }))];
-    const r = await call(GL + '/interactions', { method: 'POST', headers: gHead(cfg.apiKey), body: JSON.stringify({ model: req.model, input, response_format: { type: 'video', aspect_ratio: req.ratio === '9:16' ? '9:16' : '16:9', resolution: '720p', delivery: 'uri' }, store: false, background: false, stream: false }) }, req.signal);
+    const res = req.resolution === '1080p' ? '1080p' : '720p';
+    const r = await call(GL + '/interactions', { method: 'POST', headers: gHead(cfg.apiKey), body: JSON.stringify({ model: req.model, input, response_format: { type: 'video', aspect_ratio: req.ratio === '9:16' ? '9:16' : '16:9', resolution: res, delivery: 'uri' }, store: false, background: false, stream: false }) }, req.signal);
     const v = gParts(r, 'video')[0];
     if (!v) throw new Error('没有返回视频');
     if (v.data) return { files: [{ b64: v.data, mime: 'video/mp4' }] };

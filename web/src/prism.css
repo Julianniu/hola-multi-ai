@@ -677,6 +677,13 @@ main#main > header .hbtn:hover { background: var(--wash) !important; color: var(
   -webkit-backdrop-filter: blur(30px) saturate(145%) !important;
   box-shadow: inset 0 1px 0 var(--g-rim), inset 0 0 0 0.5px var(--ring), var(--g-shadow) !important;
 }
+/* 创作工作台右侧栏：禁用昂贵的全高 backdrop-filter 避免与 ReactFlow 画布叠加造成掉帧卡顿 */
+.split.cvside, .split.insp {
+  background: var(--surface, var(--panel)) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  contain: layout style;
+}
 .split .sph {
   min-height: 48px !important;
   height: 48px;
@@ -958,6 +965,12 @@ main#main #typing:not([hidden]) {
   pointer-events: none;
 }
 .composer-wrap > * { pointer-events: auto; }
+.split .composer-wrap,
+.cvside .composer-wrap {
+  margin-top: 0 !important;
+  padding: 4px 12px 12px !important;
+  pointer-events: auto;
+}
 #bAsks:not(:empty) + .composer-wrap {
   margin-top: 0 !important;
 }

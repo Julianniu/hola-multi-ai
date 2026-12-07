@@ -41,10 +41,12 @@ const SHAPE: Record<string, [string, string]> = {
 };
 function promptFor(req: Prov.Req, refs: string[]) {
   const shape = SHAPE[req.ratio] || SHAPE['1:1'];
+  const qual = req.quality === 'ultra' ? 'Ultra-high detail, sharp textures, refined lighting.' : req.quality === 'standard' ? 'Clean, balanced detail.' : '';
   return [
     'Generate exactly ONE image with your built-in image generation tool (image_gen). Call the tool directly.',
     'Do not read skill files, do not run shell commands, do not write or move any files yourself, and do not ask questions.',
     `Aspect ratio: ${req.ratio} (${shape[1]}).`,
+    qual,
     refs.length ? `The ${refs.length} attached image(s) are references from the user (subject, style or composition). Follow them as the request below says.` : '',
     'The request, in the user\'s own words (use it as the image prompt; keep its language for any text that appears in the picture):',
     '<<<', req.prompt || '(no text: make a new image based on the attached reference)', '>>>',
@@ -167,8 +169,8 @@ async function withModel(m: any, req: Prov.Req) {
 }
 
 Prov.register({
-  id: 'codex', name: T('Codex（用你的 ChatGPT 订阅）', 'Codex (your ChatGPT plan)'), mark: 'Cx', color: '#111827', get: '', fields: [], tested: true,
-  models: [{ id: 'image', name: T('GPT 生图', 'GPT image'), kind: 'image', refs: 4, maxN: 4, ratios: ['1:1', '3:2', '2:3', '16:9', '9:16'] }],
+  id: 'codex', name: T('Codex（ChatGPT 订阅）', 'Codex (ChatGPT plan)'), mark: 'Cx', color: '#111827', get: '', fields: [], tested: true,
+  models: [{ id: 'image', name: T('GPT 生图', 'GPT image'), kind: 'image', refs: 4, maxN: 4, ratios: ['1:1', '3:4', '4:3', '3:2', '2:3', '16:9', '9:16'] }],
   ready, status,
   hint: T('不用填 Key：用的是这台电脑上已经登录的 Codex，占你 ChatGPT 订阅的额度。一张大约一两分钟，只能出图，不能出视频。', 'No key needed: it uses the Codex already signed in on this PC and your ChatGPT plan quota. About a minute or two per image; images only, no video.'),
   test: async () => status(),

@@ -21,6 +21,7 @@ export async function handle(x: Ctx): Promise<boolean> {
       case '/api/create/list': json({ canvases: Store.list() }); return true;
       case '/api/create/canvas': { const c = Store.load(String(q.get('id') || '')); if (!c) { json({ error: 'not found' }, 404); return true; } json(c); return true; }
       case '/api/create/providers': json({ providers: Prov.publicList() }); return true;
+      case '/api/create/active': json({ jobs: Jobs.activeJobs() }); return true;
       // 5.1 画布旁边的 Hola 对话框：这块画布的对话（没有就建一个），消息走 /api/conv/:id 和 SSE msg
       case '/api/create/chat': { const c = Chat.chatOf(String(q.get('canvas') || '')); if (!c) { json({ error: 'not found' }, 404); return true; } json({ conv: c.id }); return true; }
       case '/api/create/file': {
@@ -44,9 +45,15 @@ export async function handle(x: Ctx): Promise<boolean> {
     case '/api/create/save': { const c = Store.update(String(b.id || ''), b); if (!c) { json({ error: 'not found' }, 404); return true; } json({ ok: true, updated: c.updated }); return true; }
     case '/api/create/delete': Chat.dropChat(String(b.id || '')); Store.remove(String(b.id || '')); json({ ok: true }); return true;
     case '/api/create/chat/send': { const err = Chat.send(String(b.canvas || ''), String(b.text || '')); json(err ? { error: err } : { ok: true }, err ? 400 : 200); return true; }
+    case '/api/create/optimize': { const r = await Chat.optimizePrompt(b || {}); json(r, r.error ? 400 : 200); return true; }
     case '/api/create/run': { const r = await Jobs.run(String(b.canvas || ''), String(b.node || '')); json(r, r.error ? 400 : 200); return true; }
     case '/api/create/stop': Jobs.stop(String(b.canvas || ''), String(b.node || '')); json({ ok: true }); return true;
-    case '/api/create/reveal': { const d = Store.canvasDir(String(b.canvas || '')); if (d) x.openPath(d); json({ ok: !!d }); return true; }
+    case '/api/create/reveal': {
+      const f = b.path ? Store.filePath(String(b.canvas || ''), String(b.path || '')) : Store.canvasDir(String(b.canvas || ''));
+      if (f) x.openPath(f);
+      json({ ok: !!f });
+      return true;
+    }
     case '/api/create/key': {
       if (!Prov.setConfig(String(b.provider || ''), b.fields || {})) { json({ error: 'no provider' }, 404); return true; }
       json({ ok: true, providers: Prov.publicList() }); return true;

@@ -120,10 +120,27 @@ async function bootIsland() {
 if (location.hash === '#island') {
   bootIsland();
 } else {
-  // 外壳 10：从独立灵动岛点击某条任务 / 审批卡片，主窗口立刻切到该对话
+  // 外壳 10：从独立灵动岛点击某条任务 / 审批 / 创作卡片，主窗口立刻切到对应页面
   if (window.holaDesktop && window.holaDesktop.onOpenConv) {
     window.holaDesktop.onOpenConv(async (id: string) => {
       if (!id) return;
+      if (id.startsWith('create:')) {
+        const [, canvasId, nodeId] = id.split(':');
+        if (canvasId) {
+          try { localStorage.setItem('hola5.canvas', canvasId); } catch (_) {}
+        }
+        const already = S().mode === 'create';
+        if (!already) {
+          document.querySelector<HTMLButtonElement>('#side .modes button[data-m="create"]')?.click();
+        }
+        if (canvasId) {
+          setTimeout(async () => {
+            const CS = await import('./create/state.ts');
+            await CS.openCanvas(canvasId, nodeId || '');
+          }, already ? 0 : 120);
+        }
+        return;
+      }
       if (S().mode !== 'chat') {
         try { localStorage.setItem('hola.cur', id); } catch (_) {}
         document.querySelector<HTMLButtonElement>('#side .modes button[data-m="chat"]')?.click();

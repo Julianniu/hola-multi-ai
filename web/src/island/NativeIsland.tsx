@@ -2,7 +2,7 @@
 // 核心定位：后台提醒雷达 · 钉钉/飞书原地快回 · 零切换拍板放行 · 随时派活与拖拽投喂
 // 渲染架构：双层预挂载纯 GPU 合成动画（仅动画 transform / opacity，0 布局重排，0 逐帧 IPC）
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { connect, get, onEvent, post, type Json } from '../api.ts';
+import { connect, get, onEvent, post, TOKEN, type Json } from '../api.ts';
 import './island.css';
 
 type Form = 'notch' | 'mac-capsule' | 'win-capsule';
@@ -112,6 +112,31 @@ type IslandReply = {
   unseen?: boolean;
 };
 
+type CreateJob = {
+  key: string;
+  canvas: string;
+  canvasTitle: string;
+  node: string;
+  nodeName: string;
+  kind: 'image' | 'video';
+  modelName: string;
+  at: number;
+};
+
+type CreateResult = {
+  key: string;
+  canvas: string;
+  canvasTitle: string;
+  node: string;
+  nodeName: string;
+  kind: 'image' | 'video';
+  status: 'done' | 'error';
+  files: string[];
+  error?: string;
+  ms?: number;
+  ts: number;
+};
+
 const BRIDGE = () => (window as any).holaIsland as {
   platform: string;
   getEnv: () => Promise<IslandEnv | null>;
@@ -174,6 +199,8 @@ export function NativeIsland() {
   const [recentFiles, setRecentFiles] = useState<RecentFile[]>([]);
   const [doneBanner, setDoneBanner] = useState<{ title: string; conv: string; files: number; ts: number } | null>(null);
   const [reply, setReply] = useState<IslandReply | null>(null);
+  const [createJobs, setCreateJobs] = useState<CreateJob[]>([]);
+  const [createDone, setCreateDone] = useState<CreateResult | null>(null);
 
   const [expanded, setExpanded] = useState(false);
   const [showPrefs, setShowPrefs] = useState(false);
@@ -215,7 +242,7 @@ export function NativeIsland() {
     return (m && m.name) || id;
   };
 
-  // 拉取提醒队列 + 钉钉/飞书未处理消息 + 即将到来的提醒
+  // 拉取提醒队列 + 钉钉/飞书未处理消息 + 即将到来的提醒 + 正在进行的创作出图/视频任务
   const hydrateAlerts = () => {
     get('alerts').then((j) => {
       if (!j || j.status >= 400) return;
@@ -225,6 +252,19 @@ export function NativeIsland() {
       }
       if (Array.isArray(j.inbox)) setInboxItems(j.inbox);
       if (Array.isArray(j.reminders)) setUpcoming(j.reminders);
+    }).catch(() => {});
+    get('create/active').then((j) => {
+      if (!j || !Array.isArray(j.jobs)) return;
+      setCreateJobs(j.jobs.map((x: Json) => ({
+        key: `${x.canvas}:${x.node}`,
+        canvas: String(x.canvas || ''),
+        canvasTitle: String(x.canvasTitle || ''),
+        node: String(x.node || ''),
+        nodeName: String(x.nodeName || ''),
+        kind: x.kind === 'video' ? 'video' : 'image',
+        modelName: String(x.modelName || ''),
+        at: Number(x.at) || Date.now(),
+      })));
     }).catch(() => {});
   };
 
@@ -354,6 +394,45 @@ export function NativeIsland() {
           break;
         }
         case 'browser': setAsks((ev.browser && ev.browser.asks) || []); break;
+        case 'createRun': {
+          const r = ev.run;
+          if (!r || !ev.canvas || !ev.node) break;
+          const key = `${ev.canvas}:${ev.node}`;
+          const kind: 'image' | 'video' = ev.kind === 'video' ? 'video' : 'image';
+          if (r.status === 'running' || r.status === 'queued') {
+            const job: CreateJob = {
+              key,
+              canvas: String(ev.canvas),
+              canvasTitle: String(ev.canvasTitle || ''),
+              node: String(ev.node),
+              nodeName: String(ev.nodeName || ''),
+              kind,
+              modelName: String(ev.modelName || ''),
+              at: Number(r.at) || Date.now(),
+            };
+            setCreateJobs((prev) => [job, ...prev.filter((x) => x.key !== key)].slice(0, 6));
+          } else {
+            setCreateJobs((prev) => prev.filter((x) => x.key !== key));
+            if (r.status === 'done' || r.status === 'error') {
+              const files = Array.isArray(r.files) ? r.files.map(String) : [];
+              setCreateDone({
+                key,
+                canvas: String(ev.canvas),
+                canvasTitle: String(ev.canvasTitle || ''),
+                node: String(ev.node),
+                nodeName: String(ev.nodeName || ''),
+                kind,
+                status: r.status === 'done' ? 'done' : 'error',
+                files,
+                error: r.error ? String(r.error) : undefined,
+                ms: Number(r.ms) || undefined,
+                ts: Date.now(),
+              });
+              if (!envRef.current?.mainFocused) setExpanded(true);
+            }
+          }
+          break;
+        }
         case 'draft': {
           const cur = replyRef.current;
           if (!cur || ev.conv !== cur.convId) break;
@@ -579,8 +658,8 @@ export function NativeIsland() {
       : alerts.length > 0 ? 'alert'
       : activeIm.length > 0 ? 'im'
       : pendingItems.length > 0 ? 'pending'
-      : (reply && (reply.status === 'waiting' || reply.status === 'streaming')) || runningConvs.length > 0 ? 'working'
-      : (reply && reply.status === 'done' && reply.unseen) || doneBanner ? 'done'
+      : (reply && (reply.status === 'waiting' || reply.status === 'streaming')) || runningConvs.length > 0 || createJobs.length > 0 ? 'working'
+      : (reply && reply.status === 'done' && reply.unseen) || createDone || doneBanner ? 'done'
       : 'idle';
 
   // 流式输出时自动滚动回复框到底部
@@ -621,7 +700,7 @@ export function NativeIsland() {
       }, expanded || draggingFiles);
     });
     return () => cancelAnimationFrame(raf);
-  }, [expanded, draggingFiles, activity, tuckedByMain, isNotch, showPrefs, staged.length, alerts.length, activeIm.length, pendingItems.length, runningConvs.length, recentFiles.length, nextUp?.id, reply?.status, reply?.text?.length]);
+  }, [expanded, draggingFiles, activity, tuckedByMain, isNotch, showPrefs, staged.length, alerts.length, activeIm.length, pendingItems.length, runningConvs.length, createJobs.length, createDone?.ts, recentFiles.length, nextUp?.id, reply?.status, reply?.text?.length]);
 
   // 统一收起方法：干净退出输入态、关闭子菜单并交还系统焦点
   const collapseAll = () => {
@@ -649,10 +728,11 @@ export function NativeIsland() {
     return () => window.removeEventListener('keydown', onKey);
   }, [targetMenuOpen, showPrefs]);
 
-  // macOS 非激活面板（type: 'panel'）失去 key window（点岛外全屏应用/桌面）时，渲染层 blur 立即同步收起
+  // macOS 非激活面板（type: 'panel'）在输入态失去 key window（点岛外全屏应用/桌面）时，渲染层 blur 立即同步收起；
+  // 非输入态（focusedRef.current === false）弹出提醒/钉钉/拍板卡片时绝不因窗口失焦误收起
   useEffect(() => {
     const onWinBlur = () => {
-      if (focusedRef.current || expandedRef.current) {
+      if (focusedRef.current) {
         collapseAll();
         setDraggingFiles(false);
       }
@@ -1005,9 +1085,17 @@ export function NativeIsland() {
                 ) : activity === 'pending' ? (
                   <span className="ni-badge amber">{pendingItems.length}</span>
                 ) : activity === 'working' ? (
-                  <span className="ni-ear-txt">{(reply && (reply.status === 'waiting' || reply.status === 'streaming') ? reply.whoName : workingMates[0]?.name)?.slice(0, 6) || `${runningConvs.length}`}</span>
+                  <span className="ni-ear-txt">
+                    {createJobs[0]
+                      ? (createJobs[0].kind === 'video' ? t('视频中', 'Video') : t('出图中', 'Image'))
+                      : (reply && (reply.status === 'waiting' || reply.status === 'streaming') ? reply.whoName : workingMates[0]?.name)?.slice(0, 6) || `${runningConvs.length}`}
+                  </span>
                 ) : activity === 'done' ? (
-                  <span className="ni-ear-txt ok">{reply && reply.unseen ? t('已回复', 'Reply') : t('完成', 'Done')}</span>
+                  <span className="ni-ear-txt ok">
+                    {createDone
+                      ? (createDone.status === 'error' ? t('失败', 'Fail') : (createDone.kind === 'video' ? t('视频好', 'Video') : t('出图好', 'Ready')))
+                      : reply && reply.unseen ? t('已回复', 'Reply') : t('完成', 'Done')}
+                  </span>
                 ) : null}
               </div>
             </div>
@@ -1039,15 +1127,21 @@ export function NativeIsland() {
             ) : activity === 'working' ? (
               <>
                 <span className="ni-wave" aria-hidden="true"><i /><i /><i /></span>
-                <span className="ni-cap-txt">{workingMates[0] ? `${workingMates[0].name} · ${workingPhase}` : `${runningConvs.length} ${t('项进行中', 'running')}`}</span>
-              </>
-            ) : activity === 'done' && (doneBanner || (reply && reply.unseen)) ? (
-              <>
-                <span className="ni-check">✓</span>
                 <span className="ni-cap-txt">
-                  {reply && reply.unseen
-                    ? `${reply.whoName} ${t('已回复', 'replied')}：${reply.text.slice(0, 28)}`
-                    : doneBanner?.files ? `${t('产出文件', 'Delivered')} · ${shortFile(doneBanner.title)}` : `${t('已完成', 'Done')} · ${doneBanner?.title || ''}`}
+                  {createJobs[0]
+                    ? `${createJobs[0].kind === 'video' ? t('生成视频', 'Video') : t('正在出图', 'Generating')} · ${createJobs[0].nodeName || createJobs[0].canvasTitle || createJobs[0].modelName}`
+                    : workingMates[0] ? `${workingMates[0].name} · ${workingPhase}` : `${runningConvs.length} ${t('项进行中', 'running')}`}
+                </span>
+              </>
+            ) : activity === 'done' && (createDone || doneBanner || (reply && reply.unseen)) ? (
+              <>
+                <span className="ni-check">{createDone?.status === 'error' ? '!' : '✓'}</span>
+                <span className="ni-cap-txt">
+                  {createDone
+                    ? `${createDone.status === 'error' ? t('生成失败', 'Failed') : (createDone.kind === 'video' ? t('视频已就绪', 'Video ready') : t('图片已出好', 'Image ready'))} · ${createDone.nodeName || createDone.canvasTitle}`
+                    : reply && reply.unseen
+                      ? `${reply.whoName} ${t('已回复', 'replied')}：${reply.text.slice(0, 28)}`
+                      : doneBanner?.files ? `${t('产出文件', 'Delivered')} · ${shortFile(doneBanner.title)}` : `${t('已完成', 'Done')} · ${doneBanner?.title || ''}`}
                 </span>
               </>
             ) : (
@@ -1345,6 +1439,64 @@ export function NativeIsland() {
                       </button>
                     </div>
                   ) : null}
+                </div>
+              ) : null}
+
+              {/* 创作画布成品卡：后台生图/视频完成后直接在灵动岛弹出预览、一键进画布或直开文件 */}
+              {!draggingFiles && createDone ? (
+                <div className={'ni-card ni-create-done' + (createDone.status === 'error' ? ' err' : '')}>
+                  <div className="ni-cd-row">
+                    {createDone.status === 'done' && createDone.files[0] && /\.(png|jpe?g|webp|gif|bmp)$/i.test(createDone.files[0]) ? (
+                      <img
+                        className="ni-cd-thumb"
+                        src={`/api/create/file?canvas=${encodeURIComponent(createDone.canvas)}&path=${encodeURIComponent(createDone.files[0])}&t=${encodeURIComponent(TOKEN)}`}
+                        alt=""
+                      />
+                    ) : null}
+                    <div className="ni-cd-meta">
+                      <b>
+                        {createDone.status === 'error'
+                          ? t(`「${createDone.nodeName || createDone.canvasTitle || '创作节点'}」生成失败`, `"${createDone.nodeName || 'Node'}" failed`)
+                          : t(`「${createDone.nodeName || createDone.canvasTitle || '创作节点'}」已生成`, `"${createDone.nodeName || 'Node'}" ready`)}
+                      </b>
+                      <span>
+                        {createDone.status === 'error'
+                          ? (createDone.error || t('请回到画布检查模型配置', 'Open canvas to check details'))
+                          : `${createDone.kind === 'video' ? t('视频', 'Video') : t(`${createDone.files.length || 1} 张图片`, `${createDone.files.length || 1} image(s)`)}${createDone.ms ? ` · ${Math.round(createDone.ms / 1000)}s` : ''}`}
+                      </span>
+                    </div>
+                  </div>
+                  <div className="ni-actions">
+                    <button type="button" className="ni-btn pri" onClick={() => { const cd = createDone; setCreateDone(null); BRIDGE()?.openMain(`create:${cd.canvas}:${cd.node}`); }}>
+                      {t('去画布看', 'Open canvas')}
+                    </button>
+                    {createDone.status === 'done' && createDone.files[0] ? (
+                      <button type="button" className="ni-btn ghost" onClick={() => post('create/reveal', { canvas: createDone.canvas, path: createDone.files[0] })}>
+                        {t('打开文件', 'Open file')}
+                      </button>
+                    ) : null}
+                    <button type="button" className="ni-btn ghost" onClick={() => setCreateDone(null)}>
+                      {t('收起', 'Dismiss')}
+                    </button>
+                  </div>
+                </div>
+              ) : null}
+
+              {/* 后台创作雷达（画布正在生图/生视频时实时进度与一键叫停/直达画布） */}
+              {!draggingFiles && createJobs.length > 0 ? (
+                <div className="ni-section">
+                  {createJobs.slice(0, 2).map((j) => (
+                    <div key={j.key} className="ni-run-row" onClick={() => BRIDGE()?.openMain(`create:${j.canvas}:${j.node}`)}>
+                      <span className="ni-wave sm" aria-hidden="true"><i /><i /><i /></span>
+                      <div className="ni-run-meta">
+                        <b>{j.nodeName || j.canvasTitle || (j.kind === 'video' ? t('视频生成', 'Video') : t('图片生成', 'Image'))}</b>
+                        <span>{j.kind === 'video' ? t('正在生成视频', 'Generating video') : t('正在生成图片', 'Generating image')}{j.modelName ? ` · ${j.modelName}` : ''}</span>
+                      </div>
+                      <button type="button" className="ni-stop" onClick={(e) => { e.stopPropagation(); post('create/stop', { canvas: j.canvas, node: j.node }); showToast(t('已叫停生成', 'Stopped')); }}>
+                        {t('叫停', 'Stop')}
+                      </button>
+                    </div>
+                  ))}
                 </div>
               ) : null}
 

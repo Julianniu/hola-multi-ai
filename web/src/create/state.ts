@@ -25,12 +25,22 @@ export const isVid = (f: string) => /\.(mp4|webm|mov|m4v)$/i.test(f);
 
 export async function loadList() { const j = await get('create/list'); C().set({ canvases: j.canvases || [] }); return j.canvases || []; }
 export async function loadProviders() { const j = await get('create/providers'); C().set({ providers: j.providers || [] }); }
-export async function openCanvas(id: string) {
+export async function openCanvas(id: string, selectNodeId = '') {
   await flush();
   const j = await get('create/canvas?id=' + encodeURIComponent(id));
   if (j.status !== 200) return;
   try { localStorage.setItem('hola5.canvas', id); } catch (_) {}
-  C().set({ id, title: j.title, nodes: (j.nodes || []).map(toFlow), edges: (j.edges || []).map(edgeFlow), viewport: j.viewport || null, sel: '' });
+  const nodes = (j.nodes || []).map(toFlow).map((n: Node) => (selectNodeId ? { ...n, selected: n.id === selectNodeId } : n));
+  C().set({
+    id,
+    title: j.title,
+    nodes,
+    edges: (j.edges || []).map(edgeFlow),
+    viewport: j.viewport || null,
+    sel: selectNodeId || '',
+    settings: false,
+    ...(selectNodeId ? { tab: 'node' } : {}),
+  });
 }
 export async function newCanvas() {
   const j = await post('create/new', {});
@@ -87,7 +97,12 @@ onEvent((ev: Json) => {
     const gone = new Set<string>(ev.removed || []), goneE = new Set<string>(ev.removedEdges || []);
     const keepN = nodes.filter((n) => !gone.has(n.id));
     const keepE = [...s.edges, ...(ev.edges || []).filter((e: Json) => !have.has(e.id)).map(edgeFlow)].filter((e) => !goneE.has(e.id) && !gone.has(e.source) && !gone.has(e.target));
-    s.set({ nodes: keepN, edges: keepE });
+    const nextSel = ev.select && keepN.some((n) => n.id === ev.select) ? String(ev.select) : (gone.has(s.sel) ? '' : s.sel);
+    s.set({
+      nodes: nextSel && ev.select ? keepN.map((n) => ({ ...n, selected: n.id === nextSel })) : keepN,
+      edges: keepE,
+      ...(nextSel !== s.sel ? { sel: nextSel } : {}),
+    });
   }
 });
 

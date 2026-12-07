@@ -8,6 +8,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import core from '../core.js';
 import convsMod from '../convs.js';
+import membersMod from '../members.js';
+import runMod from '../run.js';
 import engine from '../engine.js';
 import prompts from '../prompts.js';
 import * as Store from './store.ts';
@@ -35,7 +37,9 @@ const GUIDE = `老板在创作画布旁边的对话框里跟你说话（见上�
 - 每个要生成的画面单独一行（标签保持中文）：
 【出图】名字｜模型｜比例｜张数｜提示词｜参考
 【出视频】名字｜模型｜比例｜秒数｜提示词｜参考
-  · 名字：2–8 个字，比如"主图""蓝色版"；写一个已有生成节点的名字，就是在那个节点上换提示词再生成一次（旧的几版保留）。
+  · 名字：2–8 个字，比如"主图""蓝色版"。
+    - 默认策略：**老板说"新建节点 / 新做一个 / 再出一张 / 另起一个 / 对比版 / 新方向"等时，必须在名字前加 + 号（例如【出图】+极简蓝版｜...）或起一个全新的不重名名字，强制新建独立卡片**；
+    - 只有在老板明确说"改原来那个节点 / 重做「某某」"时，才复用已有节点的名字（旧历史会保留在原节点里）。
   · 模型：从下面"能用的模型"里挑，留空就用默认的；比例比如 1:1、3:4、16:9；张数 1–4，默认 1。
   · 参考：要参考的素材或节点名字，几个用顿号隔开，比如"耳机.png、主图"；没有就留空（最后的"｜参考"可以不写）。
 - 老板要删画布上的东西（节点、素材、连线，或者"清空"）时，单独起一行写：
@@ -124,24 +128,59 @@ prompts.addTailHook((c: any, _m: any, turn: any) => (c.kind === 'canvas' && turn
 const TAG = /^[ \t>*_-]*【\s*(出图|出视频)\s*】([^\n]*)\n?/gm;
 let seq = 0;
 const nid = (p: string) => p + Date.now().toString(36) + (seq++).toString(36);
+const NEW_NODE_INTENT = /(新[建增做开画]?[一两几\d]?[个张幅条套]?(节点|卡片|卡|版|方案|方向|画面|图|视频)|另[外起建开做][一两几\d]?[个张幅条]|再[建新加开做][一两几\d]?[个张幅条]?(节点|卡片|卡|版|方案|方向|图|视频)?|不要改[原老旧]|别[改覆盖动][原老旧]|单独[建做开]|独立[建做开]?节点|new\s*(node|card|variant))/i;
+const MODIFY_EXISTING_INTENT = /(改一下|修改|重做|重生成|换一下|调整|在原[来有]?节点|覆盖|replace|modify|edit\s+the\s+existing)/i;
+
+function uniqueName(cv: Store.Canvas, base: string) {
+  const taken = new Set(cv.nodes.filter((x) => x.type === 'gen').map((x) => String(x.data?.name || '')));
+  if (!taken.has(base)) return base;
+  for (let i = 2; i < 99; i++) {
+    const cand = clip(`${base} ${i}`, 12);
+    if (!taken.has(cand)) return cand;
+  }
+  return clip(base + ' ' + Date.now().toString(36).slice(-2), 12);
+}
+
+function nextNodePos(cv: Store.Canvas) {
+  if (!cv.nodes.length) return { x: 80, y: 60 };
+  const gens = cv.nodes.filter((x) => x.type === 'gen');
+  if (!gens.length) {
+    const right = cv.nodes.reduce((a, x) => Math.max(a, x.position.x + (x.width || 240)), 0);
+    return { x: right + 90, y: 60 };
+  }
+  // 每行最多排 3 个生成节点，超过自动换行，保持画布整洁不跑飞
+  const col = gens.length % 3;
+  const row = Math.floor(gens.length / 3);
+  const baseX = Math.min(...gens.map((g) => g.position.x));
+  const baseY = Math.min(...gens.map((g) => g.position.y));
+  return { x: Math.round(baseX + col * 330), y: Math.round(baseY + row * 420) };
+}
+
 function applyTags(c: any, msg: any) {
   if (c.kind !== 'canvas' || !msg || msg.status !== 'done' || !TAG.test(msg.text || '')) { TAG.lastIndex = 0; return; }
   TAG.lastIndex = 0;
   const cv = Store.load(c.canvas);
   if (!cv) return;
+  const lastBoss = [...(c.messages || [])].reverse().find((x: any) => x.from === 'boss' && x.ts <= (msg.ts || Date.now()));
+  const bossText = String((lastBoss && lastBoss.text) || '');
+  const bossWantsNew = NEW_NODE_INTENT.test(bossText) && !MODIFY_EXISTING_INTENT.test(bossText);
   const todo: Array<{ node: string; name: string }> = [];
   const bad: string[] = [];
   msg.text = String(msg.text).replace(TAG, (_x: string, tag: string, body: string) => {
-    const [name0, modelQ, ratio, count, prompt, refs] = body.split(/[｜|]/).map((s) => (s || '').trim());
+    const [rawName0, modelQ, ratio, count, prompt, refs] = body.split(/[｜|]/).map((s) => (s || '').trim());
     const kind = tag === '出视频' ? 'video' : 'image';
-    if (!prompt) { bad.push(name0 || '?'); return ''; }
-    const name = clip(name0 || T('生成', 'Gen'), 12);
-    let n = cv.nodes.find((x) => x.type === 'gen' && (x.data.name === name));
+    if (!prompt) { bad.push(rawName0 || '?'); return ''; }
+    const explicitNew = /^\+/.test(rawName0 || '');
+    const cleanName = String(rawName0 || '').replace(/^\+\s*/, '').trim();
+    const forceNew = explicitNew || bossWantsNew;
+    let name = clip(cleanName || T('生成', 'Gen'), 12);
+    let n = forceNew ? undefined : cv.nodes.find((x) => x.type === 'gen' && (x.data.name === name));
+    // 目标节点正在跑任务时，不强行覆盖，自动新建一个平行节点
+    if (n && Jobs.isRunning(cv.id, n.id)) n = undefined;
     const model = findModel(modelQ, kind, n ? n.data.model : undefined);
-    const right = cv.nodes.reduce((a, x) => Math.max(a, x.position.x + (x.width || (x.type === 'gen' ? 280 : 240))), 0);
-    const gens = cv.nodes.filter((x) => x.type === 'gen');
     if (!n) {
-      n = { id: nid('g'), type: 'gen', position: { x: cv.nodes.length ? right + 90 : 80, y: 60 + (gens.length % 3) * 40 }, data: { kind, name, byHola: Date.now(), runs: [] } };
+      name = uniqueName(cv, name);
+      n = { id: nid('g'), type: 'gen', position: nextNodePos(cv), data: { kind, name, byHola: Date.now(), runs: [] } };
       cv.nodes.push(n);
     }
     Object.assign(n.data, { kind, model, prompt, ratio: ratio || n.data.ratio || (kind === 'video' ? '16:9' : '1:1'), byHola: Date.now() });
@@ -155,7 +194,7 @@ function applyTags(c: any, msg: any) {
     return '';
   }).trim() || msg.text;
   Store.save(cv);
-  broadcast({ type: 'createCanvas', canvas: cv.id, nodes: cv.nodes.filter((x) => todo.some((t) => t.node === x.id)), edges: cv.edges.filter((e) => todo.some((t) => t.node === e.target)) });
+  broadcast({ type: 'createCanvas', canvas: cv.id, nodes: cv.nodes.filter((x) => todo.some((t) => t.node === x.id)), edges: cv.edges.filter((e) => todo.some((t) => t.node === e.target)), select: todo.length ? todo[todo.length - 1].node : undefined });
   msg.canvasOps = todo.map((t) => ({ node: t.node, name: t.name }));
   update(c, msg);
   if (bad.length) convsMod.sys(c, T(`有 ${bad.length} 个画面没写提示词，没生成。`, `${bad.length} item(s) had no prompt and weren't generated.`));
@@ -274,6 +313,74 @@ function noKeyCard(hub: any, msg: any, job: any) {
     sub: T('在 设置 → 接入 AI → 出图 · 视频 里填一家的 Key，就能直接出', 'Add one key under Settings → Connect AI → Images · video'),
   }].slice(0, 10);
   update(hub, msg);
+}
+
+// ---------------------------------------------------------------- 6.1.4 Agent 一键优化节点提示词（支持图文参考 + 视频镜头语言）
+export async function optimizePrompt(opts: {
+  canvas: string;
+  node?: string;
+  kind?: 'image' | 'video';
+  model?: string;
+  ratio?: string;
+  duration?: number;
+  audio?: boolean;
+  style?: string;
+  negativePrompt?: string;
+  prompt?: string;
+}): Promise<{ prompt?: string; agent?: string; error?: string }> {
+  const kind: 'image' | 'video' = opts.kind === 'video' ? 'video' : 'image';
+  const raw = String(opts.prompt || '').trim();
+  const cv = opts.canvas ? Store.load(opts.canvas) : null;
+  const linked = cv && opts.node ? Jobs.inputsOf(cv, opts.node) : { images: [], texts: [] };
+  if (!raw && !linked.images.length && !linked.texts.length) {
+    return { error: T('先写几个关键词，或连一张参考图/文字便签进来，再让 AI 帮你优化', 'Enter a rough idea or link a reference image/note first') };
+  }
+  const [pid, mid] = String(opts.model || '').split(':');
+  const prov = Prov.get(pid);
+  const mdef = prov && prov.models.find((x) => x.id === mid);
+  const modelLabel = mdef ? `${mdef.name}${prov ? ` (${prov.name})` : ''}` : (opts.model || (kind === 'video' ? 'Video model' : 'Image model'));
+
+  // 选主脑（优先主脑，不在线则顺延第一位在线队友）
+  const { members } = membersMod;
+  const fakeConv: any = { id: 'create-opt-' + Date.now().toString(36), kind: 'canvas', canvas: opts.canvas || '', folder: opts.canvas ? Store.canvasDir(opts.canvas) : '', messages: [] };
+  const mainId = engine.mainBrain(fakeConv);
+  const pick = (mainId && members[mainId] && members[mainId].online ? members[mainId] : null)
+    || Object.values<any>(members).find((x) => x && x.enabled && x.online);
+  if (!pick) return { error: T('当前没有在线的 AI 队友可用来优化提示词，请先在设置 → 接入 AI 连接一位队友', 'No online AI teammate available — connect one in Settings → Connect AI') };
+
+  const preferEn = raw ? (/^[a-zA-Z0-9\s,.;:!?'"()\-_/]+$/.test(raw) && raw.length >= 8) : T('zh', 'en') === 'en';
+  const langRule = preferEn ? 'Write the final prompt in natural, vivid English.' : '最终提示词使用自然、画面感强的中文撰写。';
+  const isSeedance = /seedance/i.test(modelLabel);
+
+  const specLines = [
+    kind === 'video'
+      ? `你是顶级 AI 视频提示词导演，正在为视频生成模型「${modelLabel}」优化单镜头提示词（比例 ${opts.ratio || '16:9'}，时长 ${opts.duration || 5} 秒${opts.audio !== false ? '，含同步环境音效' : '，静音画面'}）。`
+      : `你是顶级商业视觉与 AI 生图提示词专家，正在为生图模型「${modelLabel}」优化提示词（比例 ${opts.ratio || '1:1'}）。`,
+    kind === 'video'
+      ? (isSeedance
+        ? '请严格按电影级视频生成结构润色：1) 主体外观与起势状态；2) 清晰的动作演进与时间节奏（适配当前秒数，动作物理自然连贯）；3) 镜头景别与运镜方式（如缓推、跟拍、环绕、微距特写）；4) 光线质感、环境细节与色彩氛围；5) 若开启音频，补充简短贴合的环境声/音效提示。'
+        : '请补齐主体动作演进、镜头景别与运镜轨迹、光线氛围、材质细节与画面节奏，确保动作连贯可生成。')
+      : '请补齐清晰的主体描述、构图视角与景别、材质细节、光线方向与层次、色彩与氛围风格；避免空洞形容词，保留用户核心创意，画面中若无明确需要则避免杂乱文字。',
+    opts.style ? `风格倾向：${opts.style}` : '',
+    opts.negativePrompt ? `用户希望避免的元素：${opts.negativePrompt}（请通过正向措辞规避这些干扰，不要在正文中写“不要…”列表）` : '',
+    linked.texts.length ? `上游连入的补充文字：\n${linked.texts.join('\n')}` : '',
+    linked.images.length ? `已附带 ${linked.images.length} 张上游参考图${kind === 'video' ? '（作首帧/参考画面，请结合图中主体、服装、场景与光线延续动态画面）' : '（作参考图，请结合图中主体或风格进行延伸创作）'}。` : '',
+    raw ? `用户的原始想法：\n<<<\n${raw}\n>>>` : '用户尚未填写文字，请直接根据参考图与补充文字写出一段可直接生成的高质量提示词。',
+    langRule,
+    '严格要求：只输出最终可直接粘贴进生图/生视频框的【单段纯文本提示词】！不要输出标题、引号、Markdown 代码块、编号说明或任何解释前缀。',
+  ].filter(Boolean).join('\n\n');
+
+  const images = linked.images.slice(0, 2).map((x) => x.abs);
+  try {
+    const res = await runMod.runMember(fakeConv, pick, specLines, null, images, null, null, '');
+    let out = String((res && res.text) || '').trim();
+    // 清理模型偶尔多带的代码块或前缀标签
+    out = out.replace(/^```[\w-]*\n?|\n?```$/g, '').replace(/^(优化后的提示词|提示词|Optimized prompt|Prompt)\s*[：:]\s*/i, '').trim();
+    if (!out) return { error: T('AI 没有返回优化结果：', 'AI returned empty result: ') + String((res && res.err) || '').slice(0, 200) };
+    return { prompt: out, agent: String(pick.name || pick.id || 'Hola') };
+  } catch (e: any) {
+    return { error: T('提示词优化失败：', 'Prompt optimization failed: ') + String((e && e.message) || e).slice(0, 240) };
+  }
 }
 
 let started = false;

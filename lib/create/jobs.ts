@@ -11,7 +11,8 @@ import * as Prov from './providers.ts';
 
 const { T, broadcast } = core;
 
-const running = new Map<string, AbortController>(); // 画布:节点 → 叫停用
+type ActiveMeta = { ac: AbortController; canvas: string; canvasTitle: string; node: string; nodeName: string; kind: 'image' | 'video'; modelName: string; runId: string; at: number };
+const running = new Map<string, ActiveMeta>(); // 画布:节点 → 叫停 + 灵动岛状态同步用
 
 const IMG = /\.(png|jpe?g|webp|gif|bmp)$/i;
 const mimeOf = (f: string) => ({ '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.gif': 'image/gif', '.bmp': 'image/bmp', '.mp4': 'video/mp4', '.webm': 'video/webm', '.mov': 'video/quicktime' } as any)[path.extname(f).toLowerCase()] || 'application/octet-stream';
@@ -53,7 +54,21 @@ function patchRun(canvasId: string, nodeId: string, runId: string, patch: Partia
   Object.assign(r, patch);
   if (patch.status === 'done') n.data.cur = n.data.runs.indexOf(r);
   Store.save(c);
-  broadcast({ type: 'createRun', canvas: canvasId, node: nodeId, run: r, cur: n.data.cur });
+  const meta = running.get(canvasId + ':' + nodeId);
+  const [pid, mid] = String(n.data.model || '').split(':');
+  const prov = Prov.get(pid);
+  const m = prov && prov.models.find((x) => x.id === mid);
+  broadcast({
+    type: 'createRun',
+    canvas: canvasId,
+    canvasTitle: c.title || '',
+    node: nodeId,
+    nodeName: String(n.data.name || ''),
+    kind: (meta && meta.kind) || (n.data.kind === 'video' ? 'video' : 'image'),
+    modelName: (meta && meta.modelName) || (m && m.name) || '',
+    run: r,
+    cur: n.data.cur,
+  });
 }
 
 export async function run(canvasId: string, nodeId: string): Promise<{ ok?: boolean; error?: string }> {
@@ -71,19 +86,61 @@ export async function run(canvasId: string, nodeId: string): Promise<{ ok?: bool
   const cfg = Prov.config(pid);
   if (!cfg) return { error: T(`还没填 ${prov.name} 的 Key：设置 → 创作模型`, `No key for ${prov.name} yet: Settings → Create models`) };
   const { images, texts } = inputsOf(c, nodeId);
-  const prompt = [String(d.prompt || '').trim(), ...texts].filter(Boolean).join('\n\n');
-  if (!prompt && !images.length) return { error: T('写一句提示词，或者连一张图进来', 'Write a prompt or connect an image') };
-  const runRec: Store.Run = { id: 'r' + crypto.randomBytes(4).toString('hex'), at: Date.now(), status: 'running', files: [], model: d.model, prompt };
+  const style = String(d.style || '').trim();
+  const negativePrompt = String(d.negativePrompt || '').trim();
+  const basePrompt = [String(d.prompt || '').trim(), ...texts].filter(Boolean).join('\n\n');
+  if (!basePrompt && !images.length) return { error: T('写一句提示词，或者连一张图进来', 'Write a prompt or connect an image') };
+  const prompt = [
+    basePrompt,
+    style ? `Style: ${style}` : '',
+    negativePrompt ? `Avoid: ${negativePrompt}` : '',
+  ].filter(Boolean).join('\n');
+  const seedNum = d.seed !== '' && d.seed != null && Number.isFinite(Number(d.seed)) ? Math.floor(Number(d.seed)) : undefined;
+  const runRec: Store.Run = { id: 'r' + crypto.randomBytes(4).toString('hex'), at: Date.now(), status: 'running', files: [], model: d.model, prompt: basePrompt || prompt };
   n.data.runs = [...(n.data.runs || []), runRec].slice(-20);
   Store.save(c);
-  broadcast({ type: 'createRun', canvas: canvasId, node: nodeId, run: runRec, cur: n.data.cur });
   const ac = new AbortController();
-  running.set(key, ac);
+  running.set(key, {
+    ac,
+    canvas: canvasId,
+    canvasTitle: c.title || '',
+    node: nodeId,
+    nodeName: String(n.data.name || ''),
+    kind: model.kind,
+    modelName: model.name,
+    runId: runRec.id,
+    at: runRec.at,
+  });
+  broadcast({
+    type: 'createRun',
+    canvas: canvasId,
+    canvasTitle: c.title || '',
+    node: nodeId,
+    nodeName: String(n.data.name || ''),
+    kind: model.kind,
+    modelName: model.name,
+    run: runRec,
+    cur: n.data.cur,
+  });
   const t0 = Date.now();
   (async () => {
     try {
       const refs = images.slice(0, model.refs ?? 4).map((x) => ({ mime: mimeOf(x.abs), b64: fs.readFileSync(x.abs).toString('base64'), name: path.basename(x.abs) }));
-      const req = { model: model.id, prompt, ratio: d.ratio || '1:1', n: Math.max(1, Math.min(model.maxN ?? 4, Number(d.n) || 1)), refs, duration: Number(d.duration) || undefined, resolution: d.resolution || undefined, audio: !!d.audio, signal: ac.signal };
+      const req = {
+        model: model.id,
+        prompt,
+        ratio: d.ratio || '1:1',
+        n: Math.max(1, Math.min(model.maxN ?? 4, Number(d.n) || 1)),
+        refs,
+        duration: Number(d.duration) || undefined,
+        resolution: d.resolution || undefined,
+        quality: d.quality || undefined,
+        negativePrompt: negativePrompt || undefined,
+        style: style || undefined,
+        seed: seedNum,
+        audio: d.audio !== false,
+        signal: ac.signal,
+      };
       const out = model.kind === 'video' ? await prov.video!(cfg, req, (task) => patchRun(canvasId, nodeId, runRec.id, { task })) : await prov.image!(cfg, req);
       const files: string[] = [];
       for (const [i, f] of out.files.entries()) {
@@ -104,6 +161,9 @@ export async function run(canvasId: string, nodeId: string): Promise<{ ok?: bool
   return { ok: true };
 }
 
-export function stop(canvasId: string, nodeId: string) { const ac = running.get(canvasId + ':' + nodeId); if (ac) ac.abort(); }
-export function stopAll() { for (const ac of running.values()) ac.abort(); }
+export function stop(canvasId: string, nodeId: string) { const m = running.get(canvasId + ':' + nodeId); if (m) m.ac.abort(); }
+export function stopAll() { for (const m of running.values()) m.ac.abort(); }
 export const isRunning = (canvasId: string, nodeId: string) => running.has(canvasId + ':' + nodeId);
+export function activeJobs() {
+  return [...running.values()].map(({ ac: _ac, ...rest }) => rest);
+}
