@@ -142,6 +142,8 @@ export async function act(o: any): Promise<string | null> {
     const st = card.steps[Number(o.item)];
     if (!st) return T('没有这一步', 'No such step');
     if (a === 'done') { st.status = 'done'; return done(); }
+    if (a === 'defer') { st.status = 'deferred'; return done(); }
+    if (a === 'undo') { st.status = ''; return done(); }
     st.status = 'asked';
     update(c, msg);
     say(c, `「${card.title}」的下一步：${st.text}（${st.label}）。`);

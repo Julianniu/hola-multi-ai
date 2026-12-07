@@ -152,7 +152,7 @@ function cardsHTML(m: Json) {
     if (c.type === 'task') {
       const facts = c.facts || [], shown = facts.slice(0, 3), more = facts.slice(3);
       const kv = (a: string[][]) => a.map((f) => `<span data-raw>${esc(f[0])}</span><span data-raw>${esc(f[1])}</span>`).join('');
-      const steps = (c.steps || []).map((s: Json, j: number) => `<div class="hc-step${s.status === 'done' ? ' done' : ''}"><span class="hc-box" aria-hidden="true">${s.status === 'done' ? '✓' : ''}</span><span class="hc-st" data-raw>${esc(s.text)}</span>${s.status === 'asked' ? '<span class="hc-chip ok">交给 Hola 了</span>' : s.status === 'done' ? '<span class="hc-chip ok">完成</span>' : `<button type="button" class="btn small" ${at(i, ` data-hcitem="${j}" data-hcact="step"`)} data-raw>${esc(s.label)}</button>`}</div>`).join('');
+      const steps = (c.steps || []).map((s: Json, j: number) => `<div class="hc-step${s.status === 'done' ? ' done' : s.status === 'deferred' ? ' deferred' : ''}"><span class="hc-box" aria-hidden="true">${s.status === 'done' ? '✓' : ''}</span><span class="hc-st" data-raw>${esc(s.text)}</span>${s.status === 'asked' ? '<span class="hc-chip ok">交给 Hola 了</span>' : s.status === 'done' ? '<span class="hc-chip ok">完成</span>' : s.status === 'deferred' ? `<span class="hc-sbtns"><span class="hc-chip muted">已搁置</span><button type="button" class="btn ghost small" ${at(i, ` data-hcitem="${j}" data-hcact="undo"`)}>撤销</button></span>` : `<span class="hc-sbtns"><button type="button" class="btn pri small" ${at(i, ` data-hcitem="${j}" data-hcact="step"`)} data-raw>${esc(s.label)}</button><button type="button" class="btn small" ${at(i, ` data-hcitem="${j}" data-hcact="revise" data-hctitle="${esc(c.title || '')}" data-hcstep="${esc(s.text || '')}"`)}>修改方案</button><button type="button" class="btn ghost small" ${at(i, ` data-hcitem="${j}" data-hcact="defer"`)}>搁置</button></span>`}</div>`).join('');
       return `<div class="hcard"><div class="hc-pad"><div class="hc-tag"><span class="hc-chip blue">事情</span>${c.from ? `<small data-raw>${esc(c.from)}</small>` : ''}</div><div class="hc-title" data-raw>${esc(c.title)}</div>${shown.length ? `<div class="hc-kv">${kv(shown)}</div>` : ''}${more.length ? `<details class="hc-more"><summary>展开全部要点（还有 ${more.length} 项）</summary><div class="hc-kv">${kv(more)}</div></details>` : ''}</div>${steps ? `<div class="hc-steps"><small>下一步</small>${steps}</div>` : ''}</div>`;
     }
     if (c.type === 'action') {
@@ -817,6 +817,23 @@ export function onFeedClick(e: MouseEvent, h: FeedHooks) {
     const ed = card.querySelector('textarea.hc-ed') as HTMLTextAreaElement | null;
     const base = { conv: convAt(b), msg: d.hcmsg, card: Number(d.hccard) };
     const lock = (on: boolean) => card.querySelectorAll<HTMLButtonElement>('button').forEach((x) => { x.disabled = on; });
+    if (d.hcact === 'revise') {
+      const title = d.hctitle || '事情';
+      const step = d.hcstep || '';
+      C().set({
+        quote: {
+          forConv: C().cur,
+          msg: d.hcmsg,
+          conv: convAt(b),
+          card: Number(d.hccard),
+          label: `${tz('修改方案')} · ${title}`,
+          text: step || title,
+        },
+      });
+      const inp = document.getElementById('input') as HTMLTextAreaElement | null;
+      if (inp) { inp.focus(); inp.scrollIntoView({ block: 'nearest' }); }
+      return;
+    }
     if (d.hccopy) { const txt = ed ? ed.value : ''; navigator.clipboard.writeText(txt).then(() => toast('已复制，去发吧'), () => toast('复制没成功，手动选中复制一下')); post('card/act', { ...base, act: 'copied' }); return; }
     // 办事卡：登录类的同时打开设置 → 连接，让老板看到授权网址
     // 5.2.6 出图 / 视频还没填 Key：打开 设置 → 接入 AI，滚到 ④ 出图 · 视频

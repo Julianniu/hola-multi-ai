@@ -689,3 +689,9 @@ header .hav:has(.hlights){width:auto;height:auto}
 .np-optbtn:disabled{opacity:.35;cursor:default}
 .np-optbtn.busy{opacity:.75;animation:np-pulse 1.1s ease-in-out infinite}
 @keyframes np-pulse{0%,100%{opacity:.55}50%{opacity:1}}
+
+/* 事情卡「下一步」三按钮排版（照此执行 / 修改方案 / 搁置） */
+.hc-step{flex-wrap:wrap;row-gap:8px}
+.hc-sbtns{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap;margin-left:auto}
+.hc-sbtns .btn{margin:0}
+.hc-step.deferred .hc-st{color:var(--ink3)}

@@ -488,6 +488,9 @@
     "电脑任务计划里的": "In Windows Task Scheduler",
     "开会中": "In a meeting",
     "团队": "Team",
+    "修改方案": "Revise",
+    "搁置": "Defer",
+    "已搁置": "Deferred",
   };
 
   const P = [
