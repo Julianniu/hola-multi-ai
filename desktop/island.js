@@ -4,7 +4,7 @@
 // - Mac mini / 外接无刘海屏：悬浮在菜单栏下方，支持横向拖动与多屏切换
 // - Windows：顶边居中浮岛，配合托盘后台护航，支持横向拖动
 'use strict';
-const { app, BrowserWindow, globalShortcut, ipcMain, nativeTheme, screen, shell } = require('electron');
+const { app, BrowserWindow, globalShortcut, ipcMain, nativeTheme, screen, shell, systemPreferences } = require('electron');
 const fs = require('fs');
 const path = require('path');
 
@@ -38,6 +38,7 @@ function createIsland({ getMainWin, showMainWin, baseUrl, hiddenForTest = false 
   let dragAnchor = null; // { startScreenX, startOffset, displayId }
   let currentTheme = nativeTheme.shouldUseDarkColors ? 'dark' : 'light';
   let shortcutOk = false;
+  let spaceSubId = null;
   let destroyed = false;
 
   function loadPref() {
@@ -157,12 +158,21 @@ function createIsland({ getMainWin, showMainWin, baseUrl, hiddenForTest = false 
     return snap;
   }
 
+  function ensureAllSpaces() {
+    if (!iw || iw.isDestroyed() || process.platform !== 'darwin') return;
+    try {
+      // type: 'panel'（ElectronNSPanel）自带 NonactivatingPanel + FullScreenAuxiliary，
+      // 传 skipTransformProcessType: true 避免触发 DockHide 破坏主窗口/程序坞，稳稳浮在任意全屏 Space 之上
+      iw.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true });
+    } catch (_) {}
+  }
+
   function applyLevel() {
     if (!iw || iw.isDestroyed()) return;
     try {
-      // macOS：打字态切到 modal-panel (layer=8)，严格低于系统中文输入法选词框 (layer=20/24) 且高于所有普通/浮动窗口 (0/3)；
-      // 非打字态保持 status (layer=25)，无缝贴合 y=0 物理刘海与菜单栏融合
-      iw.setAlwaysOnTop(true, process.platform === 'darwin' ? (inputFocused ? 'modal-panel' : 'status') : 'floating');
+      // macOS：打字态切到 modal-panel (layer=8)，严格低于系统中文输入法选词框 (layer=20/24) 且高于普通/全屏应用 (0/3)；
+      // 非打字态用 screen-saver (layer=1000)，稳压全屏应用、全屏网页视频、物理刘海与自动滑出菜单栏之上
+      iw.setAlwaysOnTop(true, process.platform === 'darwin' ? (inputFocused ? 'modal-panel' : 'screen-saver') : 'floating');
     } catch (_) {}
   }
 
@@ -201,8 +211,14 @@ function createIsland({ getMainWin, showMainWin, baseUrl, hiddenForTest = false 
         if (!iw.isVisible()) iw.show();
         iw.focus();
       } else {
-        iw.blur();
+        if (iw.isFocused()) iw.blur();
         iw.setFocusable(false);
+        // macOS：Electron 的 blur() 底层会执行 orderOut + orderBack，若此时应留在全屏/桌面可见必须立即 showInactive() 恢复
+        if (process.platform === 'darwin' && pref.enabled && !mainFocused && !hiddenForTest) {
+          ensureAllSpaces();
+          iw.showInactive();
+          applyLevel();
+        }
       }
     } catch (_) {}
   }
@@ -233,7 +249,9 @@ function createIsland({ getMainWin, showMainWin, baseUrl, hiddenForTest = false 
       enableLargerThanScreen: true,
       roundedCorners: false,
       show: false,
-      ...(isMac ? { hiddenInMissionControl: true } : {}),
+      // macOS 必须用 type: 'panel'（ElectronNSPanel / NSWindowStyleMaskNonactivatingPanel）：
+      // 1) 原生支持浮在任意全屏应用与全屏网页 Space 之上；2) 点击/打字时不激活 Hola 主应用，绝不把桌面切离全屏空间
+      ...(isMac ? { type: 'panel', hiddenInMissionControl: true } : {}),
       webPreferences: {
         preload: path.join(__dirname, 'island-preload.js'),
         contextIsolation: true,
@@ -243,10 +261,8 @@ function createIsland({ getMainWin, showMainWin, baseUrl, hiddenForTest = false 
         backgroundThrottling: false,
       },
     });
+    ensureAllSpaces();
     applyLevel();
-    if (isMac) {
-      try { iw.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true }); } catch (_) {}
-    }
     iw.setBounds({ x: b.x, y: b.y, width: b.width, height: b.height }, false);
     interactive = false;
     iw.setIgnoreMouseEvents(true, { forward: true });
@@ -299,11 +315,15 @@ function createIsland({ getMainWin, showMainWin, baseUrl, hiddenForTest = false 
         const lx = pt.x - b.x;
         const ly = pt.y - b.y;
         const info = cachedInfo || inspectDisplay(pickDisplay());
-        // 顶部中心触发带：包含物理刘海区 / 吸顶微条区（便于悬停唤醒 & Finder/桌面拖文件直接进入！）
+        // 顶部中心触发带：
+        // - 刘海态：覆盖物理刘海区
+        // - 无刘海 Mac（Mac mini / 外接屏）：兼容屏幕最顶边居中（ly >= -topInset）到胶囊微条区！
+        //   应用/网页全屏隐藏菜单栏时，鼠标推到屏幕最顶边中间即可立刻唤起，且窗口本身留在 workArea.y，既不拦桌面菜单栏点击，也不被全屏滑出菜单栏盖住
         const triggerW = info.form === 'notch' ? info.notchDeadWidth + 24 : 180;
-        const triggerH = info.form === 'notch' ? info.notchHeight + 6 : 22;
+        const triggerH = info.form === 'notch' ? info.notchHeight + 6 : 24;
         const tLeft = (WIN_W - triggerW) / 2;
-        const inTrigger = lx >= tLeft && lx <= tLeft + triggerW && ly >= 0 && ly <= triggerH;
+        const minLy = info.form === 'mac-capsule' ? -Math.max(0, info.topInset || 0) : 0;
+        const inTrigger = lx >= tLeft && lx <= tLeft + triggerW && ly >= minLy && ly <= triggerH;
 
         let inRect = false;
         if (hitRect && hitRect.width > 0 && hitRect.height > 0) {
@@ -345,8 +365,10 @@ function createIsland({ getMainWin, showMainWin, baseUrl, hiddenForTest = false 
     } else if (pref.enabled && !hiddenForTest) {
       const w = createWin();
       if (w && !w.isDestroyed()) {
+        ensureAllSpaces();
         positionWindow();
-        if (!w.isVisible()) w.showInactive();
+        w.showInactive();
+        applyLevel();
         startCursorWatch();
       }
     }
@@ -406,8 +428,10 @@ function createIsland({ getMainWin, showMainWin, baseUrl, hiddenForTest = false 
     if (!pref.enabled || mainFocused) return getSnapshot();
     const w = createWin();
     if (w && !w.isDestroyed() && !hiddenForTest) {
+      ensureAllSpaces();
       positionWindow();
-      if (!w.isVisible()) w.showInactive();
+      w.showInactive();
+      applyLevel();
       startCursorWatch();
       try { w.webContents.send('hola:island-cmd', { op: opts.quickInput ? 'quick-input' : 'toggle-expand' }); } catch (_) {}
     }
@@ -510,8 +534,23 @@ function createIsland({ getMainWin, showMainWin, baseUrl, hiddenForTest = false 
 
   function onDisplayChange() {
     if (!iw || iw.isDestroyed()) return;
+    ensureAllSpaces();
     positionWindow();
     pushState();
+  }
+
+  function onActiveSpaceChange() {
+    if (destroyed || !pref.enabled || hiddenForTest) return;
+    syncMainFocus();
+    if (mainFocused || !iw || iw.isDestroyed()) return;
+    // 切进/切出 macOS 应用或网页全屏 Space 后，主动在当前 Space 重新置顶展示，避免系统滞留旧 Space
+    setTimeout(() => {
+      if (destroyed || !pref.enabled || mainFocused || hiddenForTest || !iw || iw.isDestroyed()) return;
+      ensureAllSpaces();
+      positionWindow();
+      iw.showInactive();
+      applyLevel();
+    }, 120);
   }
 
   function start() {
@@ -523,6 +562,11 @@ function createIsland({ getMainWin, showMainWin, baseUrl, hiddenForTest = false 
     screen.on('display-metrics-changed', onDisplayChange);
     screen.on('display-added', onDisplayChange);
     screen.on('display-removed', onDisplayChange);
+    if (process.platform === 'darwin' && systemPreferences && typeof systemPreferences.subscribeWorkspaceNotification === 'function') {
+      try {
+        spaceSubId = systemPreferences.subscribeWorkspaceNotification('NSWorkspaceActiveSpaceDidChangeNotification', onActiveSpaceChange);
+      } catch (_) { spaceSubId = null; }
+    }
     nativeTheme.on('updated', () => {
       currentTheme = nativeTheme.shouldUseDarkColors ? 'dark' : 'light';
       pushState();
@@ -535,6 +579,10 @@ function createIsland({ getMainWin, showMainWin, baseUrl, hiddenForTest = false 
     destroyed = true;
     stopCursorWatch();
     unregisterShortcut();
+    if (spaceSubId != null && process.platform === 'darwin' && systemPreferences && typeof systemPreferences.unsubscribeWorkspaceNotification === 'function') {
+      try { systemPreferences.unsubscribeWorkspaceNotification(spaceSubId); } catch (_) {}
+      spaceSubId = null;
+    }
     try { app.removeListener('browser-window-focus', onAppWinFocus); } catch (_) {}
     try { app.removeListener('browser-window-blur', onAppWinFocus); } catch (_) {}
     try { screen.removeListener('display-metrics-changed', onDisplayChange); } catch (_) {}

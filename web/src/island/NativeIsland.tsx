@@ -649,6 +649,18 @@ export function NativeIsland() {
     return () => window.removeEventListener('keydown', onKey);
   }, [targetMenuOpen, showPrefs]);
 
+  // macOS 非激活面板（type: 'panel'）失去 key window（点岛外全屏应用/桌面）时，渲染层 blur 立即同步收起
+  useEffect(() => {
+    const onWinBlur = () => {
+      if (focusedRef.current || expandedRef.current) {
+        collapseAll();
+        setDraggingFiles(false);
+      }
+    };
+    window.addEventListener('blur', onWinBlur);
+    return () => window.removeEventListener('blur', onWinBlur);
+  }, []);
+
   // 悬停意图防抖：
   // 1) 划过菜单栏不误触，停顿 170ms 展开
   // 2) 光标移开时，如果进了输入框但其实没写字（不想输入了）且没在选拼音，优雅等 520ms 后自动失焦收起！
