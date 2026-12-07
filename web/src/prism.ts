@@ -24,15 +24,32 @@ export const P = () => usePrism.getState();
 
 // 外壳 10 起作为桌面灵动岛的总开关（开启 = 后台待命，切出主界面自动生效；关闭 = 彻底销毁窗口、注销快捷键，完全关闭灵动岛功能）
 export function toggleIsland() {
-  const isl = (window as any).holaDesktop?.island;
+  const desk = (window as any).holaDesktop;
+  const isl = desk?.island;
   if (isl && typeof isl.set === 'function') {
     const next = !P().nativeIsland;
     P().set({ nativeIsland: next });
     isl.set({ enabled: next }).then((s: any) => {
       if (s) P().set({ nativeIsland: !!s.enabled });
-      import('./chat/util.ts').then(({ toast }) => {
-        toast(next ? '已开启桌面灵动岛（切出 Hola 后在屏幕顶部生效）' : '已关闭桌面灵动岛');
+      Promise.all([import('./chat/util.ts'), import('./store.ts')]).then(([{ toast }, { t }]) => {
+        toast(next
+          ? t('已开启桌面灵动岛（切出 Hola 后在屏幕顶部生效）', 'Desktop Dynamic Island enabled (active at top of screen when Hola is in background)')
+          : t('已关闭桌面灵动岛', 'Desktop Dynamic Island disabled'));
       }).catch(() => {});
+    }).catch(() => {});
+    return;
+  }
+  if (desk) {
+    // 桌面端但外壳早于 6.1.0（外壳 10）：明确提示覆盖安装新版，保留所有数据
+    Promise.all([import('./ui/ask.ts'), import('./store.ts')]).then(async ([{ ask }, { t }]) => {
+      const ok = await ask(
+        t(
+          '独立桌面灵动岛需要 6.1.0 及以上的新版安装包（Mac / Windows 均适用）\n\n点「去下载」打开官网覆盖安装即可，所有对话、API Key 和设置都会完整保留。',
+          'The native desktop Dynamic Island requires the 6.1.0+ installer (Mac & Windows).\n\nClick "Download" to install over your current app — all chats, API keys, and settings are preserved.'
+        ),
+        { ok: t('去下载', 'Download'), cancel: t('稍后', 'Later') }
+      );
+      if (ok) window.open('https://hola-ai.app/', '_blank', 'noopener');
     }).catch(() => {});
     return;
   }
