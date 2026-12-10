@@ -130,10 +130,20 @@ jobs:
           set -eu
           dmg=(dist/Hola-*-mac-arm64.dmg)
           test "${#dmg[@]}" -eq 1 && test -f "${dmg[0]}"
-          mount="$RUNNER_TEMP/hola-dmg-mount"
-          mkdir -p "$mount"
+          mount=$(mktemp -d "$RUNNER_TEMP/hola-dmg.XXXXXX")
           hdiutil attach -readonly -nobrowse -mountpoint "$mount" "${dmg[0]}"
-          trap 'hdiutil detach "$mount"' EXIT
+          detach_dmg() {
+            local rc=$? attempt
+            # An Electron helper may still be releasing files when the tests finish.
+            for attempt in 1 2 3 4 5; do
+              if hdiutil detach "$mount"; then exit "$rc"; fi
+              sleep 2
+            done
+            lsof +f -- "$mount" || true
+            if ! hdiutil detach -force "$mount" && [ "$rc" -eq 0 ]; then rc=1; fi
+            exit "$rc"
+          }
+          trap detach_dmg EXIT
           app="$mount/Hola.app"
           codesign --verify --deep --strict "$app"
           HOLA_APP_EXE="$app/Contents/MacOS/Hola" node --test --test-concurrency=1 --test-timeout=180000 tests/app.test.js tests/app-ding-arrivals.test.js tests/app-island-dingtalk.test.js tests/app-memory-context.test.js
