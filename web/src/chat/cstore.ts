@@ -16,6 +16,7 @@ type CState = {
   busy: Map<string, string[]>;
   busyPhase: Map<string, string>;
   pending: Pend[];
+  dingArrivals: Json[];
   tasks: Json[]; // 主脑派出去的事项（侧栏"任务"里显示）
   quote: Json | null; // 正要引用的那一条（5.7.4）：{ forConv, msg, conv?, row?, card?, label, text }，发出去或点 × 就清掉
   cards: Json;
@@ -32,7 +33,7 @@ type CState = {
 
 export const useChat = create<CState>((set) => ({
   convs: [], profile: {}, skills: [], projects: [], cur: null, conv: null,
-  kids: new Map(), busy: new Map(), busyPhase: new Map(), pending: [], tasks: [], quote: null, cards: {},
+  kids: new Map(), busy: new Map(), busyPhase: new Map(), pending: [], dingArrivals: [], tasks: [], quote: null, cards: {},
   hub: '', group: '', mcp: null, browser: null, build: null, connected: true, lib: null, ver: 0,
   set: (p) => set(p),
 }));

@@ -1,0 +1,114 @@
+{
+  "version": "5.9.2",
+  "id": "20261210-152743-c59e",
+  "file": "附件/季度明细.csv",
+  "text": "地区,额度\n北区,350000\n",
+  "markdown": "# 对话记忆\n\n## 已经定下的结论\n人工校正后上限为 35 万元。\n",
+  "chat": {
+    "id": "20261210-152743-c59e",
+    "title": "请核对季度预算，项目代号青岚七五，原始明",
+    "created": 1796887663041,
+    "updated": 1796887663045,
+    "messages": [
+      {
+        "id": "m-1",
+        "from": "boss",
+        "text": "@Claude 请核对季度预算，项目代号青岚七五，原始明细在附件。",
+        "ts": 1796887663045,
+        "status": "done",
+        "process": [],
+        "attachments": [
+          {
+            "path": "附件/季度明细.csv",
+            "name": "季度明细.csv",
+            "size": 28,
+            "image": false,
+            "video": false,
+            "audio": false,
+            "preview": true
+          }
+        ]
+      },
+      {
+        "id": "m-2",
+        "from": "claude",
+        "text": "在线",
+        "ts": 1796887663045,
+        "status": "done",
+        "process": [],
+        "startedAt": 1796887663045,
+        "reason": "mention",
+        "by": null,
+        "flow": null,
+        "promptChars": 1197,
+        "resumed": false,
+        "model": "claude-sonnet-5-5",
+        "firstAt": 1796887663072,
+        "ctx": 21003,
+        "usage": {
+          "input": 39153,
+          "cached": 27545,
+          "output": 4
+        },
+        "endedAt": 1796887663073
+      }
+    ],
+    "project": null,
+    "status": "doing",
+    "folder": "<custom-folder>",
+    "folderKeep": [],
+    "board": {
+      "task": "@Claude 请核对季度预算，项目代号青岚七五，原始明细在附件。",
+      "at": 1796887663045,
+      "items": [
+        {
+          "id": "jmxh8iqbp1",
+          "member": "claude",
+          "reason": "mention",
+          "by": null,
+          "title": "请核对季度预算，项目代号青岚七五，原始明细在附件。",
+          "status": "done",
+          "at": 1796887663045,
+          "job": {
+            "type": "turn",
+            "member": "claude",
+            "reason": "mention",
+            "after": [],
+            "title": "请核对季度预算，项目代号青岚七五，原始明细在附件。"
+          },
+          "start": 1796887663045,
+          "msg": "m-2",
+          "end": 1796887663074
+        }
+      ],
+      "log": [],
+      "plan": null
+    }
+  },
+  "session": {
+    "claude": {
+      "sid": "ea60e305-7915-48d8-bdba-a4e25205a927",
+      "sig": "63a04c1beb425d4b",
+      "sent": [
+        "m-1",
+        "m-2"
+      ],
+      "hashes": {
+        "header": "802a41c9345b4d6a",
+        "wall": "da39a3ee5e6b4b0d",
+        "memory": "c6db27374652a913",
+        "listing": "fe124e268bf5a8b9",
+        "base": "802a41c9345b4d6a",
+        "p_env": "da39a3ee5e6b4b0d",
+        "p_profile": "da39a3ee5e6b4b0d",
+        "p_pinned": "da39a3ee5e6b4b0d",
+        "p_project": "da39a3ee5e6b4b0d",
+        "p_shared": "da39a3ee5e6b4b0d",
+        "p_skills": "da39a3ee5e6b4b0d"
+      },
+      "turns": 1,
+      "at": 1796887663073,
+      "ctx": 21003
+    }
+  }
+}

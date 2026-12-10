@@ -16,7 +16,7 @@ jobs:
   windows:
     name: Windows：测试 + 打包
     runs-on: windows-latest
-    timeout-minutes: 45
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -36,8 +36,8 @@ jobs:
             console.log('版本', pkg);"
       - name: 全部测试（必须是作者签好的正式版，桌面版测试不许跳过）
         shell: bash
-        # 正常 6 到 10 分钟。真卡住时在这里就算失败（下一步还能把原因写出来），不用等到整个任务 45 分钟被掐掉、什么都看不到
-        timeout-minutes: 30
+        # 给较慢的 runner 留出余量，并在整项任务超时前记录失败原因。
+        timeout-minutes: 40
         # 分两段跑，一条不少：
         # 1) 会真的打开 Hola 窗口的桌面测试（tests/app*.test.js）一个文件一个文件地跑；
         # 2) 其余的照旧几个文件一起跑。两段都跑完再算成败。
@@ -58,16 +58,26 @@ jobs:
         shell: bash
         run: node tools/ci-annotate.js test-results-app.tap test-results.tap
       - name: 打包 Windows 安装包
-        run: npx electron-builder --win --publish never
+        run: npm run dist:win
       - name: 打包程序更新包
         run: node tools/pack-app.js
+      - name: 静默安装本次构建的 Windows x64 安装包
+        shell: pwsh
+        run: |
+          $installers = @(Get-ChildItem -Path 'dist/Hola-Setup-*.exe' -File)
+          if ($installers.Count -ne 1) { throw "Expected exactly one NSIS installer" }
+          $dest = Join-Path $env:RUNNER_TEMP 'hola-installed'
+          $proc = Start-Process -FilePath $installers[0].FullName -ArgumentList "/S /D=$dest" -PassThru -Wait
+          if ($proc.ExitCode -ne 0) { throw "Installer exited with $($proc.ExitCode)" }
+          $exe = Join-Path $dest 'Hola.exe'
+          if (!(Test-Path -LiteralPath $exe -PathType Leaf)) { throw "Installer did not create $exe" }
+          "HOLA_APP_EXE=$exe" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
       - name: 测打出来的东西：安装版能用、更新包能通过签名核对并运行
         shell: bash
-        timeout-minutes: 20
+        timeout-minutes: 30
         # 一个文件一个文件地跑（原因同上：验更新包那个文件很吃处理器，不和开着窗口的桌面测试抢）
-        run: node --test --test-concurrency=1 --test-timeout=180000 --test-reporter=spec --test-reporter-destination=stdout --test-reporter=tap --test-reporter-destination=test-results.tap tests/app.test.js tests/update.test.js
+        run: node --test --test-concurrency=1 --test-timeout=180000 --test-reporter=spec --test-reporter-destination=stdout --test-reporter=tap --test-reporter-destination=test-results.tap tests/app.test.js tests/app-ding-arrivals.test.js tests/app-island-dingtalk.test.js tests/app-memory-context.test.js tests/update.test.js
         env:
-          HOLA_APP_EXE: ${{ github.workspace }}\dist\win-unpacked\Hola.exe
           HOLA_BUNDLE_DIR: ${{ github.workspace }}\dist
           HOLA_REQUIRE_APP: '1'
           HOLA_TEST_SHOW: '1'
@@ -85,9 +95,7 @@ jobs:
   mac:
     name: Mac：测试 + 打包
     runs-on: macos-latest
-    timeout-minutes: 45
-    # Mac 版还是测试版：这一步出问题时 Windows 版照样发布
-    continue-on-error: true
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -98,7 +106,7 @@ jobs:
       - name: 下载 Electron
         run: node node_modules/electron/install.js
       - name: 全部测试（在真的 Mac 上跑）
-        timeout-minutes: 30
+        timeout-minutes: 40
         # 和 Windows 那边同一个排法：桌面测试一个文件一个文件地跑，其余的一起跑
         run: |
           rc=0
@@ -111,8 +119,24 @@ jobs:
       - name: 测试失败时，把原因写成公开的错误提示
         if: failure()
         run: node tools/ci-annotate.js test-results-app.tap test-results.tap
-      - name: 打包 Mac 安装包（Apple 芯片、Intel 各一个，免费临时签名）
-        run: npx electron-builder --mac --publish never
+      - name: 打包 Apple 芯片 Mac 安装包（临时签名）
+        run: npm run dist:mac
+      - name: 挂载 DMG，并从安装包中的应用运行桌面验收
+        shell: bash
+        timeout-minutes: 25
+        env:
+          HOLA_REQUIRE_APP: '1'
+        run: |
+          set -eu
+          dmg=(dist/Hola-*-mac-arm64.dmg)
+          test "${#dmg[@]}" -eq 1 && test -f "${dmg[0]}"
+          mount="$RUNNER_TEMP/hola-dmg-mount"
+          mkdir -p "$mount"
+          hdiutil attach -readonly -nobrowse -mountpoint "$mount" "${dmg[0]}"
+          trap 'hdiutil detach "$mount"' EXIT
+          app="$mount/Hola.app"
+          codesign --verify --deep --strict "$app"
+          HOLA_APP_EXE="$app/Contents/MacOS/Hola" node --test --test-concurrency=1 --test-timeout=180000 tests/app.test.js tests/app-ding-arrivals.test.js tests/app-island-dingtalk.test.js tests/app-memory-context.test.js
       - uses: actions/upload-artifact@v5
         with:
           name: mac
@@ -122,7 +146,7 @@ jobs:
   release:
     name: 发布到 Releases
     needs: [windows, mac]
-    if: ${{ !cancelled() && needs.windows.result == 'success' && startsWith(github.ref, 'refs/tags/v') }}
+    if: ${{ !cancelled() && needs.windows.result == 'success' && needs.mac.result == 'success' && startsWith(github.ref, 'refs/tags/v') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v5

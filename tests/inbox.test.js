@@ -35,7 +35,7 @@ describe('外部消息（5.1）', () => {
     const mainInbox = async () => (await h.conv(hub)).messages.filter((m) => m.inbox || m.reason === 'inbox').length;
     return { h, dd, ld, state, hub, box, inboxMsgs, items, mainInbox };
   }
-  const ding = (t, kind, o) => fs.appendFileSync(path.join(t.dd, kind + '.ndjson'), JSON.stringify({ type: 'im', event_id: 'e' + Math.random(), message_id: 'dm' + Math.random().toString(36).slice(2), create_time: Date.now(), ...o }) + '\n');
+  const ding = (t, kind, o) => fs.appendFileSync(path.join(t.dd, kind + '.ndjson'), JSON.stringify({ type: kind === 'all-direct' ? 'user_im_message_receive_o2o_all' : 'user_im_message_receive_at', event_id: 'e' + Math.random(), message_id: 'dm' + Math.random().toString(36).slice(2), create_time: Date.now(), ...o }) + '\n');
   async function dingLinked(settings) {
     const t = await start(settings);
     let s = await t.state();
@@ -44,7 +44,7 @@ describe('外部消息（5.1）', () => {
     const r = await t.h.post('inbox/ding/login');
     assert.match(r.url, /^https:\/\/login\.dingtalk\.com\//);
     fs.writeFileSync(path.join(t.dd, 'login'), '1');
-    s = await until(async () => { const s = await t.state(); return s.cfg.dingtalk && Object.values(s.dingtalk.streams).filter((x) => x.ready).length === 2 && s; }, 10000, '钉钉连上');
+    s = await until(async () => { const s = await t.state(); return s.cfg.dingtalk && ['at-me','all-direct'].every(k => s.dingtalk.streams[k]?.ready) && s; }, 10000, '钉钉连上');
     return t;
   }
 
@@ -190,7 +190,7 @@ describe('外部消息（5.1）', () => {
     const t = await dingLinked();
     ding(t, 'all-direct', { conversation_id: 'cid_nie', sender: '聂姜媛', sender_open_dingtalk_id: 'od_nie', content: '[图片消息](mediaId=$iwEdAqTest) 注意：如需下载使用dws chat message download-media命令下载' });
     // 老板自己早先发的一句（比图片早：要是在图片之后回的，就算他自己处理了，见下一个测试）
-    ding(t, 'all-direct', { conversation_id: 'cid_nie', sender: '老板', sender_open_dingtalk_id: 'od_boss', content: '我都准备好了', create_time: Date.now() - 60000 });
+    ding(t, 'all-direct', { conversation_id: 'cid_nie', sender: '老板', sender_user_id: 'u_boss', sender_open_dingtalk_id: 'od_boss', content: '我都准备好了', create_time: Date.now() - 60000 });
     const pic = await until(async () => (await t.items()).find((x) => x.fromName === '聂姜媛'), 20000, '图片消息');
     assert.equal(pic.text, '[图片]', '正文不再是 mediaId 那串字');
     assert.ok(pic.file && pic.file.image, '带着图片');
@@ -230,7 +230,7 @@ describe('外部消息（5.1）', () => {
     assert.equal((await t.state()).pending, 1);
 
     // 老板自己在钉钉里回了李四：那条草稿就不用了
-    ding(t, 'all-direct', { conversation_id: 'cid_li', sender: '老板', sender_open_dingtalk_id: 'od_boss', content: '收到了，下午回你', create_time: Date.now() + 1000 });
+    ding(t, 'all-direct', { conversation_id: 'cid_li', sender: '老板', sender_user_id: 'u_boss', sender_open_dingtalk_id: 'od_boss', content: '收到了，下午回你', create_time: Date.now() + 1000 });
     const li = await until(async () => (await t.items()).find((x) => x.fromName === '李四' && x.status === 'skipped'), 10000, '草稿作废');
     assert.match(li.note, /你自己回过了/);
     assert.equal((await t.state()).pending, 0, '不再挂在"等老板批"里');
@@ -239,7 +239,7 @@ describe('外部消息（5.1）', () => {
     const before = (await t.inboxMsgs()).length;
     const at = Date.now() + 3000;
     ding(t, 'all-direct', { conversation_id: 'cid_wang', sender: '王五', sender_open_dingtalk_id: 'od_wang', content: '周报什么时候交？', create_time: at });
-    ding(t, 'all-direct', { conversation_id: 'cid_wang', sender: '老板', sender_open_dingtalk_id: 'od_boss', content: '周五', create_time: at + 500 });
+    ding(t, 'all-direct', { conversation_id: 'cid_wang', sender: '老板', sender_user_id: 'u_boss', sender_open_dingtalk_id: 'od_boss', content: '周五', create_time: at + 500 });
     await until(() => store().find((x) => x.fromName === '王五' && x.status === 'skipped'), 10000, '王五那条算老板自己处理了');
     await sleep(1200);
     assert.equal((await t.inboxMsgs()).length, before, '没有再出一段汇总');

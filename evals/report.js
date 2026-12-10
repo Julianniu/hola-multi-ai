@@ -20,6 +20,13 @@ function writeReport(dir) {
   L.push(`- 程序：${meta.program || ''}；命令行版本：${Object.entries(meta.cli || {}).map(([a, b]) => nm(a) + ' ' + b).join('；') || '—'}`);
   L.push('- 记号：✅ 通过 ❌ 没通过 ⚠️ 运行出错（崩溃 / 超时） 🔌 环境问题（额度、限流、登录、网络，重跑后仍然这样，不计入完成率） ➖ 这次没测到', '');
 
+  if (meta.acceptance) {
+    const { passed, notPassed, notRun } = meta.acceptance;
+    L.push(passed ? '**整体验收通过。**' : `**整体验收未通过。** 记录了 ${results.length} 次运行，其中 ${notPassed} 次未通过。`);
+    if (notRun.length) L.push(`未运行的任务为 ${notRun.join('、')}。`);
+    L.push('');
+  }
+
   // ------------------------------------------------ 每位队友的单人任务
   const single = results.filter((r) => r.kind === 'single');
   const who = [...new Set(single.map((r) => r.member))];

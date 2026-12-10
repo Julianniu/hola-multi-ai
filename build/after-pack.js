@@ -4,10 +4,18 @@
 const fs = require('fs');
 const path = require('path');
 const { execFileSync } = require('child_process');
+const { Arch } = require('builder-util');
+const { verifyNativeBundle } = require('./check-native');
 
 exports.default = async function afterPack(context) {
+  const arch = Arch[context.arch];
+  if (context.electronPlatformName === 'win32') {
+    verifyNativeBundle(path.join(context.appOutDir,'resources'), 'win32', arch, path.join(context.appOutDir,context.packager.appInfo.productFilename + '.exe'));
+    return;
+  }
   if (context.electronPlatformName !== 'darwin') return;
   const appPath = path.join(context.appOutDir, `${context.packager.appInfo.productFilename}.app`);
+  verifyNativeBundle(path.join(appPath,'Contents','Resources'), 'darwin', arch, path.join(appPath,'Contents','MacOS',context.packager.appInfo.productFilename));
   // 自带的飞书 / 钉钉命令行（Resources/office-cli）：不让程序往自己所在的文件夹里新建文件。
   // dws 第一次运行会往自己旁边写运行时文件（.dylib、skt.bin…），写进 Hola.app 里会破坏下面这个签名的封条；
   // 建不了时它改写到 ~/Library/Caches/dws（实测过）。用 ACL 而不是把文件夹设成只读：只读的文件夹上 `xattr -cr` 会报 Permission denied，

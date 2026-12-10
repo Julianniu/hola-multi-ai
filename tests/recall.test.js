@@ -33,6 +33,9 @@ describe('长期记忆的索引', () => {
     assert.match(p, /【这个对话较早的相关记录（Hola 按老板这次说的话自动找出来的/);
     assert.match(sec.split('\n\n')[0], /老板：记一下：这次活动的暗号是蓝莓果酱/, '找回了 10 条以前老板的原话，带着时间和是谁说的');
     assert.doesNotMatch(sec.split('\n\n')[0], /第7件事/, '最近 10 条里的不重复附');
+    const { recall } = await h.api('conv/' + hub + '/context');
+    assert.ok(recall.turn && recall.fragments.some(f => f.member === 'boss' && f.text.includes('蓝莓果酱')));
+    for (const f of recall.fragments) assert.ok(sec.split('\n\n')[0].includes(f.text), '面板只显示这一回合实际附带的原文');
   });
 
   it('开会的提示词不附；关掉开关就不再附，打开又恢复', async () => {

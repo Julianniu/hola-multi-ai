@@ -102,8 +102,8 @@ export async function handle(x: Ctx): Promise<boolean> {
     case '/api/code/send': {
       const c = task(b.task); if (!c) { json({ error: 'no task' }, 404); return true; }
       const text = String(b.text || '').trim(); if (!text) { json({ error: 'empty' }, 400); return true; }
-      A.send(c, text, { mate: b.mate }).catch(() => {});
-      json({ ok: true }); return true;
+      const result = A.send(c, text, { mate: b.mate });
+      json(result, result.status || 200); return true;
     }
     case '/api/code/stop': { const c = task(b.task); if (c) A.stop(c); json({ ok: true }); return true; }
     case '/api/code/answer': json({ ok: Ap.answer(String(b.id || ''), !!b.ok, b.text ? String(b.text).slice(0, 4000) : undefined, !!b.always) }); return true;

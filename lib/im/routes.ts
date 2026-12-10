@@ -50,7 +50,7 @@ export async function handlePost(url: URL, json: (o: any, code?: number) => void
       const txt = String(body.text || '').trim();
       if (!txt) { json({ error: 'empty' }, 400); return true; }
       const r = remind.snoozeAlert({ id: body.id ? String(body.id) : undefined, text: txt, conv: body.conv ? String(body.conv) : undefined, minutes: Number(body.minutes) || 10, links: Array.isArray(body.links) ? body.links : undefined });
-      json({ ok: true, reminder: { id: r.id, at: r.at, text: r.text }, alerts: remind.activeAlerts() });
+      json({ ok: true, ...(r ? { reminder: { id: r.id, at: r.at, text: r.text } } : { skipped: true }), alerts: remind.activeAlerts() });
       return true;
     }
     case '/api/feishu/install': {

@@ -4,42 +4,21 @@ import recall from '../recall.js';
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
-import crypto from 'node:crypto';
-import office from '../../office.js';
 import { spawn } from 'node:child_process';
-import m97 from '../core.js';
-const { EN, ATTACH_DIR, DATA_DIR, HIDDEN, IS_WIN, MEMORY_NAME, PORT, PROFILE_FIELDS, ROOT, T, WORKSPACE, avatarFile, broadcast, clients, fileExists, profile, publicProfile, saveProfile, saveSettings, settings, syncLang } = m97;
-import m98 from '../members.js';
-const { EFFORTS, MODEL_RE, ORDER, PALETTE, PARSERS, RELAY_PARSERS, buildMembers, checkAll, checkChanged, customMembers, members, modelChoices, publicMembers, relays, saveCustomMembers, saveRelays, splitArgs } = m98;
-import m99 from '../convs.js';
-const { folderProblem, childrenOf, ensureAllGroup, ensureDm, ensureHub, finishAttachment, broadcastConvList, broadcastProjects, broadcastState, convDir, homeDir, TEXT_DIR, convList, convSummary, convertOffice, convs, createConv, fileInfo, loadConvs, newMsg, projects, readMemory, rt, safeJoin, saveConv, saveProjects, saveTimers, uniqueName } = m99;
-import m100 from '../run.js';
-const { API_EFFORTS, remoteModels, testMember } = m100;
-import m101 from '../skills.js';
-const { SKILLS_DIR, broadcastSkills, importSkill, listSkills, saveSkillMeta, skillMeta, writeSkill } = m101;
-import m102 from '../engine.js';
-const { hubRunning, answerRuleHint, anyRunning, answerPlan, cancelItem, decide, escalate, onBossMessage, pendingDecision, pump, reassign, resumeWork, stopConv } = m102;
-import m103 from '../wick-env.js';
-const { startEnvProbe, envNotes, setEnvNote } = m103;
-import m104 from '../wick-cards.js';
-const { allCards, cardLine, recommendTeam, runHealth } = m104;
-import m105 from '../core.js';
-const { DEMO, wick, noFlush } = m105;
-import m106 from '../wick-guard.js';
-const { findTraps } = m106;
-import m107 from '../wick-trace.js';
-const { providerOf } = m107;
-import m108 from '../wick-team.js';
-const { callTeamTool } = m108;
-import m109 from '../wick-api.js';
-const { spentToday } = m109;
-import m110 from '../library.js';
-const { LIBRARY_DIR, PIN_BUDGET, attachFromLibrary, deleteFromLibrary, libraryFile, listLibrary, setPinned } = m110;
-import m111 from '../build-check.js';
-const { BUILD } = m111;
-import m112 from '../browser.js';
-const { answerAsk, browserState, callTool } = m112;
-import mcp from '../mcp.js';
+import core from '../core.js';
+const { DATA_DIR, HIDDEN, IS_WIN, PORT, ROOT, WORKSPACE, clients, wick, noFlush } = core;
+import roster from '../members.js';
+const { checkAll } = roster;
+import convStore from '../convs.js';
+const { convs, loadConvs } = convStore;
+import engine from '../engine.js';
+const { anyRunning, resumeWork } = engine;
+import wickEnv from '../wick-env.js';
+const { startEnvProbe } = wickEnv;
+import memberCards from '../wick-cards.js';
+const { runHealth } = memberCards;
+import buildInfo from '../build-check.js';
+const { BUILD } = buildInfo;
 import officeCli from '../office-cli.js';
 import account from '../account.js';
 import * as code from '../code/routes.ts';
@@ -52,16 +31,16 @@ import * as cardsMod from '../im/cards.ts';
 import * as routinesMod from '../im/routines.ts';
 import * as skillLinks from '../im/skilllink.ts';
 import * as handover from '../im/handover.ts';
-import { MIME, sendFile, readBody, readRaw, openPath, previewFile, delConv, providersOf, cloudVersions, sendWebIndex, localHost, PAGE_TOKEN, state } from './shared.ts';
+import { MIME, sendFile, readBody, readRaw, openPath, sendWebIndex, localHost, PAGE_TOKEN, state } from './shared.ts';
 import { handleGet } from './get.ts';
 import { handleUpload } from './uploads.ts';
 import * as postChat from './post-chat.ts';
 import * as postTools from './post-tools.ts';
 import * as postTeam from './post-team.ts';
-account.setVersion(BUILD.version);
-account.startHeartbeat();
 
-export const server = http.createServer(async (req: any, res: any) => {
+account.setVersion(BUILD.version);
+
+async function handleRequest(req: any, res: any) {
   if (!localHost(req.headers.host)) { res.writeHead(403); return res.end('forbidden'); }
   const url = new URL(req.url, 'http://localhost');
   const json = (obj, code = 200) => { res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8' }); res.end(JSON.stringify(obj)); };
@@ -111,9 +90,18 @@ export const server = http.createServer(async (req: any, res: any) => {
   }
   res.writeHead(404);
   res.end('not found');
-});
+}
 
-loadConvs();
+// A failed filesystem operation in one route must not terminate the server or discard other work.
+export const server = http.createServer((req, res) => {
+  void handleRequest(req, res).catch(err => {
+    console.error('Hola request failed', req.method, (req.url || '').split('?')[0], err?.code || err?.name || 'Error');
+    if (res.destroyed || res.writableEnded) return;
+    if (res.headersSent) { res.destroy(); return; }
+    res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
+    res.end(JSON.stringify({ error: core.T('操作未完成，请检查本地存储后再试。', 'Operation failed. Check local storage and try again.'), code: 'request_failed' }));
+  });
+});
 
 // 同一份数据只能开一个 Hola（比如压缩包版和桌面版同时开着，会把对话记录写乱）：
 // 数据目录里的 hola.lock 记下正在用它的端口；启动前先问一下那个端口，确实是用这份数据的 Hola 就不启动
@@ -138,6 +126,14 @@ process.on('exit', () => { try { if (JSON.parse(fs.readFileSync(LOCK_FILE, 'utf8
 
 function onListening() {
   try { fs.writeFileSync(LOCK_FILE, JSON.stringify({ pid: process.pid, port: PORT })); } catch (_) {}
+  // Never expose a functioning but empty workspace after an archive cannot be enumerated.
+  try { loadConvs(); } catch (err) {
+    const diagnostic = String(err?.message || '').match(/^无法列出对话目录 \([A-Z_]+\)$/);
+    console.error(diagnostic?.[0] || '无法载入对话目录');
+    noFlush();
+    process.exit(1);
+  }
+  account.startHeartbeat();
   const link = `http://localhost:${PORT}`;
   console.log(`Hola 已启动：${link}  工作文件夹：${WORKSPACE}`);
   if (!HIDDEN) {
@@ -182,7 +178,5 @@ if (HIDDEN) {
     if (!clients.size && !anyRunning() && !feishu.isOn() && Date.now() - state.lastClientAt > 30 * 60 * 1000) process.exit(0);
   }, 60 * 1000);
 }
-
-
 
 export { MIME, sendFile, readBody, openPath };

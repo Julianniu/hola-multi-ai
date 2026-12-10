@@ -110,19 +110,35 @@ export function send(canvasId: string, text: string) {
   text = String(text || '').trim();
   if (!text) return T('说点什么', 'Say something');
   const r = rt(c);
-  const { interrupted } = r.running || r.jobs.length ? engine.interruptConv(c) : { interrupted: false };
-  newMsg(c, 'boss', text);
-  queueTurn(c, interrupted);
+  const busy = r.running || r.jobs.length > 0;
+  const prior = busy && [...c.messages].reverse().find((m: any) => m.from === 'boss');
+  const goal = prior && (prior.supplementOf || prior.id);
+  newMsg(c, 'boss', text, goal ? { reason: 'supplement', supplementOf: goal } : {});
+  // 共用的回合队列负责叫停和重启恢复；开工前到达的补充在同一轮按顺序处理。
+  if (!r.jobs.some((j: any) => j.reason === 'canvas')) queueTurn(c);
   return null;
 }
-function queueTurn(c: any, interrupted = false) {
+function queueTurn(c: any) {
   const who = engine.mainBrain(c);
   if (!who) { convsMod.sys(c, T('没有在线的队友能接这件事。', 'No teammate is online to take this.')); return; }
-  engine.enqueue(c, { type: 'turn', member: who, reason: 'canvas', guide: GUIDE, ...(interrupted ? { interrupted: true } : {}) });
+  engine.enqueue(c, { type: 'turn', member: who, reason: 'canvas' });
   const r = rt(c);
   if (!r.running) engine.pump(c); else broadcastState(c);
 }
-prompts.addTailHook((c: any, _m: any, turn: any) => (c.kind === 'canvas' && turn.reason === 'canvas' ? stateText(c.canvas) : ''));
+prompts.addTailHook((c: any, _m: any, turn: any) => {
+  if (c.kind !== 'canvas' || turn.reason !== 'canvas') return '';
+  const last = c.messages.findLast((m: any) => m.from === 'boss');
+  let continuation = '';
+  if (last?.supplementOf) {
+    if (!core.wick('taskContext')) {
+      const goal = c.messages.find((m: any) => m.id === last.supplementOf);
+      const notes = c.messages.filter((m: any) => m.supplementOf === last.supplementOf).map((m: any) => m.text);
+      if (goal) continuation = `\n【本次创作的原要求】${goal.text}\n【进行中的补充（按发送顺序）】\n${notes.join('\n')}\n`;
+    }
+    continuation += '\n根据画布现状核对之前的操作：已经执行的不重复，标注为暂缓的尚未执行。\n';
+  }
+  return '\n' + (turn.guide ? '' : GUIDE) + continuation + stateText(c.canvas);
+});
 
 // ---------------------------------------------------------------- 主脑回复里的【出图】【出视频】
 const TAG = /^[ \t>*_-]*【\s*(出图|出视频)\s*】([^\n]*)\n?/gm;
@@ -387,7 +403,17 @@ let started = false;
 export function startCanvasChat() {
   if (started) return;
   started = true;
-  engine.turnHooks.push(applyDeletes, applyTags);
+  engine.turnHooks.push((c: any, msg: any) => {
+    if (c.kind !== 'canvas' || msg.status !== 'done') return;
+    if (rt(c).jobs.some((j: any) => j.reason === 'canvas') && /【\s*(出图|出视频|删除)\s*】/.test(msg.text || '')) {
+      // 在发起付费生成或删除之前，先让下一轮把已完成的方案与新补充一起核对。
+      msg.text += '\n' + T('（有新的补充，以上操作暂缓，整合后再执行。）', '(New details received. These actions have not run yet.)');
+      update(c, msg);
+      return;
+    }
+    applyDeletes(c, msg);
+    applyTags(c, msg);
+  });
   engine.hubHooks.push(fromHub, noKeyCard);
   tapBroadcast(onRun);
 }

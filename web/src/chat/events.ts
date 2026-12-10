@@ -44,6 +44,7 @@ export function startChat() {
   started = true;
   onEvent((ev: Json) => {
     const st = C();
+    if (ev.type === 'init' || ev.type === 'inboxItems') st.set({ dingArrivals: Array.isArray(ev.dingArrivals) ? ev.dingArrivals : [] });
     if (ev.type === 'init') lastInit = ev;
     if (ev.type === 'browser') st.set({ browser: ev.browser });
     // 老代码那几块在这一条处理完之后再看（比如规矩建议要先写进对话里）
@@ -75,6 +76,10 @@ export function startChat() {
         break;
       }
       case 'msg': {
+        if (st.dingArrivals.length && ev.msg?.inbox?.length) {
+          const ids = new Set(ev.msg.inbox.map((x:Json) => x.id));
+          st.set({dingArrivals: st.dingArrivals.filter(x => x.conv !== ev.conv || !ids.has(x.id))});
+        }
         if (ev.conv === st.cur) { putMsg(ev.msg, ev.msg.from === 'boss'); markSeen(st.cur); bump(); }
         else if (st.kids.has(ev.conv) && st.conv && st.conv.kind === 'group') putMsg(ev.msg, ev.msg.from === 'boss', ev.conv);
         else if (!st.convs.some((c) => c.id === ev.conv)) foldsSoon();

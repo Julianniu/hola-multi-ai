@@ -88,7 +88,7 @@ describe('桌面版', { skip }, () => {
     app = await launchApp(pw, {
       // HOLA_TEST_LOCALE=en-US：装成系统语言是英文的电脑（GitHub 上的测试机就是这样）
       executablePath: exe || electronPath, args: [...(process.env.HOLA_TEST_LOCALE ? ['--lang=' + process.env.HOLA_TEST_LOCALE] : []), ...(exe ? [] : [ROOT])], cwd: exe ? path.dirname(exe) : ROOT,
-      env: { ...process.env, HOLA_DEMO: '1', HOLA_DEMO_FAST: '1', HOLA_TEST_HIDDEN: '1', PORT: String(await freePort()),
+      env: { ...process.env, HOLA_DEMO: '1', HOLA_DEMO_FAST: '1', HOLA_TEST_HIDDEN: '1', HOLA_DEMO_SLOW_MATCH: '界面补充测试首轮', HOLA_DEMO_SLOW_MS: '4500', PORT: String(await freePort()),
         HOLA_DATA_DIR: path.join(dir, 'data'), HOLA_WORKSPACE: path.join(dir, 'workspace'), HOLA_USER_DATA: path.join(dir, 'userdata'),
         HOLA_BROWSER_ALLOW: `http://127.0.0.1:${site.address().port}` },
     });
@@ -106,13 +106,69 @@ describe('桌面版', { skip }, () => {
 
   it('打开应用：窗口标题、版本标识、三位队友在线', async () => {
     assert.equal(await page.title(), 'HolaBot');
-    // 版本号平时不在侧栏，在设置窗口底部；侧栏只在"被改过"时才提醒
-    assert.equal(await page.locator('#buildTag').isHidden(), true);
-    assert.match(await page.locator('#sVersion').textContent(), /(开发版|官方版)/);
+    // Derive the expected identity from files on disk, independently of the status sent to the page.
+    // An installed release must always display the verified official identity.
+    const verified = PACKAGED ? { ok: true } : require('../tools/release-files').verifyDir(ROOT);
+    const dev = !PACKAGED && fs.existsSync(path.join(ROOT, '.hola-dev'));
+    const label = dev ? '开发版' : verified.ok ? '官方版' : '非官方版';
+    const warn = !dev && !verified.ok;
+    assert.equal(await page.locator('#buildTag').isHidden(), !warn);
+    assert.equal((await page.locator('#sVersion').textContent()).split(' · ').pop(), label);
+    if (warn) {
+      assert.equal(await page.locator('#buildTag').innerText(), '非官方版');
+      if (verified.reason === 'modified') assert.ok((await page.locator('#buildTag').getAttribute('title')).includes(verified.changed[0]));
+    }
     assert.equal(await page.locator('#meSub').isHidden(), true, '没填职位时不显示"点这里设置"之类的提示');
     // 5.1.12 新页面顶栏不再有"3/3 在线"：看侧栏里的两位队友（第三位是主脑，在最上面）都在线
     if (WEB) await page.waitForFunction(() => document.querySelectorAll('#convs .conv.mate:not(.off)').length === 2, null, { timeout: 15000 });
     else await page.waitForFunction(() => /3\/3/.test(document.querySelector('#whoText').textContent), null, { timeout: 15000 });
+  });
+
+  it('正在处理时只打字不会发送，发送补充后原回合继续', async () => {
+    await newClassic();
+    await ask('@Claude 界面补充测试首轮');
+    await page.locator('#stopBtn.show').waitFor();
+    const input = page.locator('#input'), send = page.locator('#sendBtn');
+    assert.equal(await input.getAttribute('placeholder'), '继续补充这项任务…');
+    await input.fill('金额统一用万元');
+    assert.equal(await send.getAttribute('aria-label'), '发送补充');
+    assert.equal(await page.locator('#feed .row.boss').count(), 1, '输入草稿时对话尚未收到补充');
+    await input.press('Enter');
+    await page.waitForFunction(() => document.querySelectorAll('#feed .row.boss').length === 2);
+    await waitIdle();
+    const messages = await page.evaluate(async () => (await (await fetch('/api/conv/' + S.cur)).json()).messages);
+    assert.equal(messages.find((m) => m.from === 'claude').status, 'done');
+    assert.ok(!messages.some((m) => m.interrupted || m.status === 'stopped'));
+  });
+
+  it('主脑拉群后仍可在原处补充和叫停会议', async () => {
+    await page.click('#hubCard');
+    await page.waitForFunction(() => document.body.dataset.kind === 'hub');
+    await ask('界面补充测试首轮，讨论周一的交接', true);
+    const stop = page.locator('#stopBtn.show');
+    await stop.waitFor();
+    assert.equal(await stop.getAttribute('aria-label'), '叫停本对话和其中正在进行的工作');
+    assert.equal(await page.locator('#input').getAttribute('placeholder'), '继续补充这项任务…');
+    const id = await page.evaluate(async () => {
+      const hub = await (await fetch('/api/conv/' + S.cur)).json();
+      return hub.messages.findLast(m => m.meetingRef).meetingRef.conv;
+    });
+    const quoteMeeting = page.locator('#feed .meetc [data-quote-work]').last();
+    await quoteMeeting.click();
+    await page.locator('#quoteBar').waitFor();
+    assert.match(await page.locator('#quoteBar').innerText(), /周一的交接/);
+    await page.click('#quoteX');
+    await page.locator('#quoteBar').waitFor({ state: 'hidden' });
+    await quoteMeeting.click();
+    await ask('交接要预留十五分钟');
+    await page.locator('#quoteBar').waitFor({ state: 'hidden' });
+    await page.waitForFunction(async id => (await (await fetch('/api/conv/' + id)).json()).messages.some(m => m.text === '交接要预留十五分钟' && m.quote?.meeting === id), id);
+    await stop.click();
+    await page.waitForFunction(async id => {
+      const c = await (await fetch('/api/conv/' + id)).json();
+      return !c.running && c.messages.some(m => m.status === 'stopped');
+    }, id);
+    await page.waitForSelector('#stopBtn.show', { state: 'hidden' });
   });
 
   it('开会讨论：讨论出结论，接力做出文件，主脑验收，在右侧分屏预览', async () => {

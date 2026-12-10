@@ -12,6 +12,7 @@ function webHash() {
   const files = [];
   const walk = (d) => { for (const e of fs.readdirSync(path.join(ROOT, d), { withFileTypes: true })) { const r = d + '/' + e.name; if (e.isDirectory()) walk(r); else files.push(r); } };
   walk('web');
+  files.push('public/memory-panel.js'); // Shared by the classic client and the compiled chat UI.
   for (const f of files.sort()) h.update(f + '\0' + fs.readFileSync(path.join(ROOT, f), 'utf8').replace(/\r\n/g, '\n') + '\0');
   const pkg = require(path.join(ROOT, 'package.json'));
   for (const d of DEPS) h.update(d + '@' + ((pkg.devDependencies || {})[d] || '') + '\0');

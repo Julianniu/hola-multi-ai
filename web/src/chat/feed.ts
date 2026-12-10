@@ -216,9 +216,10 @@ function taskCardHTML(m: Json, conv?: string) {
   const k = C().kids.get(m.taskRef.conv), items = ((k && k.board && k.board.items) || []).filter((x: Json) => x.member);
   const open = items.some((x: Json) => x.status === 'queued' || x.status === 'running');
   const rows = items.map((x: Json) => '<button class="trow s-' + x.status + '" data-gomate="' + x.member + '">' + stillImg(x.member, 24) + '<span class="tn"><b data-raw>' + esc(nameOf(x.member)) + '</b><small data-raw>' + esc(x.title || '') + '</small></span>' + (x.status === 'running' ? '<span class="dots"><i></i><i></i><i></i></span>' : x.status === 'done' ? '<svg class="i ok"><use href="#i-check"/></svg>' : '') + '<span class="ts">' + (T_ST[x.status] || '') + '</span></button>').join('');
-  return '<div class="tcard" data-conv="' + (conv || C().cur) + '" data-task="' + m.taskRef.conv + '"><div class="th"><b>' + (open ? '在办' : '事项') + ' · <span data-raw>' + esc(m.taskRef.title || '') + '</span></b></div>' + (rows || '<div class="sys">准备开工…</div>') + '</div>';
+  return '<div class="tcard" data-conv="' + (conv || C().cur) + '" data-task="' + m.taskRef.conv + '"><div class="th"><b>' + (open ? '在办' : '事项') + ' · <span data-raw>' + esc(m.taskRef.title || '') + '</span></b></div>' + (rows || '<div class="sys">准备开工…</div>') + quoteWorkButton() + '</div>';
 }
-function meetCardHTML(m: Json, conv?: string) { return '<div class="tcard meetc" data-conv="' + (conv || C().cur) + '"><div class="th"><b data-raw>' + esc(m.text) + '</b><small data-raw>议题：' + esc(m.meetingRef.title || '') + '</small></div><button class="btn" data-openmeet="' + m.meetingRef.group + '">进群看看</button></div>'; }
+function quoteWorkButton() { return '<button type="button" class="btn" data-quote-work>' + tz('引用') + '</button>'; }
+function meetCardHTML(m: Json, conv?: string) { return '<div class="tcard meetc" data-conv="' + (conv || C().cur) + '"><div class="th"><b data-raw>' + esc(m.text) + '</b><small data-raw>议题：' + esc(m.meetingRef.title || '') + '</small></div><button class="btn" data-openmeet="' + m.meetingRef.group + '">进群看看</button>' + quoteWorkButton() + '</div>'; }
 
 export function msgHTML(m: Json, conv?: string): string {
   const running = m.status === 'running';
@@ -699,7 +700,7 @@ function quotePreview(conv: string, m: Json, row?: number, card?: number): Json 
   const files = [...(m.files || []), ...(m.attachments || [])].map((f: Json) => f.name).filter(Boolean);
   const text = String(m.text || '').trim() || (files.length ? files.slice(0, 3).join('、') : (m.taskRef && m.taskRef.title) || '');
   if (!text) return null;
-  const label = m.taskRef ? `${tz('事项')}「${m.taskRef.title || ''}」` : m.from === 'boss' ? tz('你自己说的') : m.from === 'system' ? tz('系统提示') : nameOf(m.from);
+  const label = m.taskRef ? `${tz('事项')}「${m.taskRef.title || ''}」` : m.meetingRef ? m.meetingRef.title : m.from === 'boss' ? tz('你自己说的') : m.from === 'system' ? tz('系统提示') : nameOf(m.from);
   return { ...base, label, text };
 }
 export function setQuote(q: Json | null) {
@@ -767,6 +768,7 @@ export function onFeedClick(e: MouseEvent, h: FeedHooks) {
   if (qj) { jumpToQuote(qj.dataset.qconv || convAt(qj), qj.dataset.qjump || '', qj.dataset.qrow); return; }
   const ibq = t.closest('[data-ibq]') as HTMLElement | null;
   if (ibq) { const hit = msgOf(ibq); if (hit) setQuote(quotePreview(hit.conv, hit.msg, Number(ibq.dataset.ibq))); return; }
+  if (t.closest('[data-quote-work]')) { const hit = msgOf(t); if (hit) setQuote(quotePreview(hit.conv, hit.msg)); return; }
   const b = t.closest('[data-try],[data-escalate],[data-decide],[data-plan],[data-openmem],[data-img],a.flink,[data-reveal],[data-preview],[data-openmeet],[data-gomate],[data-openskill],[data-saveskill],[data-remcancel],[data-iblink],[data-ibsend],[data-ibskip],[data-opencanvas],[data-hcmsg],[data-rtid],[data-openskills],[data-hoconv]') as HTMLElement | null;
   if (!b) return;
   const d = b.dataset;

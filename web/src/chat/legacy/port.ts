@@ -2,6 +2,7 @@
 // 资料库、右侧预览、内置浏览器、对话记忆、工作文件夹、建群、主脑资料、对话菜单、开屏、提示条）。
 // 用到的"老名字"（S、$、api、ask、toast……）在 env.ts 里接到新页面。以后一块块改写成 React 时从这里拿走。
 // 聊天整个搬完之前，老页面那边改了这几段，这里要跟着改
+import '../../../../public/memory-panel.js';
 import { $, S, store, api, ask, toast, t, EN_UI, openConv, renderConv, renderEmpty, renderConvs, renderLights, renderUnder, renderRun, renderMe, renderBoard, renderFolderTag, threadChrome, renderTray, updateSend, input, setView as envSetView,
   esc, member, vendorOf, orbHTML, vendorSVG, nameOf, mainId, mainName, fmtTime, fmtTok, usageTip, dur, size, fileUrl, isMain, modelOf, stillImg, enabledMembers, colorOf, gmem } from './env.ts';
 import { ensureConv, afterOpen } from '../actions.ts';
@@ -433,11 +434,12 @@ dragGrip($('#sideGrip'),x=>setSideW(x),()=>store.set('hola.sideW',sideW));
 dragGrip($('#splitGrip'),x=>setSplitW(innerWidth-x),()=>store.set('hola.splitW',splitW));
 $('#sideGrip').ondblclick=()=>{ rootStyle.removeProperty('--side-w'); sideW=0; store.set('hola.sideW','') };
 $('#splitGrip').ondblclick=()=>{ ($('#splitDock')||$('#split')).style.width=''; splitW=0; store.set('hola.splitW','') };
+const memoryPanel = window.createHolaMemoryPanel({ current:()=>S.cur, api, $, t, confirmReload:()=>ask('用最新记忆替换未保存的草稿？') });
 $('#memBtn').onclick=async()=>{
   const d=$('#drawer'); const show=!d.classList.contains('show');
   if(show&&!S.cur){toast('先开始一个对话');return}
   d.classList.toggle('show',show); $('#memBtn').classList.toggle('on',show);
-  if(show){const r=await fetch('/api/conv/'+S.cur);const c=await r.json();$('#memText').value=c.memory||'';$('#memSaved').textContent='';showRules(c);showDest(c);S.conv.ruleHints=c.ruleHints||[];renderHints()}
+  if(show){const c=await memoryPanel.load();if(!c)return;memoryPanel.showContext();showRules(c);showDest(c);S.conv.ruleHints=c.ruleHints||[];renderHints()}
 };
 $('#memClose').onclick=()=>{$('#drawer').classList.remove('show');$('#memBtn').classList.remove('on')};
 // 定期体检的结果（每 6 小时一次）
@@ -477,8 +479,6 @@ function showRules(c){
   $('#rulesAutoList').innerHTML=older.map(m=>`<div class="rauto">${esc(m.text.length>300?m.text.slice(0,300)+'…':m.text)}</div>`).join('');
 }
 $('#rulesSave').onclick=async()=>{ const rules=$('#rulesText').value.split('\n').map(x=>x.trim()).filter(Boolean); const j=await api('rules',{conv:S.cur,rules}); $('#rulesText').value=(j.rules||[]).map(r=>r.text).join('\n'); $('#rulesSaved').textContent='已保存，下一轮起所有队友都会照着做' };
-$('#memReload').onclick=async()=>{const r=await fetch('/api/conv/'+S.cur);$('#memText').value=(await r.json()).memory||'';$('#memSaved').textContent='已读取最新内容'};
-$('#memSave').onclick=async()=>{await api('memory',{conv:S.cur,text:$('#memText').value});$('#memSaved').textContent='已保存'};
 
 const DESKTOP = window.holaDesktop || null;
 if (DESKTOP) document.body.classList.add('desktop', 'os-' + DESKTOP.platform);
@@ -1185,7 +1185,7 @@ function onEvent(ev){
   else if(ev.type==='browser'){ renderBrowser() }
   else if(ev.type==='skills'){ if($('#skillsDlg').open) renderSkills() }
   else if(ev.type==='account'){ renderAccount(ev.account) }
-  else if(ev.type==='memory'){ if(ev.conv===S.cur&&$('#drawer').classList.contains('show')&&document.activeElement!==$('#memText')){$('#memText').value=ev.memory;$('#memSaved').textContent=t('队友刚更新了记忆')} }
+  else if(ev.type==='memory'){ memoryPanel.event(ev); }
   else if(ev.type==='members'||ev.type==='settings'){ if($('#teamDlg').open) renderTeam() }
   else if(ev.type==='library'){ if(LIB.kind) libReload() }
   else if(ev.type==='msg'){ if(LIB.kind&&(ev.msg.files||ev.msg.attachments)) libReload() }
@@ -1196,7 +1196,7 @@ document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLower
 $('#lightbox').onclick=()=>$('#lightbox').classList.remove('show');
 // 新页面：打开一个对话以后（老页面写在 openConv 里）：从资料库回到聊天、对话记忆抽屉换成这个对话的、规矩建议
 // 2026-12-05：自动回到上次的对话（刚连上后台、断线重连，不是老板点的）不把资料库关掉。以前刚启动就点开图片库，会被晚到的这一步带回聊天页
-function onConvOpen(auto){ if(LIB.kind&&!auto) setView('chat'); if($('#drawer').classList.contains('show')&&S.conv) $('#memText').value=S.conv.memory||''; renderHints() }
+function onConvOpen(auto){ if(LIB.kind&&!auto) setView('chat'); if($('#drawer').classList.contains('show')&&S.conv) {memoryPanel.mount(S.conv);memoryPanel.showContext();} renderHints() }
 afterOpen.push(onConvOpen);
 // 新页面：后台刚连上（init）时老页面要做的几件事
 function onInit(ev){ renderBuild(ev.build); renderAccount(ev.account); whatsNew(); renderBrowser(); if(window.hideSplash) window.hideSplash() }

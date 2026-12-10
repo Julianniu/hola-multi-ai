@@ -200,6 +200,7 @@
   </header>
 
   <div class="scroll" id="scroll"><div class="feed" id="feed"></div></div>
+  <section id="dingArrivals" class="ding-arrivals" aria-live="polite" hidden></section>
 
   <section class="libview" id="libView" aria-label="资料库">
     <div class="libbar">
@@ -243,11 +244,13 @@
       <div class="hints" id="ruleHints" hidden></div>
       <details id="rulesAuto" hidden><summary>自动收进来的：你较早说过的话（最近 50 条以外）</summary><div id="rulesAutoList" data-raw></div></details>
     </div>
+    <details id="taskContext"><summary>这项工作的交接依据</summary><div id="taskContextList" aria-live="polite"></div></details>
     <b class="memh">对话记忆</b>
     <p class="note">只属于这个对话，和其他对话互不相通。聊得多了或者停下来一会儿，队友会在后台自动整理，不耽误你说话；队友每次发言前都会先读它。你也可以直接修改，改动会被保留，旧版本存在对话文件夹的 .hola\memory-history 里。</p>
     <textarea id="memText" spellcheck="false"></textarea>
+    <details id="memConflict" hidden><summary>查看同时保存的版本</summary><pre id="memIncoming" data-raw></pre><button class="btn" id="memMerge" type="button">已核对，保存编辑框里的版本</button></details>
     <p class="note dest" id="memDest" hidden></p>
-    <div class="df"><span id="memSaved"></span><button class="btn" id="memReload">重新读取</button><button class="btn pri" id="memSave">保存</button></div>
+    <div class="df"><span id="memSaved" role="status"></span><button class="btn" id="memReload">重新读取</button><button class="btn pri" id="memSave">保存</button></div>
   </section>
 
   <div class="drop" id="drop"><div>松手就能添加到这条消息</div></div>
@@ -585,6 +588,7 @@
 <div class="conn" id="conn">Hola 后台断开了，正在重连…</div>
 
 <script src="/mercury.js"></script>
+<script src="/memory-panel.js"></script>
 <script src="/app.js"></script>
 </body>
 </html>

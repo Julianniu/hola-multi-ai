@@ -15,6 +15,7 @@ const arg = (k, d) => { const i = argv.indexOf('--' + k); return i >= 0 ? argv[i
 const flag = (k) => argv.includes('--' + k);
 const SUITE = arg('suite', 'smoke');
 const FAKE = flag('fake');
+const REQUIRE_PASS = flag('require-pass');
 const REPEAT = Math.max(1, Number(arg('repeat', SUITE === 'full' ? 3 : 1)) || 1);
 // 门槛任务（gate: true，Wick 每一步要证明不变差的那几个）在标准档至少跑 3 次
 const GATE = Math.max(REPEAT, Number(arg('gate-repeat', SUITE === 'smoke' ? 1 : 3)) || 1);
@@ -200,13 +201,22 @@ for (const c of FAKE ? [] : BUILTIN) {
   console.log(`评测：档位 ${SUITE}，队友 ${MEMBERS.join('、')}，共 ${total} 次运行${FAKE ? '（假队友，只测评测工具）' : ''}\n结果：${OUT}\n`);
   const started = Date.now();
   const results = [];
-  const save = () => {
+  const save = (acceptance = null) => {
     const meta = { suite: SUITE, members: MEMBERS, repeat: REPEAT, gate: GATE, fake: FAKE, label: arg('label', ''), wick: WICK, set: SET, started, ended: Date.now(), program: PROG, version: require(path.join(PROG, 'package.json')).version, cli: CLI };
+    if (acceptance) meta.acceptance = acceptance;
     fs.writeFileSync(path.join(OUT, 'results.json'), JSON.stringify({ meta, results }, null, 2));
     writeReport(OUT);
   };
   await Promise.all([...lanes.values()].map(async (list) => { for (const [t, m, rep] of list) { results.push(await runOne(t, m, rep)); save(); } }));
   for (const [t, m, rep] of team) { results.push(await runOne(t, m, rep)); save(); }
-  save();
+  let acceptance = null;
+  if (REQUIRE_PASS) {
+    const seen = new Set(results.map(r => r.task));
+    const notRun = [...new Set(ONLY || TASKS.map(t => t.id))].filter(id => !seen.has(id));
+    const notPassed = results.filter(r => r.status !== 'pass').length;
+    acceptance = { passed: results.length > 0 && !notPassed && !notRun.length, notRun, notPassed };
+  }
+  save(acceptance);
+  if (acceptance && !acceptance.passed) process.exitCode = 1;
   console.log(`\n完成，用时 ${Math.round((Date.now() - started) / 60000)} 分钟。报告：${path.join(OUT, 'report.md')}`);
 })();

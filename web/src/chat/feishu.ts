@@ -72,9 +72,12 @@ function dingHTML() {
     if (l && !l.done && l.url) return `<div class="fsrow"><span class="fsst">打开登录页，用钉钉扫码确认：</span></div><div class="fsrow"><a class="btn pri" href="${esc(l.url)}" target="_blank" rel="noopener">打开登录页</a></div>`;
     return `<div class="fsrow"><button type="button" class="btn pri" data-ding="login">用钉钉扫码登录</button></div>${l && l.done && !l.ok && l.error ? `<div class="fsst bad" data-raw>${esc(l.error)}</div>` : ''}`;
   }
-  const st = d.streams || {}, live = Object.values(st).some((x: any) => x.ready), err = (Object.values(st).find((x: any) => x.error) as any) || null;
-  return `<div class="fsrow"><span class="fsst ${ib.cfg.dingtalk ? (live ? 'ok' : err ? 'bad' : '') : ''}">${ib.cfg.dingtalk ? (live ? '已连上钉钉' : err ? '<span>钉钉连接有问题：</span><span data-raw>' + esc(err.error) + '</span>' : '正在连钉钉…') : '已登录'}</span>${sw('dingtalk', ib.cfg.dingtalk, '开启')}</div>
-    <div class="fsrow">${sw('ding', ib.cfg.ding, '未读的 DING 也交给 Hola（马上提醒你）')}${sw('autoReply', ib.cfg.autoReply, '简单的（收到、好的）让 Hola 直接回')}</div>${ib.errors && ib.errors.dingtalk ? `<div class="fsst bad" data-raw>${esc(ib.errors.dingtalk)}</div>` : ''}`;
+  const st = d.streams || {}, dm = st['all-direct'], at = st['at-me'], live = dm?.ready && at?.ready;
+  const err = [dm,at].find(s => s?.error && !s.ready);
+  const connecting = dm?.ready ? '私聊已连接，群 @ 正在连接…' : at?.ready ? '群 @ 已连接，私聊正在连接…' : '正在连钉钉…';
+  return `<div class="fsrow"><span class="fsst ${ib.cfg.dingtalk ? (live ? 'ok' : err ? 'bad' : '') : ''}">${ib.cfg.dingtalk ? (live ? '已连上钉钉' : connecting) : '已登录'}</span>${sw('dingtalk', ib.cfg.dingtalk, '开启')}</div>
+    ${ib.cfg.dingtalk && err ? `<div class="fsst bad" data-raw>${esc(err.error)}</div>` : ''}
+    <div class="fsrow">${sw('ding', ib.cfg.ding, '未读的 DING 也交给 Hola（定期检查）')}${sw('autoReply', ib.cfg.autoReply, '简单的（收到、好的）让 Hola 直接回')}</div>${ib.errors && ib.errors.dingtalk ? `<div class="fsst bad" data-raw>${esc(ib.errors.dingtalk)}</div>` : ''}`;
 }
 function render() {
   const b = box();

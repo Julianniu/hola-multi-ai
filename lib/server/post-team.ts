@@ -1,48 +1,24 @@
 // Hola · 队友、模型、设置、技能库、退出的 POST（5.0 起从 lib/http.js 拆出来；代码原样搬过来，只把模块写法换成 ES 模块）
-import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import office from '../../office.js';
-import { spawn } from 'node:child_process';
-import m81 from '../core.js';
-const { EN, ATTACH_DIR, DATA_DIR, HIDDEN, IS_WIN, MEMORY_NAME, PORT, PROFILE_FIELDS, ROOT, T, WORKSPACE, avatarFile, broadcast, clients, fileExists, flushAll, profile, publicProfile, saveProfile, saveSettings, settings, syncLang } = m81;
-import m82 from '../members.js';
-const { EFFORTS, MODEL_RE, ORDER, PALETTE, PARSERS, RELAY_PARSERS, buildMembers, checkAll, checkChanged, customMembers, members, modelChoices, publicMembers, relays, saveCustomMembers, saveRelays, splitArgs } = m82;
-import m83 from '../convs.js';
-const { folderProblem, childrenOf, ensureAllGroup, ensureDm, ensureHub, finishAttachment, broadcastConvList, broadcastProjects, broadcastState, convDir, homeDir, TEXT_DIR, convList, convSummary, convertOffice, convs, createConv, fileInfo, loadConvs, newMsg, projects, readMemory, rt, safeJoin, saveConv, saveProjects, saveTimers, uniqueName } = m83;
-import m84 from '../run.js';
-const { API_EFFORTS, remoteModels, testMember } = m84;
-import m85 from '../skills.js';
-const { SKILLS_DIR, broadcastSkills, importSkill, listSkills, saveSkillMeta, skillMeta, writeSkill } = m85;
-import m86 from '../engine.js';
-const { hubRunning, answerRuleHint, anyRunning, answerPlan, cancelItem, decide, escalate, onBossMessage, pendingDecision, pump, reassign, resumeWork, stopConv } = m86;
-import m87 from '../wick-env.js';
-const { startEnvProbe, envNotes, setEnvNote } = m87;
-import m88 from '../wick-cards.js';
-const { allCards, cardLine, recommendTeam, runHealth } = m88;
-import m89 from '../core.js';
-const { DEMO, wick } = m89;
-import m90 from '../wick-guard.js';
-const { findTraps } = m90;
-import m91 from '../wick-trace.js';
-const { providerOf } = m91;
-import m92 from '../wick-team.js';
-const { callTeamTool } = m92;
-import m93 from '../wick-api.js';
-const { spentToday } = m93;
-import m94 from '../library.js';
-const { LIBRARY_DIR, PIN_BUDGET, attachFromLibrary, deleteFromLibrary, libraryFile, listLibrary, setPinned } = m94;
-import m95 from '../build-check.js';
-const { BUILD } = m95;
-import m96 from '../browser.js';
-const { answerAsk, browserState, callTool } = m96;
+import core from '../core.js';
+const { T, broadcast, flushAll, saveSettings, settings, syncLang } = core;
+import roster from '../members.js';
+const { EFFORTS, MODEL_RE, ORDER, PALETTE, PARSERS, RELAY_PARSERS, buildMembers, checkAll, checkChanged, customMembers, members, modelChoices, publicMembers, relays, saveCustomMembers, saveRelays, splitArgs } = roster;
+import convStore from '../convs.js';
+const { convs, rt, safeJoin } = convStore;
+import runner from '../run.js';
+const { API_EFFORTS, remoteModels, testMember } = runner;
+import skillStore from '../skills.js';
+const { SKILLS_DIR, broadcastSkills, saveSkillMeta, skillMeta, writeSkill } = skillStore;
+import engine from '../engine.js';
+const { pump, stopConv } = engine;
 import mcp from '../mcp.js';
 import officeCli from '../office-cli.js';
-import account from '../account.js';
 import * as code from '../code/routes.ts';
 import * as create from '../create/routes.ts';
-import { MIME, sendFile, readBody, readRaw, openPath, previewFile, delConv, providersOf, cloudVersions, sendWebIndex, localHost, PAGE_TOKEN, state } from './shared.ts';
+import { openPath } from './shared.ts';
 
 export async function handle(req: any, res: any, url: URL, json: (o: any, code?: number) => void, body: any, c: any): Promise<any> {
   const done = (o: any, code?: number) => { json(o, code); return true; };
@@ -133,12 +109,12 @@ export async function handle(req: any, res: any, url: URL, json: (o: any, code?:
       case '/api/bot/memory': {
         const id = String(body.member || '');
         if (!members[id]) return done({ error: 'no member' }, 404);
-        m82.setBotRules(id, Array.isArray(body.rules) ? body.rules : String(body.rules || '').split('\n'));
-        return done({ ok: true, ...m82.readBot(id) });
+        roster.setBotRules(id, Array.isArray(body.rules) ? body.rules : String(body.rules || '').split('\n'));
+        return done({ ok: true, ...roster.readBot(id) });
       }
       case '/api/members/delete': {
         const i = customMembers.findIndex((x) => x.id === body.id);
-        if (i >= 0) { customMembers.splice(i, 1); saveCustomMembers(); buildMembers(); checkChanged(); m82.dropBot(String(body.id || '')); }
+        if (i >= 0) { customMembers.splice(i, 1); saveCustomMembers(); buildMembers(); checkChanged(); roster.dropBot(String(body.id || '')); }
         return done({ ok: true });
       }
       // 读出这把 Key 能用的模型。Key 留空时用已保存的（只在地址没换的情况下，免得把 Key 发到别的网站）
@@ -205,10 +181,10 @@ export async function handle(req: any, res: any, url: URL, json: (o: any, code?:
       }
       // 从文件夹导入技能（电脑上已装的，或老板选的文件夹）：整个文件夹连脚本一起复制进技能库
       case '/api/skills/import-dir':
-        return done({ ok: true, ...m85.importSkillDirs(body.dirs, String(body.from || '').slice(0, 40)) });
+        return done({ ok: true, ...skillStore.importSkillDirs(body.dirs, String(body.from || '').slice(0, 40)) });
       // 5.3.0 从链接装技能：先下载到临时文件夹、列出里面的技能（老板勾选后照样走 import-dir）
       case '/api/skills/fetch-url':
-        return m85.fetchSkillUrl(String(body.url || '')).then((r: any) => done({ ok: true, ...r }), (e: any) => done({ error: e.message }, e.status || 502));
+        return skillStore.fetchSkillUrl(String(body.url || '')).then((r: any) => done({ ok: true, ...r }), (e: any) => done({ error: e.message }, e.status || 502));
       case '/api/skills/open': {
         const dir = body.id ? safeJoin(SKILLS_DIR, String(body.id)) : SKILLS_DIR;
         fs.mkdirSync(dir || SKILLS_DIR, { recursive: true });

@@ -1,5 +1,5 @@
 // Hola · 外部消息（5.1，老板 2026-11-07："钉钉和飞书里 ding 我、@我的消息主动发到 Hola"；进来后对话式 + 汇总，简单的直接回）
-// 收：飞书以老板本人身份每分钟搜一次"@我"和"私聊我"（机器人看不到它不在的群）；钉钉 dws 实时推"@我"和"私聊我"，未读 DING 每分钟查一次。
+// 收：飞书定期搜 @我和私聊；钉钉通过长连接推送 @我和私聊。未读 DING 使用独立的短轮询。
 // 整理：新消息攒一小会儿（DING 马上），交给主脑一个 inbox 回合：先给老板一两句汇总，再每条一个标签——
 //   【知会】#n 说明 / 【回复】#n｜直接发｜内容（只限"收到、好的"这类）/ 【回复】#n｜等老板批｜草稿 / 【不用回】#n；要干活的照常 @ 队友（#n）
 // 老板处理：点"发送 / 不用回"，或者在主脑私聊里说"第 13 条就这么回"（主脑写【回复】#13｜直接发｜…）；飞书里跟 Hola 说也一样。
@@ -16,13 +16,14 @@ import officeCli from '../office-cli.js';
 import { spawn } from 'node:child_process';
 import * as lark from './lark.ts';
 import * as dws from './dws.ts';
+import { createDingPoll, DING_POLL_MS } from './ding-poll.ts';
 import * as remind from './remind.ts';
 import { tidy, rangeText, type Link } from './tidy.ts';
 
 const { DATA_DIR, T, broadcast, DEMO } = core;
 const { convs, ensureHub, ensureAssist, update, clip } = convsMod;
 
-export type Item = { id: string; n: number; src: 'feishu' | 'dingtalk'; kind: 'at' | 'dm' | 'ding'; chat: string; chatId: string; chatType: string; fromName: string; fromId: string; text: string; ts: number; msgId: string;
+export type Item = { dingOwner?: string; dingCorp?: string; handledInDing?: boolean; dingUnreadCleared?: boolean; awaitingDingCheck?: boolean; sourceTimeKnown?: boolean; id: string; n: number; src: 'feishu' | 'dingtalk'; kind: 'at' | 'dm' | 'ding'; chat: string; chatId: string; chatType: string; fromName: string; fromId: string; text: string; ts: number; msgId: string;
   status: 'new' | 'sorting' | 'fyi' | 'draft' | 'replied' | 'assigned' | 'skipped' | 'failed'; draft?: string; work?: string; done?: boolean; sent?: string; auto?: boolean; urgent?: boolean; note?: string; shown?: string[];
   media?: { kind: string; id: string; err?: string; node?: boolean; name?: string }; file?: string; conv?: string;
   // 2026-11-24 "不要出现大段的链接"：text 是整理过的（给人看的字），原文在 raw；链接变成按钮 links；shape = 这是哪一种消息
@@ -32,7 +33,8 @@ export type Item = { id: string; n: number; src: 'feishu' | 'dingtalk'; kind: 'a
   // 会议听记：state loading 正在读 / ok 读到了逐字稿 / failed 没读到（err 是原因）；sum = 主脑整理的结论、待办、负责人
   minutes?: { title: string; duration?: string; organizer?: string; id?: string; state?: 'loading' | 'ok' | 'failed'; err?: string; sum?: { conclusions: string[]; todos: string[]; owners: string[] } } };
 const FILE = path.join(DATA_DIR, 'inbox.json');
-type Store = { seq: number; items: Item[]; seen: string[]; cfg: { feishu: boolean; dingtalk: boolean; ding: boolean; autoReply: boolean; feishuSince: number; feishuFrom?: number }; autoLog: number[]; moved?: number };
+type Handled = { kind: 'dm'; chatId: string; ts: number } | { kind: 'quote'; chatId: string; msgId: string } | { kind: 'ding'; msgId: string } | { kind: 'item'; id: string; event?: dws.CalEvent } | { kind:'approval'; taskId:string; instanceId?:string; corpId?:string };
+type Store = { dingReceipts?: Record<string, number>; seq: number; items: Item[]; seen: string[]; cfg: { feishu: boolean; dingtalk: boolean; ding: boolean; autoReply: boolean; feishuSince: number; feishuFrom?: number }; autoLog: number[]; moved?: number };
 let db: Store = { seq: 0, items: [], seen: [], cfg: { feishu: false, dingtalk: false, ding: true, autoReply: true, feishuSince: 0 }, autoLog: [] };
 try { const j = JSON.parse(fs.readFileSync(FILE, 'utf8')); db = { ...db, ...j, cfg: { ...db.cfg, ...(j.cfg || {}) } }; } catch (_) {}
 let saveT: any = null;
@@ -43,17 +45,31 @@ function save() { if (!saveT) saveT = setTimeout(write, 200); }
 function flush() { if (saveT) { clearTimeout(saveT); write(); } }
 core.atExit(flush);
 export const cfg = () => db.cfg;
-export const pending = () => db.items.filter((x) => x.status === 'draft');
+const visibleInboxItem = (x: Item) => !x.handledInDing && !x.awaitingDingCheck && !checkingAtStartup.has(x.id);
+const verifyOnBoot = !DEMO || !!process.env.HOLA_DWS_CLI;
+const checkingAtStartup = new Set<string>(db.cfg.dingtalk && verifyOnBoot ? db.items.filter(it => it.src === 'dingtalk' && actionable(it)).map(it => it.id) : []);
+remind.setInboxCheckPending(id => checkingAtStartup.has(id) || db.items.some(it => it.id === id && it.awaitingDingCheck));
+export const pending = () => db.items.filter((x) => x.status === 'draft' && visibleInboxItem(x));
 export const recent = () => {
   const cutoff = Date.now() - 2 * 3600e3;
-  return db.items
+  return db.items.filter(visibleInboxItem)
     .filter((x) => x.status === 'draft' || x.status === 'failed' || x.status === 'new' || x.status === 'sorting' || (x.status === 'fyi' && x.ts >= cutoff))
     .slice(-8)
     .reverse()
     .map((x) => ({ ...pub(x), conv: boxOf(x).id }));
 };
-const pushItems = () => broadcast({ type: 'inboxItems', items: recent() });
-const pub = (x: Item) => ({ id: x.id, n: x.n, src: x.src, kind: x.kind, chat: x.chat, fromName: x.fromName, text: clip(x.text, 400), ts: x.ts, status: x.status, draft: x.draft || '', sent: x.sent || '', auto: !!x.auto, urgent: !!x.urgent, note: x.note || '',
+// The assistant can show verified arrivals while a model is busy. These rows are
+// display-only and never become an additional chat message, draft or model turn.
+export function dingArrivals() {
+  if (!db.cfg.dingtalk) return [];
+  const rows = db.items.filter(it => it.src === 'dingtalk' && (it.status === 'new' || it.status === 'sorting')
+    && visibleInboxItem(it) && (!it.dingOwner || accountScope(it.dingOwner,it.dingCorp) === subscribedOwner));
+  if (!rows.length) return [];
+  const conv = ensureAssist('dingtalk').id;
+  return rows.map(it => ({id:it.id,n:it.n,conv,fromName:it.fromName,chat:it.chat,text:clip(it.text,400)}));
+}
+const pushItems = () => broadcast({ type: 'inboxItems', items: recent(), dingArrivals: dingArrivals() });
+const pub = (x: Item) => ({ id: x.id, n: x.n, ...(x.handledInDing ? { handledInDing: true } : {}), src: x.src, kind: x.kind, chat: x.chat, fromName: x.fromName, text: clip(x.text, 400), ts: x.ts, status: x.status, draft: x.draft || '', sent: x.sent || '', auto: !!x.auto, urgent: !!x.urgent, note: x.note || '',
   ...(x.file ? { file: fileOf(x) } : x.media ? { media: x.media.err ? 'failed' : 'loading' } : {}),
   ...(x.links && x.links.length ? { links: x.links } : {}), ...(x.shape && x.shape !== 'plain' ? { shape: x.shape } : {}),
   ...(x.meeting ? { meeting: { title: x.meeting.title, start: x.meeting.start, end: x.meeting.end, organizer: x.meeting.organizer || '', mine: x.meeting.mine || '', cancelled: !!x.meeting.cancelled, ...(x.meeting.rem ? { rem: x.meeting.rem } : {}) } } : {}),
@@ -66,18 +82,47 @@ const WHERE = (x: Item) => (x.kind === 'ding' ? 'DING' : x.chatType === 'p2p' ||
 
 // ---------------------------------------------------------------- 收
 function ingest(o: Omit<Item, 'id' | 'n' | 'status'>) {
-  const key = o.src + ':' + (o.msgId || o.text + o.ts);
-  if (db.seen.includes(key)) return;
-  db.seen.push(key);
   const text = String(o.text || '').trim();
   if (!text) return;
+  const oldKey = o.src + ':' + (o.msgId || o.text + o.ts);
+  const key = o.src === 'dingtalk' && o.msgId ? JSON.stringify([o.src, o.dingCorp || '', o.dingOwner || '', o.kind === 'ding' ? 'ding' : 'im', o.chatId, o.msgId]) : oldKey;
+  if (db.seen.includes(key)) return;
+  if (o.src === 'dingtalk' && o.msgId) {
+    const candidates = db.items.filter(x => x.src === o.src && x.msgId === o.msgId && x.kind === o.kind && x.chatId === o.chatId);
+    if (candidates.some(x => x.dingOwner && x.dingOwner === o.dingOwner && (x.dingCorp || '') === (o.dingCorp || ''))) return;
+    // A legacy seen key had no account or conversation. Bind the original item only on a unique,
+    // positive replay from the current account. Retaining the inbox ID also retains its snoozes.
+    const legacy = o.dingOwner && o.sourceTimeKnown !== false ? candidates.filter(x =>
+      !x.dingOwner && (!x.dingCorp || x.dingCorp === o.dingCorp) && x.ts === o.ts && (x.raw || x.text) === text &&
+      (o.kind === 'ding' ? !(x.fromId && o.fromId && x.fromId !== o.fromId) : !!o.chatId && !!o.fromId && x.fromId === o.fromId)) : [];
+    if (legacy.length === 1) {
+      const it = legacy[0];
+      it.dingOwner = o.dingOwner; it.dingCorp = o.dingCorp; it.sourceTimeKnown = true;
+      db.seen.push(key);
+      if (wasHandled(it)) { closeInDing(it); refresh(it); }
+      else if (actionable(it)) { enqueueCheck(it); scheduleFirstChecks(); }
+      save(); flush();
+      return;
+    }
+  }
+  db.seen.push(key);
   const it: Item = { ...o, text, id: 'ib' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), n: ++db.seq, status: 'new' };
   db.items.push(it);
   takeMedia(it);
   clean(it, text);
+  if (it.src === 'dingtalk') {
+    if (wasHandled(it)) { closeInDing(it); save(); flush(); if (it.meeting) void lookMeeting(it).catch(() => {}); return; }
+    // Hold only this item until its first read-only provider check. Save it before the
+    // network call, so a restart cannot turn an unchecked item into an island alert.
+    it.awaitingDingCheck = true;
+    save(); enqueueCheck(it); scheduleFirstChecks();
+  } else announce(it);
+}
+function announce(it: Item) {
+  if (it.handledInDing) return;
   save();
   pushItems();
-  if (it.urgent) {
+  if (it.urgent && !it.dingUnreadCleared) {
     const title = `${SRC(it)} DING · ${it.fromName}`;
     const body = clip(it.text, 120);
     remind.pushAlert({ id: 'ding:' + it.id, kind: 'ding', title, body, conv: boxOf(it).id, at: Date.now(), inboxId: it.id });
@@ -90,8 +135,9 @@ function ingest(o: Omit<Item, 'id' | 'n' | 'status'>) {
   if (it.minutes) jobs.push(fetchMinutes(it));
   // 2026-12-05：这几样还没备好的先不整理（见 preparing）。以前它一到就算"新消息"，逐字稿读到一半刚好轮到整理这一批，
   // 就被当成"没读到逐字稿"整理掉了，读回来以后也不会再整理；图片没下载完、会议邀请没查完日历也一样
-  if (jobs.length) { preparing.add(it.id); Promise.allSettled(jobs).finally(() => { preparing.delete(it.id); soon(it.urgent ? 0 : BATCH_MS()); }); }
-  else soon(it.urgent ? 0 : BATCH_MS());
+  const ready = () => soon(it.urgent ? 0 : BATCH_MS(it.src), it.src);
+  if (jobs.length) { preparing.add(it.id); Promise.allSettled(jobs).finally(() => { preparing.delete(it.id); ready(); }); }
+  else ready();
 }
 // 正在备料的消息（下载图片 / 查日历 / 读逐字稿）：整理时跳过，备好了再整理。只记在内存里：每一样都有超时，一定会结束；
 // 中途关掉 Hola 的，重开后照现有的样子整理（逐字稿那时算没读到）
@@ -116,30 +162,62 @@ function clean(it: Item, orig: string) {
 // 什么时候设：老板在日历里已经接受了（钉钉查得到）；或者主脑整理时判断他会参加（写了【参加】#n）。已经拒绝 / 取消 / 开完了的不设。
 // 提醒走 remind.ts（存 data/reminders.json，重开 Hola 还在）；到点在这个助手里出一条"《会议》10 分钟后开始"，带"入会"按钮。
 const STATUS = (s?: string) => (s === 'accepted' ? '老板已接受' : s === 'declined' ? '老板已拒绝' : s === 'tentative' ? '老板回了"暂定"' : s === 'needsAction' ? '老板还没回应' : '不知道老板去不去');
+function applyCalendar(it: Item, e: dws.CalEvent) {
+  const m = it.meeting!;
+  if (e.organizer) m.organizer = e.organizer;
+  if (e.start && e.end > e.start) { m.start = e.start; m.end = e.end; it.text = `[${T('日程', 'Event')}] ${m.title}（${rangeText(m.start, m.end)}）`; }
+  m.mine = e.mine; m.cancelled = e.cancelled;
+  if (e.join && !(it.links || []).some(l => l.k === 'join')) it.links = [{label:'入会',url:e.join,k:'join'}, ...(it.links || [])].slice(0,3);
+  if (m.rem && (m.cancelled || m.mine === 'declined')) {
+    const source = remind.byId(m.rem.id);
+    if (source && sameMeeting(it,source)) remind.cancelMeetingFromSource(m.rem.id);
+  }
+}
+function finishMeeting(it: Item) {
+  const m = it.meeting!;
+  if (!m.organizer) m.organizer = it.fromName || '';
+  attend(it);
+  if (it.handledInDing && !it.shown?.length) {
+    // Keep the invitation in assistant history, together with its separate meeting reminder.
+    const box = boxOf(it);
+    const msg = convsMod.newMsg(box, 'system', it.text, { reason:'inbox', inbox:[pub(it)] });
+    it.conv = box.id; it.shown = [msg.id];
+    convsMod.saveConv(box, true);
+  } else if (it.handledInDing) refresh(it);
+  save(); flush();
+}
 async function lookMeeting(it: Item) {
-  const m = it.meeting;
-  if (!m) return;
-  if (it.src === 'dingtalk' && m.eventId) {
-    const r = await dws.calendarEvent(m.eventId).catch(() => ({ error: 'error' } as { event?: dws.CalEvent; error?: string }));
-    const e = r.event;
-    if (e) {
-      if (e.organizer) m.organizer = e.organizer;
-      if (e.start && e.end > e.start) { m.start = e.start; m.end = e.end; it.text = `[${T('日程', 'Event')}] ${m.title}（${rangeText(m.start, m.end)}）`; }
-      m.mine = e.mine; m.cancelled = e.cancelled;
-      if (e.join && !(it.links || []).some((l) => l.k === 'join')) it.links = [{ label: '入会', url: e.join, k: 'join' }, ...(it.links || [])].slice(0, 3);
+  if (!it.meeting) return;
+  if (it.src === 'dingtalk' && it.meeting.eventId) {
+    const actor = await dws.me().catch(() => null);
+    if (actor && (!it.dingOwner || actor.id === it.dingOwner) && (!it.dingCorp || actor.corpId === it.dingCorp)) {
+      const profile = actor.corpId ? ['--profile', actor.corpId + ':' + actor.id] : [];
+      const e = (await dws.calendarEvent(it.meeting.eventId,profile).catch(() => ({} as {event?: dws.CalEvent}))).event;
+      if (e) {
+        if (e.cancelled || ['declined','accepted','tentative'].includes(e.mine)) {
+          markHandled([{kind:'item',id:it.id,event:e}], actor.id, actor.corpId); return;
+        }
+        applyCalendar(it,e);
+      }
     }
   }
-  if (!m.organizer) m.organizer = it.fromName || '';
-  // 老板 2026-11-24 让我定：没答复的邀请也照样设提醒（漏掉一场会比多一条提醒麻烦得多）。只有明确拒绝、已取消、已开完的不设（attend 里把关）；
-  // 卡片上照实写着"还没回应"，提醒旁边有"取消"。
-  attend(it);
-  save();
+  finishMeeting(it);
+}
+// Legacy reminders point back to the invitation that created them. Calendar IDs, accounts and
+// platforms are independent; a similar title is only useful when neither invitation has an ID.
+function sameMeeting(it: Item, r: remind.Reminder) {
+  const m = it.meeting, ref = r.meet;
+  const src = ref && db.items.find(x => x.id === ref.item);
+  if (!m || !ref || !src || src.src !== it.src || (src.dingOwner || '') !== (it.dingOwner || '') || (src.dingCorp || '') !== (it.dingCorp || '')) return false;
+  if (src.id !== it.id && it.src === 'dingtalk' && !it.dingOwner) return false;
+  if (m.eventId || ref.eventId) return !!m.eventId && m.eventId === ref.eventId;
+  return src.id === it.id || !!it.chatId && src.chatId === it.chatId && ref.title === m.title && Math.abs(ref.start - m.start) < 60000;
 }
 function attend(it: Item) {
   const m = it.meeting;
   if (!m || m.rem || m.cancelled || m.mine === 'declined' || !m.start || m.end <= Date.now()) return false;
   // 同一场会来了两次邀请（改了一下又发）：还是那一条提醒
-  const old = remind.findMeet((r) => (!!m.eventId && r.meet!.eventId === m.eventId) || (r.meet!.title === m.title && Math.abs(r.meet!.start - m.start) < 60000));
+  const old = remind.findMeet(r => sameMeeting(it,r));
   const all = it.links || [], join = (all.some((l) => l.k === 'join') ? all.filter((l) => l.k === 'join') : all.filter((l) => l.k === 'calendar')).slice(0, 1);
   const r = old || remind.add({ at: m.start - remind.MEET_LEAD, text: T(`会议《${m.title}》${hm(m.start)} 开始`, `Meeting "${m.title}" starts at ${hm(m.start)}`), conv: boxOf(it).id, until: m.end, links: join, meet: { title: m.title, start: m.start, item: it.id, ...(m.eventId ? { eventId: m.eventId } : {}) } });
   m.rem = { id: r.id, at: r.at };
@@ -150,7 +228,7 @@ const hm = (t: number) => { const d = new Date(t), p = (n: number) => String(n).
 remind.onChange((r) => {
   for (const it of db.items) {
     const m = it.meeting;
-    if (!m || !m.rem || m.rem.id !== r.id) continue;
+    if (!m || !m.rem || m.rem.id !== r.id || !sameMeeting(it,r)) continue;
     m.rem = { id: r.id, at: r.at, ...(r.cancelled ? { off: 'cancelled' } : r.done ? { off: r.skipped || 'done' } : {}) };
     if (r.meet && r.meet.start !== m.start && r.until) { m.start = r.meet.start; m.end = r.until; it.text = `[${T('日程', 'Event')}] ${m.title}（${rangeText(m.start, m.end)}）`; }
     refresh(it);
@@ -159,8 +237,11 @@ remind.onChange((r) => {
 // 到点前再看一眼日历：会取消了、老板后来拒绝了就不提；改了时间就跟着改
 remind.setGuard(async (r) => {
   const id = r.meet && r.meet.eventId;
-  if (!id || !db.cfg.dingtalk) return null;
-  const q = await dws.calendarEvent(id);
+  const item = r.meet && db.items.find(x => x.id === r.meet!.item);
+  if (!id || !db.cfg.dingtalk || item?.src !== 'dingtalk' || !sameMeeting(item,r)) return null;
+  const actor = await dws.me().catch(() => null);
+  if (!actor?.id || item.dingOwner && actor.id !== item.dingOwner || item.dingCorp && actor.corpId !== item.dingCorp) return null;
+  const q = await dws.calendarEvent(id, actor.corpId ? ['--profile', actor.corpId + ':' + actor.id] : []);
   if (!q.event) return null;
   if (q.event.cancelled || q.event.mine === 'declined') return 'skip';
   return q.event.start && q.event.end > q.event.start ? { start: q.event.start, end: q.event.end } : null;
@@ -289,15 +370,17 @@ async function fetchMedia(it: Item) {
   } catch (e: any) { it.media.err = clip(String(e.message || e), 200); }
   finally { refresh(it); }
 }
-const BATCH_MS = () => Number(process.env.HOLA_INBOX_BATCH_MS ?? 120000);
-let batchT: any = null, batchAt = 0;
-function soon(ms: number) {
-  const at = Date.now() + ms;
-  if (batchT && batchAt <= at) return;
-  clearTimeout(batchT);
-  batchAt = at;
-  batchT = setTimeout(() => { batchT = null; sortNew(); }, ms);
-  if (batchT.unref) batchT.unref();
+const BATCH_MS = (src: Item['src']) => Number(process.env.HOLA_INBOX_BATCH_MS ?? (src === 'dingtalk' ? 2000 : 120000));
+const batches = new Map<Item['src'], { at:number; timer:NodeJS.Timeout }>();
+function soon(ms: number, only?: Item['src']) {
+  for (const src of only ? [only] : ['dingtalk','feishu'] as const) {
+    const at = Date.now() + ms, old = batches.get(src);
+    if (old && old.at <= at) continue;
+    if (old) clearTimeout(old.timer);
+    const timer = setTimeout(() => { batches.delete(src); sortNew(src); }, ms);
+    timer.unref();
+    batches.set(src,{at,timer});
+  }
 }
 
 // ---------------------------------------------------------------- 整理：交给主脑一个 inbox 回合
@@ -358,18 +441,23 @@ ${bad.map(minutesBlock).join('\n')}
 这${bad.length > 1 ? '几' : ''}条听记的内容你没有读到：在【知会】里照实告诉老板"没读到逐字稿"和原因，可以让他点卡片上的按钮自己看，不要猜会上说了什么，也不要写【纪要】。`;
   return s;
 }
-export function sortNew() {
+export function sortNew(only?: Item['src']) {
   // 钉钉的交给钉钉助手、飞书的交给飞书助手，各整理各的
   for (const src of ['dingtalk', 'feishu'] as const) {
-    const items = db.items.filter((x) => x.status === 'new' && x.src === src && !preparing.has(x.id));
+    if (only && src !== only) continue;
+    const items = db.items.filter((x) => x.status === 'new' && x.src === src && visibleInboxItem(x) && !preparing.has(x.id)
+      && (src !== 'dingtalk' || db.cfg.dingtalk && (!x.dingOwner || subscribedOwner === accountScope(x.dingOwner,x.dingCorp))));
     if (!items.length) continue;
     const box = ensureAssist(src);
     const who = engine.mainBrain(box);
     if (!who) continue;
+    const r = convsMod.rt(box);
+    // Several bursts can arrive while one model turn runs. Keep collecting in
+    // the inbox instead of queuing several nearly identical summaries.
+    if (src === 'dingtalk' && (r.running || r.jobs.some((j:any) => j.reason === 'inbox'))) { soon(2000, src); continue; }
     for (const x of items) x.status = 'sorting';
     save();
     engine.enqueue(box, { type: 'turn', member: who, reason: 'inbox', guide: guide(items), inbox: items.map((x) => x.id) });
-    const r = convsMod.rt(box);
     if (!r.running) engine.pump(box); else convsMod.broadcastState(box);
   }
 }
@@ -383,7 +471,7 @@ export function takeTags(hub: any, msg: any, job: any) {
     // 整理的这一回合没成（出错 / 被停）：这批放回去，过一会儿再整理
     for (const id of job.inbox || []) { const it = db.items.find((x) => x.id === id); if (it && it.status === 'sorting') it.status = 'new'; }
     save();
-    soon(5 * 60000);
+    soon(5 * 60000, hub.channel);
     return;
   }
   if (!msg || msg.status !== 'done') return;
@@ -414,11 +502,10 @@ export function takeTags(hub: any, msg: any, job: any) {
   }).trim() || msg.text;
   TAG.lastIndex = 0;
   // "@名字 … （#13）"：这条交给队友去办了
-  for (const m of String(msg.text).matchAll(/@\S+[^\n]*?[（(]\s*#?\s*(\d+)\s*[)）]/g)) { const it = byN(Number(m[1])); if (it) { touched.add(it); it.work = msg.id; if (it.status !== 'draft') it.status = 'assigned'; } }
+  for (const m of String(msg.text).matchAll(/@\S+[^\n]*?[（(]\s*#?\s*(\d+)\s*[)）]/g)) { const it = byN(Number(m[1])); if (it && !it.handledInDing) { touched.add(it); it.work = msg.id; if (it.status !== 'draft') it.status = 'assigned'; } }
   if (isSort) for (const id of job.inbox || []) { const it = db.items.find((x) => x.id === id); if (it) { touched.add(it); if (it.status === 'sorting') it.status = 'fyi'; } }
   if (!touched.size) return;
-  // 整理的这会儿老板自己已经在钉钉里回了：草稿和"直接发"都不要了
-  if (isSort) for (const it of touched) if (answered(it) && (it.status === 'draft' || sends.some(([x]) => x === it))) { it.status = 'skipped'; it.note = SELF(); }
+  for (const it of touched) if (it.handledInDing) closeInDing(it);
   // 记下显示在哪个对话的哪几条消息里（状态变了要回去改那几条）。消息编号是每个对话自己数的，所以对话也要记
   for (const it of touched) { if (it.conv && it.conv !== hub.id) it.shown = []; it.conv = hub.id; it.shown = [...new Set([...(it.shown || []), msg.id])]; }
   msg.inbox = [...touched].sort((a, b) => a.n - b.n).map(pub);
@@ -433,7 +520,28 @@ export function takeTags(hub: any, msg: any, job: any) {
 
 // ---------------------------------------------------------------- 发（以老板本人的身份）
 const AUTO_MAX = 20; // 一小时最多自动回 20 条，防止哪里出错刷屏
+const dingSending = new Set<string>();
 export async function send(it: Item, text: string, auto?: boolean) {
+  if (it.handledInDing) return;
+  if (it.src !== 'dingtalk') return deliver(it,text,auto);
+  if (dingSending.has(it.id)) return;
+  dingSending.add(it.id);
+  try {
+    // A queued model result or an old window may belong to the previous profile.
+    // Check again at delivery and pin the write to the receiving profile when available.
+    const actor = it.dingOwner ? await dws.me(true).catch(() => null) : null;
+    if (it.handledInDing || it.status === 'skipped' || it.status === 'replied') return;
+    if (auto && (!db.cfg.dingtalk || !it.dingOwner) || it.dingOwner && (!actor || accountScope(actor.id,actor.corpId) !== accountScope(it.dingOwner,it.dingCorp))) {
+      it.status = auto ? 'draft' : 'failed';
+      it.draft = text;
+      it.note = it.dingOwner ? T('未发送，请确认钉钉仍连接收件账号', 'Not sent. Check that the receiving DingTalk account is still connected.')
+        : T('旧消息未记录收件账号，请核对后手动发送', 'This older message has no receiving account recorded. Check it before sending.');
+      refresh(it); flush(); return;
+    }
+    return await deliver(it,text,auto,actor);
+  } finally { dingSending.delete(it.id); }
+}
+async function deliver(it: Item, text: string, auto?: boolean, actor?: dws.DingIdentity | null) {
   if (auto) {
     const now = Date.now();
     db.autoLog = db.autoLog.filter((t) => now - t < 3600e3);
@@ -443,17 +551,20 @@ export async function send(it: Item, text: string, auto?: boolean) {
   let r: any;
   try {
     r = it.src === 'feishu' ? await lark.replyAsUser(it.msgId, text)
-      : await dws.replyAsUser(it.chatType === 'group' && it.kind !== 'ding' ? { group: it.chatId } : { openId: it.fromId }, text);
+      : await dws.replyAsUser(it.chatType === 'group' && it.kind !== 'ding' ? { group: it.chatId } : { openId: it.fromId }, text, actor);
   } catch (e: any) { r = { error: e.message }; }
+  // An external acknowledgement can arrive while a send is in flight. A late error must not re-open a stale draft.
+  if (it.handledInDing && !r?.ok) return;
   if (r && r.ok) { it.status = 'replied'; it.sent = text; it.auto = !!auto; it.note = ''; }
   else { it.status = 'failed'; it.draft = text; it.note = clip(String((r && r.error) || 'error'), 200); }
   refresh(it);
   // 已经发给对方了：马上记下来，免得这会儿被强制关掉、重开后以为没回过又回一遍
   flush();
 }
-function refresh(it: Item) {
+function refresh(it: Item, sendSnapshot = true) {
+  if (it.src === 'dingtalk' && (it.handledInDing || it.dingUnreadCleared || it.status === 'replied' || (it.status === 'skipped' && it.note === SELF()))) remind.resolveInboxAlert(it.id);
   save();
-  pushItems();
+  if (sendSnapshot) pushItems();
   // 没记对话的是 5.7.2 以前的：那时都在主脑私聊里（搬家时会补上）
   const hub = convs.get(it.conv || '') || ensureHub();
   for (const id of it.shown || []) {
@@ -466,7 +577,8 @@ function refresh(it: Item) {
 export async function act(id: string, what: string, text?: string) {
   const it = db.items.find((x) => x.id === id);
   if (!it) return T('找不到这条消息了', 'Message not found');
-  if (what === 'skip') { it.status = 'skipped'; refresh(it); return null; }
+  if (it.handledInDing) return what === 'send' ? T('这条已在钉钉处理', 'Already handled in DingTalk') : null;
+  if (what === 'skip') { it.status = 'skipped'; if (it.src === 'dingtalk') remind.resolveInboxAlert(it.id); refresh(it); return null; }
   if (what === 'draft') {
     // 5.7.4 老板在那一行的框里直接改了回复：记下来。不通知页面重画——他多半正要点"发送"，重画会吞掉那一下点击
     const body = String(text || '').trim();
@@ -545,51 +657,318 @@ const DING_SYSTEM = new Set(['钉钉电话', '通勤助手', '钉钉小秘书', 
 const DING_LOG = /^(?:\[(?:语音|视频)通话\]\s*通话时长|最近通话[:：])/;
 const dingNoise = (name: string, text: string) => DING_SYSTEM.has(name.trim()) || DING_LOG.test(text.trim());
 
-// 老板自己在这个私聊里回了话（钉钉"全部单聊"把老板发的也推过来）：这之前对方发的就算他自己处理了。
-// 还没整理的不再交给主脑，等他批的草稿作废。2026-11-09 老板和鲍宇生聊了半小时，Hola 在旁边出了 8 段汇总、6 条草稿，
-// 大半是"你已经回过了，不用拿主意"；这些草稿后来一直挂着，每次和主脑说话都带进提示词里。
-const ownAt: Record<string, number> = {};
+// Use provider identities and source times. Arrival order and display names do not prove that a message was handled.
 const SELF = () => T('你自己回过了', 'You replied yourself');
-const answered = (it: Item) => it.src === 'dingtalk' && it.chatType === 'p2p' && !!it.chatId && (ownAt[it.chatId] || 0) >= it.ts;
-function bossSpoke(chatId: string, ts: number) {
-  if (!chatId) return;
-  ownAt[chatId] = Math.max(ownAt[chatId] || 0, ts);
-  for (const it of db.items) {
-    if (!answered(it) || (it.status !== 'new' && it.status !== 'draft')) continue;
-    it.status = 'skipped'; it.note = SELF();
-    refresh(it);
+const accountScope = (id: string, corp?: string) => id ? JSON.stringify([corp || '', id]) : '';
+const isBusiness = (it: Item) => it.shape === 'approval' || it.shape === 'meeting' || !!it.meeting;
+const dingHasWork = (it: Item) => isBusiness(it) || !!it.work || ['assigned', 'draft', 'failed'].includes(it.status);
+const receiptKey = (...parts: string[]) => JSON.stringify(parts);
+function remembered(owner: string, ...parts: string[]) { return db.dingReceipts?.[receiptKey(owner, ...parts)] || 0; }
+function remember(owner: string, ts: number, ...parts: string[]) {
+  if (!owner || !ts || parts.some(x => !x)) return false;
+  const k = receiptKey(owner, ...parts), r = db.dingReceipts ||= {};
+  if (r[k] && (ts === 1 || r[k] >= ts)) return false;
+  r[k] = ts === 1 ? Date.now() : ts;
+  // Keep recent evidence for out-of-order delivery even when no inbox item existed yet.
+  // Items still in the inbox also retain their own persisted terminal state and stable source IDs.
+  if (Object.keys(r).length > 4096) {
+    for (const [old] of Object.entries(r).sort((a,b)=>a[1]-b[1]).slice(0,256)) delete r[old];
+  }
+  return true;
+}
+function wasHandled(it: Item) {
+  if (it.src !== 'dingtalk') return false;
+  if (it.handledInDing) return true;
+  const owner = accountScope(it.dingOwner || '', it.dingCorp);
+  if (!owner) return false;
+  if (it.kind === 'dm' && !isBusiness(it) && it.chatId && it.ts > 0 && it.sourceTimeKnown !== false && remembered(owner, 'dm', it.chatId) > it.ts) return true;
+  if (it.kind === 'ding' && it.msgId && remembered(owner, 'ding', it.msgId)) {
+    it.dingUnreadCleared = true;
+    if (!dingHasWork(it)) return true;
+  }
+  if (!isBusiness(it) && it.msgId && it.chatId && remembered(owner, 'message', it.chatId, it.msgId)) return true;
+  if (it.shape === 'approval') {
+    const a = dws.approvalRef(it.links || []);
+    if (!a?.taskId || a.corpId && it.dingCorp && a.corpId !== it.dingCorp) return false;
+    return !!remembered(owner, 'approval', a.taskId, a.instanceId, a.corpId || it.dingCorp || '*');
+  }
+  return false;
+}
+function closeInDing(it: Item, direct = false) {
+  it.handledInDing = true;
+  delete it.awaitingDingCheck;
+  checkingAtStartup.delete(it.id);
+  if (it.status !== 'replied') {
+    it.status = 'skipped'; delete it.draft;
+    it.note = it.kind === 'ding' && !isBusiness(it) ? T('此 DING 已不在未读提醒中', 'This DING is no longer unread') :
+      direct || it.kind === 'dm' && it.shape === 'plain' ? SELF() : T('已在钉钉处理', 'Handled in DingTalk');
   }
 }
-async function onDingEvent(e: any) {
+// Receipts and source items are committed together in inbox.json before island and late model results can observe the transition.
+function markHandled(signals: Handled[], uid: string, corp = '') {
+  if (!signals.length || !uid) return;
+  const owner = accountScope(uid, corp);
+  const changed = new Set<Item>(), byId = new Set<string>(), meetings = new Map<string,dws.CalEvent>();
+  let touched = false;
+  for (const r of signals) {
+    if (r.kind === 'dm') touched = remember(owner, r.ts, 'dm', r.chatId) || touched;
+    if (r.kind === 'quote') touched = remember(owner, 1, 'message', r.chatId, r.msgId) || touched;
+    if (r.kind === 'ding') touched = remember(owner, 1, 'ding', r.msgId) || touched;
+    if (r.kind === 'approval') touched = remember(owner, 1, 'approval', r.taskId, r.instanceId || '*', r.corpId || corp || '*') || touched;
+    if (r.kind === 'item') { byId.add(r.id); if (r.event) meetings.set(r.id,r.event); }
+  }
+  for (const id of byId) {
+    const it = db.items.find(x => x.id === id);
+    if (it?.src !== 'dingtalk' || it.shape !== 'approval' || it.dingOwner && uid !== it.dingOwner || it.dingCorp && corp !== it.dingCorp) continue;
+    const a = dws.approvalRef(it.links || []);
+    if (a?.taskId && a.instanceId) touched = remember(owner,1,'approval',a.taskId,a.instanceId,a.corpId || corp || '*') || touched;
+  }
+  for (const it of db.items) {
+    if (it.src !== 'dingtalk' || it.dingOwner && uid !== it.dingOwner || it.dingCorp && corp !== it.dingCorp) continue;
+    const calendar = meetings.get(it.id);
+    if (it.meeting && calendar) {
+      const before = JSON.stringify([it.meeting,it.links]);
+      applyCalendar(it, calendar);
+      if (before !== JSON.stringify([it.meeting,it.links]) || !it.shown?.length) changed.add(it);
+    }
+    if (it.handledInDing) continue;
+    const unreadGone = it.kind === 'ding' && it.dingOwner === uid && (it.dingCorp || '') === corp && signals.some(r => r.kind === 'ding' && it.msgId === r.msgId);
+    if (unreadGone && !it.dingUnreadCleared) { it.dingUnreadCleared = true; changed.add(it); }
+    const bySource = signals.some(r => r.kind === 'dm' ? it.kind === 'dm' && !isBusiness(it) && it.chatId === r.chatId && it.ts > 0 && it.sourceTimeKnown !== false && r.ts > it.ts :
+      r.kind === 'quote' ? !isBusiness(it) && it.kind !== 'ding' && it.chatId === r.chatId && it.msgId === r.msgId : r.kind === 'ding' && unreadGone && !dingHasWork(it));
+    if (!byId.has(it.id) && !bySource && !wasHandled(it)) continue;
+    if (uid && !it.dingOwner) it.dingOwner = uid;
+    if (corp && !it.dingCorp) it.dingCorp = corp;
+    if (it.msgId) {
+      if (it.kind === 'ding') remember(owner, 1, 'ding', it.msgId);
+      else if (it.chatId) remember(owner, 1, 'message', it.chatId, it.msgId);
+    }
+    if (it.awaitingDingCheck && it.meeting && !calendar) void lookMeeting(it).catch(() => {});
+    closeInDing(it, bySource && it.kind !== 'ding'); changed.add(it);
+  }
+  if (changed.size || touched) { save(); flush(); }
+  for (const it of changed) {
+    if (it.meeting && meetings.has(it.id)) finishMeeting(it);
+    refresh(it,false);
+  }
+  if (changed.size) pushItems();
+}
+function knownMs(v: unknown) {
+  if (typeof v === 'string' && !/^\d+$/.test(v)) { const t = Date.parse(v); return Number.isFinite(t) && t>0 ? t : 0; }
+  const n = Number(v);
+  return Number.isFinite(n) && n > 1e9 && n < 1e14 ? (n > 1e12 ? n : n * 1000) : 0;
+}
+// Pending items are normally checked before their first snapshot. When a read-only provider request stalls,
+// release the item after a short deadline; inconclusive or failed checks must never discard a genuine notice.
+const checkDeadline = Math.max(200, Number(process.env.HOLA_DING_FIRST_CHECK_MS) || 5000);
+const releaseTimers = new Map<string, NodeJS.Timeout>();
+const firstChecks = new Set<string>();
+const imCheckingChats = new Set<string>(), imCheckingItems = new Set<string>();
+function firstImCheck(it: Item) {
+  return it.awaitingDingCheck && it.kind !== 'ding' && !!it.chatId && !isBusiness(it) && !checkingAtStartup.has(it.id);
+}
+let firstTimer: NodeJS.Timeout | null = null, checking = false, rotate = 0;
+function actionable(it: Item) {
+  return !it.handledInDing && (['new','sorting','draft','failed'].includes(it.status) ||
+    it.status === 'fyi' && it.ts >= Date.now()-2*3600e3 || it.kind === 'ding' && it.urgent && !it.dingUnreadCleared && it.status !== 'replied');
+}
+function releaseItem(it: Item) {
+  const t = releaseTimers.get(it.id); if (t) clearTimeout(t); releaseTimers.delete(it.id);
+  const initial = !!it.awaitingDingCheck, startup = checkingAtStartup.delete(it.id);
+  if (initial) delete it.awaitingDingCheck;
+  remind.inboxCheckReleased(it.id);
+  if (it.handledInDing) return;
+  if (initial) announce(it);
+  else if (startup) { pushItems(); if (it.status === 'new') soon(BATCH_MS(it.src),it.src); }
+}
+function enqueueCheck(it: Item) {
+  firstChecks.add(it.id);
+  if (!releaseTimers.has(it.id)) {
+    const timer = setTimeout(() => releaseItem(it), checkDeadline); timer.unref();
+    releaseTimers.set(it.id, timer);
+  }
+}
+function scheduleFirstChecks() {
+  if (firstTimer || !firstChecks.size || !db.cfg.dingtalk) return;
+  firstTimer = setTimeout(() => { firstTimer = null; void syncHandled(false); }, 5);
+  firstTimer.unref();
+}
+function selectBatch(list: Item[]) {
+  const groups = new Set<string>(), out: Item[] = [];
+  for (const it of list) {
+    const key = it.kind === 'ding' ? 'ding' : (it.chatId || it.id);
+    if (!groups.has(key) && groups.size >= 6) continue;
+    groups.add(key); out.push(it);
+    if (out.length >= 40) break;
+  }
+  return out;
+}
+const followMeeting = (it:Item) => it.meeting?.rem && it.meeting.end > Date.now() && (!it.meeting.rem.off || remind.hasMeetingAlert(it.meeting.rem.id));
+async function verifyDingItems(selected: Item[]) {
+  const epoch = dingEpoch;
+  for (const it of selected) firstChecks.delete(it.id);
+  try {
+    const me = await dws.me().catch(() => null);
+    const eligible = selected.filter(it => (!it.handledInDing || followMeeting(it)) && (!it.dingOwner || me?.id === it.dingOwner) && (!it.dingCorp || me?.corpId === it.dingCorp));
+    if (eligible.length && epoch === dingEpoch && db.cfg.dingtalk) {
+      const handled = await dws.findHandled(eligible);
+      if (epoch === dingEpoch && db.cfg.dingtalk) markHandled(handled, me?.id || '', me?.corpId || '');
+    }
+  } catch (_) { /* Offline, missing permissions or an older CLI: leave the item available. */ }
+  finally {
+    for (const it of selected) {
+      if (db.cfg.dingtalk && epoch !== dingEpoch && (it.awaitingDingCheck || checkingAtStartup.has(it.id))) enqueueCheck(it);
+      else releaseItem(it);
+    }
+  }
+}
+async function syncHandled(periodic: boolean) {
   if (!db.cfg.dingtalk) return;
+  const waiting = db.items.filter(it => firstChecks.has(it.id));
+  const queuedIds = new Set(waiting.map(it => it.id));
+  for (const id of firstChecks) if (!queuedIds.has(id)) firstChecks.delete(id);
+  // IM subscribers do not expose an ordering watermark across streams. Always check for a prior
+  // reply, but don't make a new chat wait behind a calendar query or an unrelated slow chat.
+  // Group only items that arrived before the read starts. Later arrivals must get a fresh read.
+  const groups = new Map<string, Item[]>();
+  for (const it of waiting) if (firstImCheck(it) && !imCheckingItems.has(it.id)) {
+    const key = JSON.stringify([it.dingCorp, it.dingOwner, it.chatId]);
+    if (imCheckingChats.has(key)) continue;
+    const group = groups.get(key);
+    if (group) group.push(it); else groups.set(key, [it]);
+  }
+  for (const [key, items] of groups) {
+    if (imCheckingChats.size >= 2) break;
+    imCheckingChats.add(key);
+    for (const it of items) imCheckingItems.add(it.id);
+    void verifyDingItems(items).finally(() => {
+      imCheckingChats.delete(key);
+      for (const it of items) imCheckingItems.delete(it.id);
+      scheduleFirstChecks();
+    });
+  }
+  if (checking) return;
+  const background = (it: Item) => !firstImCheck(it) && !imCheckingItems.has(it.id);
+  const regular = waiting.filter(background);
+  const active = periodic ? db.items.filter(it => it.src === 'dingtalk' && background(it) && (actionable(it) || followMeeting(it))) : [];
+  rotate = active.length ? rotate % active.length : 0;
+  const candidates = [...new Set([...regular, ...active.slice(rotate), ...active.slice(0,rotate)])];
+  const selected = selectBatch(candidates);
+  if (!selected.length) return;
+  if (periodic && active.length) rotate = (rotate + Math.max(1,selected.filter(it => !queuedIds.has(it.id)).length)) % active.length;
+  checking = true;
+  try { await verifyDingItems(selected); }
+  finally { checking = false; scheduleFirstChecks(); }
+}
+let dingEpoch = 0;
+async function onDingEvent(e: any, epoch = dingEpoch) {
+  if (!db.cfg.dingtalk || epoch !== dingEpoch || e.type && e.type !== dws.EVENT_KEYS[e._kind]) return;
   const dm = e._kind === 'all-direct';
-  // "全部单聊"也会推老板自己在私聊里发出去的（2026-11-09 #26"我都准备好了"）：自己发的不算有人找
   const me = await dws.me().catch(() => null);
-  const sid = e.sender_user_id || e.sender_staff_id || e.sender_id || e.senderStaffId || '';
-  if (me && ((me.id && sid && String(sid) === me.id) || (me.name && (e.sender || e.sender_name) === me.name))) {
-    if (dm) bossSpoke(String(e.conversation_id || ''), ms(e.create_time || e.timestamp));
+  const owner = me?.id || '';
+  if (e._subscriberId && me?.id !== e._subscriberId || e._subscriberCorp && me?.corpId !== e._subscriberCorp || me?.corpId && e.corp_id && me.corpId !== e.corp_id) return;
+  if (!db.cfg.dingtalk || epoch !== dingEpoch) return;
+  if (e._kind === 'approval-finished' || e._kind === 'approval-redirected') {
+    const processed = dws.handledApproval(e, me);
+    if (processed) markHandled([processed], owner, me?.corpId || '');
     return;
   }
+  const own = await dws.isOwnMessage(e, me).catch(() => false);
+  if (!db.cfg.dingtalk || epoch !== dingEpoch) return;
+  if (own) {
+    const handled = dws.handledFromMessage(e, own);
+    if (handled) markHandled([handled], owner, me?.corpId || '');
+    return;
+  }
+  if (e._kind === 'sent-by-me') return;
   if (dm && dingNoise(String(e.sender || e.sender_name || ''), String(e.content || ''))) return;
-  ingest({ src: 'dingtalk', kind: dm ? 'dm' : 'at', chat: e.conversation_title || e.conversation_name || e.chat_name || '', chatId: e.conversation_id || '', chatType: dm ? 'p2p' : 'group', fromName: e.sender || e.sender_name || '', fromId: e.sender_open_dingtalk_id || '', text: String(e.content || ''), ts: ms(e.create_time || e.timestamp), msgId: e.message_id || e.event_id || '' });
+  ingest({ src: 'dingtalk', dingOwner: owner, dingCorp: me?.corpId || '', sourceTimeKnown: !!knownMs(e.create_time || e.timestamp), kind: dm ? 'dm' : 'at', chat: e.conversation_title || e.conversation_name || e.chat_name || '', chatId: e.conversation_id || '', chatType: dm ? 'p2p' : 'group', fromName: e.sender || e.sender_name || '', fromId: e.sender_open_dingtalk_id || '', text: String(e.content || ''), ts: ms(e.create_time || e.timestamp), msgId: e.message_id || e.event_id || '' });
 }
-export async function pollDings() {
-  if (!db.cfg.dingtalk || !db.cfg.ding) return;
+let lastUnreadPage: {scope:string; ids:Set<string>} | null = null;
+async function pollDings(current: () => boolean) {
+  if (!db.cfg.dingtalk || !db.cfg.ding) return false;
+  const epoch = dingEpoch;
+  const valid = () => current() && db.cfg.dingtalk && db.cfg.ding && epoch === dingEpoch;
   try {
-    for (const d of await dws.unreadDings()) {
+    const me = await dws.me().catch(() => null), owner = me?.id || '';
+    if (!owner || !valid()) return false;
+    const {items:list, error} = await dws.readUnreadDings(me);
+    if (!valid()) return false;
+    if (error) { lastErr.dingtalk = clip(error,200); return false; }
+    const scope = accountScope(owner, me.corpId), ids = new Set<string>();
+    for (const d of list) {
+      if (!d || typeof d !== 'object') continue;
+      if (typeof d.openDingId === 'string' && d.openDingId) ids.add(d.openDingId);
       const s = d.sender || d.senderInfo || {};
-      ingest({ src: 'dingtalk', kind: 'ding', chat: '', chatId: '', chatType: 'p2p', fromName: (typeof s === 'string' ? s : s.name) || d.senderName || d.creatorName || '', fromId: (typeof s === 'object' && (s.openDingTalkId || s.open_dingtalk_id)) || d.senderOpenDingTalkId || '', text: String(d.content || d.text || ''), ts: ms(d.createTime || d.create_time || d.gmtCreate), msgId: d.openDingId || d.dingId || '', urgent: true });
+      ingest({ src: 'dingtalk', dingOwner: owner, dingCorp: me?.corpId || '', sourceTimeKnown: !!knownMs(d.sendTime || d.createTime || d.create_time || d.gmtCreate), kind: 'ding', chat: '', chatId: '', chatType: 'p2p', fromName: (typeof s === 'string' ? s : s.name) || d.senderNick || d.senderName || d.creatorName || '', fromId: (typeof s === 'object' && (s.openDingTalkId || s.open_dingtalk_id)) || d.senderOpenDingTalkId || '', text: String(d.dingContent || d.content || d.text || ''), ts: ms(d.sendTime || d.createTime || d.create_time || d.gmtCreate), msgId: d.openDingId || d.dingId || '', urgent: true });
+    }
+    const previous = lastUnreadPage;
+    lastUnreadPage = {scope,ids};
+    if (previous?.scope === scope) {
+      // A row falling off the first page may just have been pushed to page two.
+      const missing = [...previous.ids].filter(id => !ids.has(id));
+      if (missing.length) {
+        const unread = await dws.completeUnreadDingIds(me);
+        if (!valid()) return false;
+        if (unread) markHandled(missing.filter(id => !unread.has(id)).map(msgId => ({kind:'ding',msgId})), owner, me.corpId);
+      }
     }
     lastErr.dingtalk = '';
-  } catch (e: any) { lastErr.dingtalk = clip(String(e.message || e), 200); }
+    return true;
+  } catch (e: any) { if (valid()) lastErr.dingtalk = clip(String(e.message || e), 200); return false; }
 }
-let onState = () => {};
+const dingInterval = Number(process.env.HOLA_DING_POLL_MS || process.env.HOLA_INBOX_POLL_MS);
+const dingPoll = createDingPoll(pollDings, Number.isFinite(dingInterval) && dingInterval > 0 ? Math.min(0x7fffffff, Math.max(100, dingInterval)) : DING_POLL_MS);
+const configureDingPoll = () => dingPoll.setEnabled(verifyOnBoot && db.cfg.dingtalk && db.cfg.ding);
+core.atExit(() => dingPoll.setEnabled(false));
+let onState = () => {}, subscribedOwner = '';
+let reconnectCheck: NodeJS.Timeout | null = null;
+function recheckAfterReconnect() {
+  if (reconnectCheck) return;
+  reconnectCheck = setTimeout(() => {
+    reconnectCheck = null;
+    if (!db.cfg.dingtalk) return;
+    for (const it of db.items) if (it.src === 'dingtalk' && actionable(it)) {
+      checkingAtStartup.add(it.id); enqueueCheck(it);
+    }
+    if (firstChecks.size) { pushItems(); scheduleFirstChecks(); }
+  }, 35);
+  reconnectCheck.unref();
+}
+async function checkSubscriber() {
+  if (!db.cfg.dingtalk || !subscribedOwner) return;
+  const epoch = dingEpoch, actor = await dws.me().catch(() => null);
+  if (epoch === dingEpoch && actor?.id && accountScope(actor.id,actor.corpId) !== subscribedOwner) await restartDing();
+}
 export async function restartDing() {
-  dws.stop();
+  const epoch = ++dingEpoch;
+  const hadStreams = Object.keys(dws.streamState()).length > 0;
+  subscribedOwner = ''; lastUnreadPage = null; dws.stop();
+  if (hadStreams || !db.cfg.dingtalk) pushItems();
   if (!db.cfg.dingtalk) return;
   if (!(await dws.findCli())) return;
-  await dws.listen('at-me', onDingEvent, () => onState());
-  await dws.listen('all-direct', onDingEvent, () => onState());
+  const actor = await dws.me().catch(() => null);
+  if (epoch !== dingEpoch || !db.cfg.dingtalk) return;
+  subscribedOwner = actor?.id ? accountScope(actor.id,actor.corpId) : '';
+  if (subscribedOwner) pushItems();
+  if (hadStreams) recheckAfterReconnect();
+  for (const kind of ['at-me','all-direct','sent-by-me','approval-finished','approval-redirected'] as const) {
+    if (!db.cfg.dingtalk || epoch !== dingEpoch) return;
+    let hadConnection = false, lost = false;
+    await dws.listen(kind, e => {
+      if (epoch === dingEpoch && !subscribedOwner && e._subscriberId) {
+        subscribedOwner = accountScope(e._subscriberId,e._subscriberCorp);
+        pushItems();
+      }
+      void onDingEvent(e,epoch).catch(() => {});
+    }, () => {
+      if (epoch !== dingEpoch) return;
+      const ready = dws.streamState()[kind]?.ready;
+      if (ready) { if (lost) recheckAfterReconnect(); hadConnection = true; lost = false; }
+      else if (hadConnection) lost = true;
+      onState();
+    });
+  }
 }
 // 接上了就有"钉钉助手 / 飞书助手"（5.8.0 新用户登录完侧栏里没有"消息"一栏：以前要等第一条外部消息来了才建）。
 // 空的时候页面上说一句这里放什么，所以不另写系统消息（飞书助手里的系统消息会转发到老板的飞书）
@@ -599,8 +978,14 @@ let boxSync = (_drop: boolean) => openBoxes();
 export function setBoxSync(f: (drop: boolean) => void) { boxSync = f; }
 export async function setCfg(o: any) {
   if (typeof o.feishu === 'boolean') { db.cfg.feishu = o.feishu; if (o.feishu) { db.cfg.feishuSince = db.cfg.feishuFrom = Date.now(); feishuMe = null; } }
-  if (typeof o.dingtalk === 'boolean') { db.cfg.dingtalk = o.dingtalk; await restartDing(); officeCli.refreshAlerts(); }
   if (typeof o.ding === 'boolean') db.cfg.ding = o.ding;
+  if (typeof o.dingtalk === 'boolean') {
+    const enable = !db.cfg.dingtalk && o.dingtalk;
+    db.cfg.dingtalk = o.dingtalk;
+    if (enable) recheckAfterReconnect();
+    await restartDing(); officeCli.refreshAlerts();
+  }
+  if (typeof o.dingtalk === 'boolean' || typeof o.ding === 'boolean') configureDingPoll();
   if (typeof o.autoReply === 'boolean') db.cfg.autoReply = o.autoReply;
   save();
   boxSync(true);
@@ -610,7 +995,7 @@ export const resetMe = () => { feishuMe = null; };
 // 交给队友的活做完了（主脑私聊里出了"事项结果"）：带着结果替老板重新起草给对方的回复，等老板批
 function afterReport(hub: any, t: any, rep: any) {
   const origin = t.origin && t.origin.msg;
-  const items = db.items.filter((x) => x.work && x.work === origin && !x.done);
+  const items = db.items.filter((x) => !x.handledInDing && x.work && x.work === origin && !x.done);
   if (!items.length) return;
   for (const x of items) x.done = true;
   save();
@@ -689,19 +1074,37 @@ export function startInbox(stateCb: () => void) {
   if (started) return;
   started = true;
   onState = stateCb;
+  for (const it of db.items) if (it.src === 'dingtalk') {
+    if (!it.shape) clean(it,it.text);
+    if (it.handledInDing || it.dingUnreadCleared || it.status === 'replied') remind.resolveInboxAlert(it.id);
+    if (verifyOnBoot && db.cfg.dingtalk && actionable(it)) { checkingAtStartup.add(it.id); enqueueCheck(it); }
+    else { checkingAtStartup.delete(it.id); delete it.awaitingDingCheck; }
+  }
+  scheduleFirstChecks();
   engine.hubHooks.push(takeTags);
   engine.reportHooks.push(afterReport);
   try { moveOld(); } catch (e: any) { console.error('外部消息搬家失败', e && e.message); }
+  // Older versions could attach different meetings with the same title and time to one reminder.
+  for (const it of db.items) {
+    const r = it.meeting?.rem && remind.byId(it.meeting.rem.id);
+    if (r?.meet?.item && db.items.some(x => x.id === r.meet!.item) && !sameMeeting(it,r)) {
+      delete it.meeting!.rem; attend(it); refresh(it);
+    }
+  }
   boxSync(false); // 以前接上了、还没来过消息的：启动时补上
   officeCli.setAtElsewhere(() => db.cfg.dingtalk);
   if (db.cfg.dingtalk) officeCli.refreshAlerts();
   if (DEMO && !process.env.HOLA_LARK_CLI && !process.env.HOLA_DWS_CLI) return;
   const every = Number(process.env.HOLA_INBOX_POLL_MS) || 60000;
-  setInterval(() => { pollFeishu(); pollDings(); }, every).unref();
-  setTimeout(() => { pollFeishu(); pollDings(); restartDing(); }, Math.min(3000, every)).unref();
+  if (verifyOnBoot && db.cfg.dingtalk) void restartDing().catch(() => {});
+  configureDingPoll();
+  setInterval(() => { pollFeishu(); if (verifyOnBoot) { void checkSubscriber().catch(() => {}); void syncHandled(true); } }, every).unref();
+  setTimeout(() => { pollFeishu(); }, Math.min(3000, every)).unref();
   // 上次关机前已经在整理的，重新整理一遍
   for (const x of db.items) if (x.status === 'sorting') x.status = 'new';
-  soon(5000);
+  for (const src of ['dingtalk','feishu'] as const) {
+    if (db.items.some(x => x.src === src && x.status === 'new' && visibleInboxItem(x))) soon(5000,src);
+  }
   // 以前收到、正文还是 mediaId 那串字的图片：最近 3 天的补下载一次
   setTimeout(() => { for (const x of db.items) if (Date.now() - x.ts < 3 * 86400e3 && takeMedia(x)) fetchMedia(x); }, 8000).unref();
   // 以前收到、正文里还带着大段链接 / mediaId 的：最近 14 天的重新整理一次（只改显示，不重新交给主脑；还没开的会照常看日历设提醒）

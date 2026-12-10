@@ -1,50 +1,36 @@
-// Hola · GET 接口（页面、文件、预览、对话内容、事件推送）（5.0 起从 lib/http.js 拆出来；代码原样搬过来，只把模块写法换成 ES 模块）
+import taskMemory from '../memory/context-inspection.js';
 import searchDb from '../db.js';
 import recall from '../recall.js';
-import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
-import crypto from 'node:crypto';
-import office from '../../office.js';
-import { spawn } from 'node:child_process';
-import m17 from '../core.js';
-const { EN, ATTACH_DIR, DATA_DIR, HIDDEN, IS_WIN, MEMORY_NAME, PORT, PROFILE_FIELDS, ROOT, T, WORKSPACE, avatarFile, broadcast, clients, fileExists, profile, publicProfile, saveProfile, saveSettings, settings, syncLang } = m17;
-import m18 from '../members.js';
-const { EFFORTS, MODEL_RE, ORDER, PALETTE, PARSERS, RELAY_PARSERS, buildMembers, checkAll, checkChanged, customMembers, members, modelChoices, publicMembers, relays, saveCustomMembers, saveRelays, splitArgs } = m18;
-import m19 from '../convs.js';
-const { folderProblem, childrenOf, ensureAllGroup, ensureDm, ensureHub, finishAttachment, broadcastConvList, broadcastProjects, broadcastState, convDir, homeDir, TEXT_DIR, convList, convSummary, convertOffice, convs, createConv, fileInfo, loadConvs, newMsg, projects, readMemory, rt, safeJoin, saveConv, saveProjects, saveTimers, uniqueName } = m19;
-import m20 from '../run.js';
-const { API_EFFORTS, remoteModels, testMember } = m20;
-import m21 from '../skills.js';
-const { SKILLS_DIR, broadcastSkills, importSkill, listSkills, saveSkillMeta, skillMeta, writeSkill } = m21;
-import m22 from '../engine.js';
-const { hubRunning, answerRuleHint, anyRunning, answerPlan, cancelItem, decide, escalate, onBossMessage, pendingDecision, pump, reassign, resumeWork, stopConv } = m22;
-import m23 from '../wick-env.js';
-const { startEnvProbe, envNotes, setEnvNote } = m23;
-import m24 from '../wick-cards.js';
-const { allCards, cardLine, recommendTeam, runHealth } = m24;
-import m25 from '../core.js';
-const { DEMO, wick } = m25;
-import m26 from '../wick-guard.js';
-const { findTraps } = m26;
-import m27 from '../wick-trace.js';
-const { providerOf } = m27;
-import m28 from '../wick-team.js';
-const { callTeamTool } = m28;
-import m29 from '../wick-api.js';
-const { spentToday, spendByDay } = m29;
-import m30 from '../library.js';
-const { LIBRARY_DIR, PIN_BUDGET, attachFromLibrary, deleteFromLibrary, libraryFile, listLibrary, setPinned } = m30;
-import m31 from '../build-check.js';
-const { BUILD } = m31;
-import m32 from '../browser.js';
-const { answerAsk, browserState, callTool } = m32;
+import core from '../core.js';
+const { EN, DATA_DIR, ROOT, WORKSPACE, avatarFile, clients, fileExists, profile, publicProfile, settings } = core;
+import roster from '../members.js';
+const { members, publicMembers } = roster;
+import convStore from '../convs.js';
+const { childrenOf, convDir, convList, convSummary, convs, projects, safeJoin } = convStore;
+import skillStore from '../skills.js';
+const { listSkills } = skillStore;
+import wickEnv from '../wick-env.js';
+const { envNotes } = wickEnv;
+import memberCards from '../wick-cards.js';
+const { allCards, cardLine, recommendTeam } = memberCards;
+import wickApi from '../wick-api.js';
+const { spentToday, spendByDay } = wickApi;
+import library from '../library.js';
+const { LIBRARY_DIR, PIN_BUDGET, libraryFile, listLibrary } = library;
+import buildInfo from '../build-check.js';
+const { BUILD } = buildInfo;
+import browser from '../browser.js';
+const { browserState } = browser;
 import mcp from '../mcp.js';
 import officeCli from '../office-cli.js';
 import account from '../account.js';
 import * as code from '../code/routes.ts';
-import * as create from '../create/routes.ts';
-import { MIME, sendFile, readBody, readRaw, openPath, previewFile, delConv, providersOf, cloudVersions, sendWebIndex, localHost, PAGE_TOKEN, state } from './shared.ts';
+import { dingArrivals } from '../im/inbox.ts';
+import { sendFile, previewFile, providersOf, cloudVersions, state, PAGE_TOKEN } from './shared.ts';
+
+// Hola · GET 接口（页面、文件、预览、对话内容、事件推送）（5.0 起从 lib/http.js 拆出来；代码原样搬过来，只把模块写法换成 ES 模块）
 
 // 处理了就返回 true；不认得的交回去（最后统一回 404）
 export async function handleGet(req: any, res: any, url: URL, json: (o: any, code?: number) => void): Promise<any> {
@@ -58,25 +44,31 @@ export async function handleGet(req: any, res: any, url: URL, json: (o: any, cod
       return sendFile(res, f, false, true);
     }
     if (url.pathname === '/avatar') { const f = avatarFile(); if (!f) { res.writeHead(404); return res.end(); } return sendFile(res, f, false, true); }
-    if (/^\/(logo\.svg|favicon\.png|icon-192\.png|i18n\.js|app\.js|app\.css|mercury\.js)$/.test(url.pathname)) return sendFile(res, path.join(ROOT, 'public', url.pathname.slice(1)), false, true);
+    if (/^\/(logo\.svg|favicon\.png|icon-192\.png|i18n\.js|app\.js|memory-panel\.js|app\.css|mercury\.js)$/.test(url.pathname)) return sendFile(res, path.join(ROOT, 'public', url.pathname.slice(1)), false, true);
     // 界面字体：思源黑体（Noto Sans SC，OFL）裁成常用字，可以缓存
     if (/^\/apps\/[a-z0-9]+\.png$/.test(url.pathname)) return sendFile(res, path.join(ROOT, 'public', url.pathname.slice(1)), false, false, req, 'no-cache');
     if (/^\/fonts\/(HolaSansSC\.woff2|HolaSerif\.woff2|HolaLetterSC\.woff2|OFL\.txt)$/.test(url.pathname)) return sendFile(res, path.join(ROOT, 'public', url.pathname.slice(1)), false, false, req, 'no-cache');
     if (url.pathname === '/api/events') {
       res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' });
-      res.write('data: ' + JSON.stringify({ type: 'init', convs: convList(), tasks: m19.taskList(), members: publicMembers(), settings, profile: publicProfile(), skills: listSkills(), projects, workspace: WORKSPACE, build: BUILD, browser: browserState(), account: account.publicAccount() }) + '\n\n');
+      res.write('data: ' + JSON.stringify({ type: 'init', convs: convList(), tasks: convStore.taskList(), members: publicMembers(), settings, profile: publicProfile(), skills: listSkills(), projects, workspace: WORKSPACE, build: BUILD, browser: browserState(), account: account.publicAccount(), dingArrivals: dingArrivals() }) + '\n\n');
       clients.add(res);
       state.lastClientAt = Date.now();
       const ping = setInterval(() => res.write(': ping\n\n'), 20000);
       req.on('close', () => { clearInterval(ping); clients.delete(res); state.lastClientAt = Date.now(); });
       return true;
     }
+    const taskContext = url.pathname.match(/^\/api\/conv\/([\w-]+)\/context$/);
+    if (taskContext) {
+      const c = convs.get(taskContext[1]);
+      if (c && ['code', 'canvas'].includes(c.kind) && req.headers['x-hola-token'] !== PAGE_TOKEN) return done({ error: 'token' }, 403);
+      return c ? done(taskMemory.inspectContext(c)) : done({ error: 'not found' }, 404);
+    }
     let mt = url.pathname.match(/^\/api\/conv\/([\w-]+)$/);
     if (mt) {
       const c = convs.get(mt[1]);
       if (!c) return done({ error: 'not found' }, 404);
       const kids = c.kind === 'group' || c.kind === 'hub' ? childrenOf(c).sort((a, b) => a.created - b.created).map((x) => ({ ...convSummary(x), ...(x.kind === 'meeting' ? { messages: x.messages } : {}), board: x.board || null })) : null;
-      return done({ ...convSummary(c), messages: c.messages, memory: readMemory(c), rules: c.rules || [], cost: c.cost || 0, board: c.board || null, providers: providersOf(c), ruleHints: c.ruleHints || [], ...(kids ? { children: kids } : {}) });
+      return done({ ...convSummary(c), messages: c.messages, ...convStore.memoryView(c), rules: c.rules || [], cost: c.cost || 0, board: c.board || null, providers: providersOf(c), ruleHints: c.ruleHints || [], ...(kids ? { children: kids } : {}) });
     }
     mt = url.pathname.match(/^\/preview\/([\w-]+)\/(.+)$/);
     if (mt) {
@@ -110,7 +102,7 @@ export async function handleGet(req: any, res: any, url: URL, json: (o: any, cod
     if (url.pathname === '/api/cards') { const out = {}; for (const id of Object.keys(members)) { const c = allCards()[id]; out[id] = { line: cardLine(id, EN()), health: (c && c.health) || null }; } return done({ cards: out }); }
     if (url.pathname === '/api/envnotes') return done({ notes: envNotes() });
     // 5.1 每个 Bot 自己的记忆（规矩和偏好 + 工作记录）
-    if (url.pathname === '/api/bot/memory') { const id = url.searchParams.get('member') || ''; return members[id] ? done(m18.readBot(id)) : done({ error: 'no member' }, 404); }
+    if (url.pathname === '/api/bot/memory') { const id = url.searchParams.get('member') || ''; return members[id] ? done(roster.readBot(id)) : done({ error: 'no member' }, 404); }
     if (url.pathname === '/api/team/recommend') return done(recommendTeam(EN()) || { error: 'no members' });
     if (url.pathname === '/api/cloud/versions') return done(await cloudVersions());
     if (url.pathname === '/api/account') return done(account.publicAccount());
@@ -119,7 +111,7 @@ export async function handleGet(req: any, res: any, url: URL, json: (o: any, cod
     if (url.pathname === '/api/office-cli') return done(officeCli.publicState());
     if (url.pathname === '/api/mcp/import') return done({ servers: mcp.importCandidates() });
     // 电脑上别的 AI 工具（Claude Code、Codex……）已经装好的技能
-    if (url.pathname === '/api/skills/local') return done(m21.localSkills());
+    if (url.pathname === '/api/skills/local') return done(skillStore.localSkills());
     // 长期记忆的索引（本机小模型）：开没开、模型下没下、索引建到哪了
     if (url.pathname === '/api/recall') return done(recall.pub());
     // 搜索所有对话（本机数据库里的索引）；available:false = 这份 HolaBot 用不了数据库，页面就不显示搜索

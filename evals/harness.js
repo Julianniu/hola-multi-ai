@@ -48,7 +48,9 @@ async function startEval(opts = {}) {
   if (opts.custom && opts.custom.length) fs.writeFileSync(path.join(dataDir, 'members.json'), JSON.stringify(opts.custom, null, 2));
   for (const s of opts.seeds || []) seedConv(workspace, s);
 
-  const env = { ...process.env, PORT: String(port), NO_OPEN: '1', HOLA_DATA_DIR: dataDir, HOLA_WORKSPACE: workspace, TEAM_CONFIG: path.join(dir, 'config.json'), ...(opts.env || {}) };
+  // The synthetic Hola profile has no app account. This only selects the local Hola account
+  // mode. The actual provider CLIs still authenticate normally and are never replaced here.
+  const env = { ...process.env, HOLA_CLOUD: 'off', PORT: String(port), NO_OPEN: '1', HOLA_DATA_DIR: dataDir, HOLA_WORKSPACE: workspace, TEAM_CONFIG: path.join(dir, 'config.json'), ...(opts.env || {}) };
   delete env.HOLA_HIDDEN;
   if (opts.fake) env.HOLA_DEMO_FAST = '1';
   const child = spawn(process.execPath, ['server.js', ...(opts.fake ? ['--demo'] : [])], { cwd: opts.root || ROOT, env, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
@@ -93,7 +95,11 @@ async function startEval(opts = {}) {
     await sleep(200);
   }
 
-  const newConv = async () => (await post('conv/new')).id;
+  const newConv = async () => {
+    const r = await post('conv/new');
+    if (r.status !== 200 || typeof r.id !== 'string' || !r.id) throw new Error(`创建评测对话失败 (HTTP ${r.status}) ${r.error || '缺少对话编号'}`);
+    return r.id;
+  };
   const convDir = (id) => path.join(workspace, id);
   async function upload(id, name, data) {
     const r = await fetch(`${url}/api/upload?conv=${id}&name=${encodeURIComponent(name)}`, { method: 'POST', headers: { 'X-Hola': '1' }, body: data });

@@ -224,11 +224,11 @@ export function AiPanel() {
       <BrowserAsks />
       <div className="composer-wrap">
         <div className="composer"><div className="inrow">
-          <textarea id="codeInput" rows={1} value={text} placeholder={running ? t('插嘴发新指令，搭子会立即停下…', 'Send a new instruction to interrupt…') : t(`跟 ${mate ? mate.name : '搭子'} 说…`, `Tell ${mate ? mate.name : 'your teammate'}…`)} aria-label={t('给搭子的话', 'Message')}
+          <textarea id="codeInput" rows={1} value={text} placeholder={running ? t('继续补充这项任务…', 'Add details to this task…') : t(`跟 ${mate ? mate.name : '搭子'} 说…`, `Tell ${mate ? mate.name : 'your teammate'}…`)} aria-label={t('给搭子的话', 'Message')}
             onChange={(e) => { setText(e.target.value); e.target.style.height = 'auto'; e.target.style.height = Math.min(220, e.target.scrollHeight) + 'px'; }}
             onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); go(); } }} />
           {running ? <button className="stop" onClick={() => A.stop()}><Icon id="i-stop" />{t('叫停', 'Stop')}</button> : null}
-          <MercButton className="send" busy={running} disabled={!text.trim() || !mate} onClick={go} aria-label={t('发送', 'Send')} title={running ? t('插嘴并立即执行新指令', 'Interrupt and run new instruction') : t('发送', 'Send')}><Icon id="i-send" /></MercButton>
+          <MercButton className="send" busy={running} disabled={!text.trim() || !mate} onClick={go} aria-label={running ? t('发送补充', 'Send additional details') : t('发送', 'Send')} title={running ? t('发送补充', 'Send additional details') : t('发送', 'Send')}><Icon id="i-send" /></MercButton>
         </div></div>
       </div>
     </section>

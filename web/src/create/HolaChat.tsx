@@ -140,7 +140,7 @@ export function HolaChat() {
               rows={1}
               value={text}
               placeholder={running
-                ? t(`插嘴发新指令，${mainName} 会立即响应…`, `Send a new instruction to interrupt…`)
+                ? t('继续补充这项任务…', 'Add details to this task…')
                 : t(`给 ${mainName} 派创作任务，如「新建一个节点画…」`, `Ask ${mainName} to create or edit nodes…`)}
               aria-label={t(`给 ${mainName} 的话`, 'Message')}
               onChange={(e) => {
@@ -166,8 +166,8 @@ export function HolaChat() {
               className={'cv-send' + (text.trim() ? ' ready' : '')}
               disabled={!text.trim() || !main}
               onClick={go}
-              aria-label={t('发送', 'Send')}
-              title={running ? t('插嘴并立即执行新指令', 'Interrupt and run new instruction') : t('发送', 'Send')}
+              aria-label={running ? t('发送补充', 'Send additional details') : t('发送', 'Send')}
+              title={running ? t('发送补充', 'Send additional details') : t('发送', 'Send')}
             >
               <Icon id="i-send" />
             </button>

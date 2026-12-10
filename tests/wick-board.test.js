@@ -83,7 +83,7 @@ describe('任务板和开工确认', () => {
     assert.ok(!conv.messages.some((m) => m.plan));
   });
 
-  it('干活时老板插话：没开始的验收先撤下，主脑按新要求调整', async () => {
+  it('接力干活时补充要求：原帮手完成工作，主脑仍然验收', async () => {
     const h = await start(HELPER, { HOLA_DEMO_SLOW_WORK: '1500' });
     const id = await h.newConv();
     await h.ask(id, '帮我把推广要点做成表格');
@@ -93,7 +93,9 @@ describe('任务板和开工确认', () => {
     await h.post('send', { conv: id, text: '表格改成按渠道分' });
     const c = await h.waitIdle(id, 30000);
     assert.equal(c.messages.filter((m) => m.from === 'boss').pop().reason, 'insert');
-    assert.deepEqual(said(c), ['claude:main', 'codex:handoff', 'claude:replan'], '帮手做完手上这步，原定的验收撤下，主脑按新要求调整');
+    const handoff = c.messages.find((m) => m.from === 'codex' && m.reason === 'handoff');
+    assert.equal(handoff?.status, 'done', '进行中的接力未被补充打断');
+    assert.ok(c.messages.some((m) => m.from === 'claude' && m.reason === 'review' && m.status === 'done'), '保留主脑验收');
   });
 
   it('改派还没开始的一项、取消正在做的一项', async () => {

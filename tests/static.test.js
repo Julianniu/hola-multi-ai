@@ -12,7 +12,7 @@ const list = (dir, re) => fs.readdirSync(path.join(ROOT, dir)).filter((f) => re.
 
 describe('代码和文件格式', () => {
   it('所有 JS 文件语法正确', () => {
-    for (const f of ['server.js', 'office.js', 'public/i18n.js', 'public/app.js', 'demo/fake-ai.js', ...list('lib', /\.js$/), ...list('tools', /\.js$/), ...list('tests', /\.js$/)]) {
+    for (const f of ['server.js', 'office.js', 'public/i18n.js', 'public/app.js', 'demo/fake-ai.js', ...list('lib', /\.js$/), ...list('lib/memory', /\.js$/), ...list('lib/harness', /\.js$/), 'public/memory-panel.js', ...list('tools', /\.js$/), ...list('tests', /\.js$/)]) {
       execFileSync(process.execPath, ['--check', path.join(ROOT, f)]);
     }
   });
@@ -25,12 +25,16 @@ describe('代码和文件格式', () => {
   });
 
   it('后台按层拆分：每个模块只依赖更底层的模块', () => {
-    const layers = ['core', 'db', 'bert', 'recall-worker', 'recall', 'account', 'office-write', 'members', 'convs', 'library', 'browser', 'mcp', 'office-cli', 'wick-trace', 'wick-guard', 'wick-verify', 'wick-team', 'tools', 'wick-api', 'wick-session', 'wick-env', 'wick-board', 'wick-cards', 'run', 'skills', 'prompts', 'engine', 'build-check', 'http'];
-    assert.deepEqual(list('lib', /\.js$/).map((f) => path.basename(f, '.js')).sort(), [...layers].sort());
+    const layers = ['core', 'db', 'memory/chat-record', 'memory/chatter', 'memory/document', 'memory/repository', 'memory/recall-evidence', 'harness/retry', 'harness/checkpoint', 'bert', 'recall-worker', 'recall', 'account', 'office-write', 'members', 'convs', 'memory/task-context', 'memory/context-inspection', 'library', 'browser', 'mcp', 'office-cli', 'wick-trace', 'wick-guard', 'wick-verify', 'wick-team', 'tools', 'wick-api', 'wick-session', 'wick-env', 'wick-board', 'harness/run-boundary', 'wick-cards', 'run', 'skills', 'prompts', 'engine', 'build-check', 'http'];
+    const modules = ['lib','lib/memory','lib/harness'].flatMap(d => list(d,/\.js$/)).map(f => f.slice(4,-3));
+    assert.deepEqual(modules.sort(), [...layers].sort());
     for (const [i, name] of layers.entries()) {
       const t = read(`lib/${name}.js`).toString('utf8');
-      for (const m of t.matchAll(/require\('\.\/([\w-]+)'\)/g)) {
-        assert.ok(layers.indexOf(m[1]) < i, `${name} 不能依赖上层的 ${m[1]}`);
+      for (const m of t.matchAll(/require\('(\.{1,2}\/[\w./-]+)'\)/g)) {
+        const target = path.posix.normalize(path.posix.join(path.posix.dirname(name),m[1])).replace(/\.js$/,'');
+        if (layers.includes(target)) assert.ok(layers.indexOf(target) < i, `${name} 不能依赖上层的 ${target}`);
+        else assert.ok(target === '../office' || ({ engine:'team/index.ts', http:'server/index.ts', 'build-check':'../tools/release-files' })[name] === target,
+          `${name} 引入了没有声明层级的模块 ${target}`);
       }
     }
     assert.match(read('server.js').toString('utf8'), /require\('\.\/lib\/http'\)/);
@@ -38,9 +42,9 @@ describe('代码和文件格式', () => {
 
   it('5.0 新模块（lib/code、lib/create，TypeScript）也只依赖更底层的模块，而且能直接跑（不用编译）', () => {
     // 新模块整体排在 engine 和 http 之间：可以用 engine 以下的所有老模块；自己内部也按顺序
-    const below = ['core', 'db', 'bert', 'recall-worker', 'recall', 'account', 'office-write', 'members', 'convs', 'library', 'browser', 'mcp', 'office-cli', 'wick-trace', 'wick-guard', 'wick-verify', 'wick-team', 'tools', 'wick-api', 'wick-session', 'wick-env', 'wick-board', 'wick-cards', 'run', 'skills', 'prompts', 'engine', 'build-check', '../office'];
+    const below = ['memory/chat-record', 'memory/context-inspection', 'memory/task-context', 'harness/retry', 'harness/checkpoint', 'harness/run-boundary', 'core', 'db', 'bert', 'recall-worker', 'recall', 'account', 'office-write', 'members', 'convs', 'library', 'browser', 'mcp', 'office-cli', 'wick-trace', 'wick-guard', 'wick-verify', 'wick-team', 'tools', 'wick-api', 'wick-session', 'wick-env', 'wick-board', 'wick-cards', 'run', 'skills', 'prompts', 'engine', 'build-check', '../office'];
     const TEAM = ['team/dispatch', 'team/flow', 'team/hub', 'team/memory', 'team/turn', 'team/resume', 'team/index'];
-    const order = ['code/diff', 'code/projects', 'code/snap', 'code/term', 'code/approve', 'code/agent', 'code/routes', 'create/store', 'create/providers', 'create/vendors', 'create/cli', 'create/jobs', 'create/chat', 'create/routes', 'im/lark', 'im/dws', 'im/tidy', 'im/remind', 'im/inbox', 'im/groups', 'im/bridge', 'im/mail', 'im/cards', 'im/routines', 'im/skilllink', 'im/handover', 'im/routes', 'ai/platforms', 'ai/connect', 'ai/routes', 'server/shared', 'server/get', 'server/uploads', 'server/post-chat', 'server/post-tools', 'server/post-team', 'server/index'];
+    const order = ['code/diff', 'code/projects', 'code/snap', 'code/term', 'code/approve', 'code/agent', 'code/routes', 'create/store', 'create/providers', 'create/vendors', 'create/cli', 'create/jobs', 'create/chat', 'create/routes', 'im/lark', 'im/dws', 'im/ding-poll', 'im/tidy', 'im/remind', 'im/inbox', 'im/groups', 'im/bridge', 'im/mail', 'im/cards', 'im/routines', 'im/skilllink', 'im/handover', 'im/routes', 'ai/platforms', 'ai/connect', 'ai/routes', 'server/shared', 'server/get', 'server/uploads', 'server/post-chat', 'server/post-tools', 'server/post-team', 'server/index'];
     const have = ['code', 'create', 'im', 'ai', 'server', 'team'].flatMap((d) => (fs.existsSync(path.join(ROOT, 'lib', d)) ? list('lib/' + d, /\.ts$/) : [])).map((f) => f.replace(/^lib\//, '').replace(/\.ts$/, ''));
     for (const f of have) assert.ok(order.includes(f) || TEAM.includes(f), `${f} 还没排进分层顺序`);
     for (const f of have) {

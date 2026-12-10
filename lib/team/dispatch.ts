@@ -1,47 +1,20 @@
 // Hola · 干活引擎：点名、排活、开工确认、团队工具（5.0 起从 lib/engine.js 拆出来；代码原样搬过来，只把模块写法换成 ES 模块）
-import fs from 'node:fs';
-import path from 'node:path';
-import crypto from 'node:crypto';
-import m201 from '../core.js';
-const { ATTACH_DIR, EN, MEMORY_NAME, T, broadcast, settings, wick } = m201;
-import m202 from '../members.js';
-const { cloneMember, enabledIds, findBase, isHelper, killTree, members } = m202;
-import m203 from '../convs.js';
-const { TEXT_DIR, activeIds, addProc, childrenOf, clearDraft, broadcastConvList, broadcastState, clip, convDir, convSummary, convertOffice, convs, createConv, ensureAllGroup, ensureHub, fileInfo, listFiles, memTemplate, nameOf, newMsg, readMemory, rt, saveConv, sys, update, imageNoteRel, textVersionRel } = m203;
-import m204 from '../library.js';
-const { attachFromLibrary } = m204;
-import m205 from '../browser.js';
-const { revokeConv, setPlanAllow } = m205;
-import m206 from '../mcp.js';
-const { revokeMcpConv } = m206;
-import m207 from '../wick-cards.js';
-const { recordTurn, recordKind, recordReview, recordCheck } = m207;
-import m208 from '../wick-env.js';
-const { learnFromTurn } = m208;
-import m209 from '../wick-team.js';
-const { setTeamHandler, revokeTeamConv } = m209;
-import m210 from '../wick-cards.js';
-const { cardLine } = m210;
-import m211 from '../wick-board.js';
-const { board, boardReset, boardAdd, boardItem, boardSet, boardLog, openItems } = m211;
-import m212 from '../run.js';
-const { runMember } = m212;
-import m213 from '../skills.js';
-const { broadcastSkills, listSkills, noteSkillUse, parseSkill, syncSkillsTo, writeSkill } = m213;
-import m214 from '../prompts.js';
-const { TAG_NEED, TAG_STANCE, TAG_REVIEW, agentPrompt, extractOptions, fullPromptMeta, loginHint, msgLine, promptParts, sessionPrompt, transcript, describePrompt } = m214;
-import wickSession from '../wick-session.js';
-import m215 from '../wick-trace.js';
-const { traceStart, traceEnd } = m215;
-import m216 from '../wick-verify.js';
-const { checkDelivery } = m216;
-import m217 from '../tools.js';
-const { canAct } = m217;
-import m218 from '../wick-api.js';
-const { overBudget } = m218;
+import core from '../core.js';
+const { EN, T, broadcast, settings } = core;
+import roster from '../members.js';
+const { enabledIds, isHelper, members } = roster;
+import convStore from '../convs.js';
+const { hasForegroundWork, activeIds, broadcastConvList, broadcastState, clip, convs, nameOf, newMsg, rt, saveConv, sys, update } = convStore;
+import browser from '../browser.js';
+const { setPlanAllow } = browser;
+import teamTools from '../wick-team.js';
+const { setTeamHandler } = teamTools;
+import memberCards from '../wick-cards.js';
+const { cardLine } = memberCards;
+import taskBoard from '../wick-board.js';
+const { board, boardReset, boardAdd, boardLog, openItems } = taskBoard;
 import { decide, pendingDecision, pump } from './flow.ts';
-import { dmMessage, groupMessage, hubPlanGo, liveMeeting, meetFromHub } from './hub.ts';
-import { interruptConv } from './turn.ts';
+import { dmMessage, groupMessage, hubPlanGo, liveMeeting, meetFromHub, forwardToActiveWork } from './hub.ts';
 
 // ---------------------------------------------------------------- 点名与调度
 
@@ -111,29 +84,47 @@ export function titleOf(c, job) {
   return '';
 }
 
-// mode：'discuss' = 老板点了"开会讨论"；不点名、也没开会时，由主脑一个人直接回答
-// extra：这条老板消息上另外要带的东西（引用 quote，5.7.4）
-export function onBossMessage(c, text, attachments, mode, extra?, forcedInterrupted?) {
+function recordSupplement(c, text, attachments, extra?) {
+  const last = c.messages.findLast(convStore.localInstruction);
+  return newMsg(c, 'boss', text, { ...(extra || {}), attachments, reason: 'insert', supplementOf: last && (last.supplementOf || last.id) });
+}
+
+// 执行中的补充作为老板消息保存，直接交给下一项排好的工作；没有下一项才安排负责人跟进。
+export function supplement(c, text, attachments, extra?, target?) {
+  const r = rt(c);
+  const msg = recordSupplement(c, text, attachments, extra);
+  broadcastConvList();
+  if (r.running && ['initial', 'discuss', 'conclusion'].includes(r.phase)) return msg;
+  const pending = r.jobs.some((q) => q.type === 'discuss' || (q.type === 'turn' && !['routine', 'inbox'].includes(q.reason)));
+  if (!pending) {
+    const active = openItems(c).find((it) => it.status === 'running');
+    const delegated = c.kind === 'task' || ['review', 'fix', 'handoff'].includes(active?.reason);
+    const member = target || (delegated && !doMode(c) ? mainBrain(c) : active?.member) || c.peer || mainBrain(c);
+    const reason = delegated ? 'replan' : c.kind === 'dm' || active?.reason === 'mention' ? 'mention' : c.kind === 'group' ? 'route' : 'main';
+    if (member) enqueue(c, { type: 'turn', member, reason, supplementFollowup: true });
+  }
+  if (!r.running) pump(c); else broadcastState(c);
+  return msg;
+}
+
+export function onBossMessage(c, text, attachments, mode, extra?) {
   if (c.kind === 'dm') return dmMessage(c, text, attachments, extra);
-  // 群：5.1 起直接发 = 干活（在群里交给负责人）；点"开会讨论"、写 @大家，或者有一场会还没开完，才走开会
-  if (c.kind === 'group' && !(doMode(c) && mode !== 'discuss' && !mentionsIn(text, null).all && !liveMeeting(c))) return groupMessage(c, text, attachments, undefined, extra);
+  // 先找正在进行的会议：补充进同一场会，和原议题使用同一份记录。
+  if (c.kind === 'group' && (liveMeeting(c) || !doMode(c) || mode === 'discuss' || mentionsIn(text, null).all)) return groupMessage(c, text, attachments, mode, extra);
   const pending = pendingDecision(c);
   const plan = pendingPlan(c);
   const { ids, all } = mentionsIn(text, null);
-  // 有一条结论在等老板拍板时，没 @ 人的回复就当作拍板
-  const isDecision = !!(pending && text && !ids.length && !all);
-  // 有一份分工方案在等老板开工时，没 @ 人的回复就当作"方案要改"
+  const isDecision = !!(pending && text && !ids.length && !all && mode !== 'discuss');
   const isPlanChange = !!(!isDecision && plan && text && !ids.length && !all && mode !== 'discuss');
   const r = rt(c);
-  // 大家正在按方案接力干活（handoff / review / fix），老板插话（没 @ 人）：当作要求变了，立即停下旧活、由主脑调整分工
-  const delegatedWorking = r.running && !['initial', 'discuss', 'conclusion'].includes(r.phase) && openItems(c).some((x) => x.status === 'running' && ['handoff', 'review', 'fix'].includes(x.reason));
-  const isInsert = !!(!isDecision && !isPlanChange && delegatedWorking && !(c.kind === 'group' && doMode(c)) && text && !ids.length && !all && mode !== 'discuss' && wick('replan'));
-  // 6.0 老板插嘴打断：AI 正在思考、回答或讨论时，立即停下当前回合，马上跟随老板的新指令
-  const ir = !isDecision && !isPlanChange && (r.running || r.jobs.length) ? interruptConv(c) : { interrupted: false, wasPhase: '' };
-  const interrupted = !!(forcedInterrupted || ir.interrupted);
-  const wasMeeting = ['initial', 'discuss', 'conclusion'].includes(ir.wasPhase);
-  const intr = interrupted ? { interrupted: true } : {};
-  newMsg(c, 'boss', text, { attachments, ...(extra || {}), ...(isDecision ? { reason: 'decision' } : isPlanChange ? { reason: 'planchange' } : isInsert ? { reason: 'insert' } : {}) });
+  const busy = hasForegroundWork(c);
+  const plain = !pending && !plan && mode !== 'discuss' && !all && !ids.length;
+  const quotedWork = extra?.quote?.task || extra?.quote?.meeting;
+  if (c.kind === 'hub' && ((plain && !busy) || (quotedWork && mode !== 'discuss' && !all && !ids.length)) &&
+      forwardToActiveWork(c, text, attachments, extra)) return;
+  if (plain && busy) { supplement(c, text, attachments, extra); return; }
+  if (busy && !pending && !plan) recordSupplement(c, text, attachments, extra);
+  else newMsg(c, 'boss', text, { attachments, ...(extra || {}), ...(isDecision ? { reason: 'decision' } : isPlanChange ? { reason: 'planchange' } : {}) });
   if (['新对话', 'New chat', '新建', 'New'].includes(c.title) && !c.kind && text) {
     c.title = text.replace(/@\S+/g, '').replace(/\s+/g, ' ').trim().slice(0, EN() ? 40 : 20) || T('新对话', 'New chat');
     saveConv(c);
@@ -150,36 +141,34 @@ export function onBossMessage(c, text, attachments, mode, extra?, forcedInterrup
   if (plan) { plan.plan.status = isPlanChange ? 'changed' : 'dropped'; update(c, plan); setPlan(c, null); }
   if (!ids.length && !activeIds(c).length) { sys(c, T('这次没有可以干活的队友：要么都没勾选参与，要么不在线。在输入框下方的"参与"里选几位，或者点右上角的光点看原因。', 'No teammate can take this: none are selected, or none are online. Pick some under "Working" below the input box, or click the lights at the top right to see why.')); return; }
 
-  r.redos = 0;
+  if (!busy) r.redos = 0;
   if (isPlanChange) {
     // 方案还没开工，老板说要改：写方案的那位按老板的意见改（改完要再派活，会再出一张开工确认）
     const writer = activeIds(c).includes(plan.from) && members[plan.from] && members[plan.from].online ? plan.from : mainBrain(c);
     if (writer) enqueue(c, { type: 'turn', member: writer, reason: 'replan', of: plan.id });
-  } else if (isInsert) {
-    // 正在按方案接力干活时老板插话：当前这步和未开始的接力已停下，主脑马上按新要求调整
-    setPlan(c, null);
-    const main = mainBrain(c);
-    if (main) enqueue(c, { type: 'turn', member: main, reason: 'replan', ...intr }, true);
   } else if (ids.length && !all) {
     // 点了名：按 @ 的先后顺序依次来
     if (!openItems(c).length) boardReset(c, text);
-    ids.forEach((id, i) => enqueue(c, { type: 'turn', member: id, reason: 'mention', after: ids.slice(0, i), ...intr }));
-    r.hops = 0;
-  } else if (all || mode === 'discuss' || (wasMeeting && c.kind !== 'hub')) {
-    // 老板发起开会（或打断了正在开的会，马上按新指令重开讨论）
+    ids.forEach((id, i) => {
+      if (!busy || !r.jobs.some((q) => q.type === 'turn' && q.member === id && !q.supplementFollowup))
+        enqueue(c, { type: 'turn', member: id, reason: 'mention', after: ids.slice(0, i) });
+    });
+    if (!busy) r.hops = 0;
+  } else if (all || mode === 'discuss') {
+    // 老板明确发起开会
     if (!openItems(c).length) boardReset(c, text);
-    enqueue(c, { type: 'discuss', ...intr });
-    r.hops = 0;
+    enqueue(c, { type: 'discuss' });
+    if (!busy) r.hops = 0;
   } else if (c.kind === 'group' && doMode(c)) {
     // 群里直接发：Hola 判断这件事归谁，交给一个负责人（自己几句话能答完就自己答）
     if (!openItems(c).length) boardReset(c, text);
     const who = dispatcherOf(c);
-    if (who) enqueue(c, { type: 'turn', member: who, reason: 'route', ...intr });
-    r.hops = 0;
+    if (who) enqueue(c, { type: 'turn', member: who, reason: 'route' });
+    if (!busy) r.hops = 0;
   } else {
     if (!openItems(c).length) boardReset(c, text);
-    enqueue(c, { type: 'turn', member: mainBrain(c), reason: 'main', ...intr });
-    r.hops = 0;
+    enqueue(c, { type: 'turn', member: mainBrain(c), reason: 'main' });
+    if (!busy) r.hops = 0;
   }
   if (!r.running) pump(c); else broadcastState(c);
 }
@@ -196,6 +185,7 @@ export const planApproved = (c) => { const p = planOf(c); return !!(p && p.statu
 export function pendingPlan(c) {
   for (let i = c.messages.length - 1; i >= 0; i--) {
     const m = c.messages[i];
+    if (m.forwardedTo) continue;
     if (m.from === 'boss') return null;
     if (m.plan) return m.plan.status === 'proposed' ? m : null;
   }

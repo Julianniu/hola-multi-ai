@@ -158,7 +158,7 @@ describe('聊天模式', () => {
     assert.ok(after.messages.find((m) => m.reason === 'conclusion').decided === 'B');
   });
 
-  it('（先确认模式）干活时在主脑私聊插话：主脑判断是改在办的事，把话转进那个事项重新安排；无关的话照常回答', async () => {
+  it('（先确认模式）主脑将进行中的补充转给当前事项，正在执行的接力保留', async () => {
     const h = await start(CONFIRM, { HOLA_DEMO_SLOW_WORK: '2500' });
     const { hub } = await h.post('hub');
     const { conv: c0 } = await h.ask(hub, '帮我把推广要点做成表格');
@@ -171,8 +171,10 @@ describe('聊天模式', () => {
     const ans = conv.messages.find((m) => m.replanned);
     assert.equal(ans.replanned.conv, task.id);
     assert.doesNotMatch(ans.text, /改计划/, '标签不给老板看');
-    const t = await until(h, task.id, (c) => c.messages.some((m) => m.reason === 'replan'));
+    const t = await h.waitIdle(task.id);
     assert.ok(t.messages.some((m) => m.from === 'boss' && m.reason === 'insert' && /两列/.test(m.text)));
+    assert.ok(t.messages.some((m) => m.reason === 'handoff' && m.status === 'done'), '转给子任务的补充不会中断已开始的接力');
+    assert.ok(!t.messages.some((m) => m.interrupted));
   });
 
   it('（先确认模式）在主脑私聊点停止：在办的事项一起停下', async () => {

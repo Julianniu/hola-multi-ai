@@ -1,45 +1,21 @@
 // Hola · 干活引擎：自动记忆、规矩候选、存为技能、标签（5.0 起从 lib/engine.js 拆出来；代码原样搬过来，只把模块写法换成 ES 模块）
-import fs from 'node:fs';
 import path from 'node:path';
-import crypto from 'node:crypto';
-import m201 from '../core.js';
-const { ATTACH_DIR, EN, MEMORY_NAME, T, broadcast, settings, wick } = m201;
-import m202 from '../members.js';
-const { cloneMember, enabledIds, findBase, isHelper, killTree, members } = m202;
-import m203 from '../convs.js';
-const { TEXT_DIR, activeIds, addProc, childrenOf, clearDraft, broadcastConvList, broadcastState, clip, convDir, convSummary, convertOffice, convs, createConv, ensureAllGroup, ensureHub, fileInfo, listFiles, memTemplate, nameOf, newMsg, readMemory, rt, saveConv, sys, update, imageNoteRel, textVersionRel } = m203;
-import m204 from '../library.js';
-const { attachFromLibrary } = m204;
-import m205 from '../browser.js';
-const { revokeConv, setPlanAllow } = m205;
-import m206 from '../mcp.js';
-const { revokeMcpConv } = m206;
-import m207 from '../wick-cards.js';
-const { recordTurn, recordKind, recordReview, recordCheck } = m207;
-import m208 from '../wick-env.js';
-const { learnFromTurn } = m208;
-import m209 from '../wick-team.js';
-const { setTeamHandler, revokeTeamConv } = m209;
-import m210 from '../wick-cards.js';
-const { cardLine } = m210;
-import m211 from '../wick-board.js';
-const { board, boardReset, boardAdd, boardItem, boardSet, boardLog, openItems } = m211;
-import m212 from '../run.js';
-const { runMember } = m212;
-import m213 from '../skills.js';
-const { broadcastSkills, listSkills, noteSkillUse, parseSkill, syncSkillsTo, writeSkill } = m213;
-import m214 from '../prompts.js';
-const { leanList, TAG_NEED, TAG_STANCE, TAG_REVIEW, agentPrompt, extractOptions, fullPromptMeta, loginHint, msgLine, promptParts, sessionPrompt, transcript, describePrompt } = m214;
-import wickSession from '../wick-session.js';
-import m215 from '../wick-trace.js';
-const { traceStart, traceEnd } = m215;
-import m216 from '../wick-verify.js';
-const { checkDelivery } = m216;
-import m217 from '../tools.js';
-const { canAct } = m217;
-import m218 from '../wick-api.js';
-const { overBudget } = m218;
+import core from '../core.js';
+import roster from '../members.js';
+const { isHelper, members } = roster;
+import convStore from '../convs.js';
+const { activeIds, broadcastState, clip, convs, memTemplate, nameOf, newMsg, readMemory, rt, saveConv, sys, update } = convStore;
+import runner from '../run.js';
+import skills from '../skills.js';
+import prompts from '../prompts.js';
 
+const { EN, T, broadcast, settings, wick } = core;
+
+const { runMember } = runner;
+
+const { broadcastSkills, listSkills, parseSkill, writeSkill } = skills;
+
+const { leanList, TAG_NEED, TAG_STANCE, msgLine, transcript } = prompts;
 
 // ---------------------------------------------------------------- 自动记忆
 
@@ -47,15 +23,18 @@ export function seqOf(m) { return Number(String(m.id).split('-')[1]) || 0; }
 
 export function newSinceMemory(c) {
   const mark = c.memMark || 0;
-  const all = c.messages.filter((m) => seqOf(m) > mark && m.reason !== 'memory' && m.reason !== 'skill' && m.reason !== 'describe' && m.status !== 'running' &&
-    (m.from === 'boss' || (members[m.from] && m.status === 'done')));
-  // 按需读上下文：寒暄、"好的 / 收到"和对它们的简短回复不拿去整理记忆（聊天模式）
-  return (c.kind && wick('leanContext') ? leanList(all) : all).slice(-60);
+  const batch = [];
+  for (const m of c.messages) {
+    if (seqOf(m) <= mark || ['memory', 'skill', 'describe'].includes(m.reason)) continue;
+    if (m.status === 'running') break; // It may acquire text later; a checkpoint must not jump over it.
+    if (m.from === 'boss' || (members[m.from] && m.status === 'done')) batch.push(m);
+  }
+  return (c.kind && wick('leanContext') ? leanList(batch) : batch).slice(0, 60);
 }
 
 export function needsMemory(c) {
   const fresh = newSinceMemory(c);
-  return fresh.some((m) => m.from !== 'boss') && activeIds(c).length > 0;
+  return (fresh.length === 60 || fresh.some((m) => m.from !== 'boss')) && activeIds(c).length > 0;
 }
 export function memoryOn(c) { return settings.autoMemory !== false && c.kind !== 'task' && c.kind !== 'meeting' && c.kind !== 'canvas'; }
 
@@ -108,7 +87,7 @@ export function keeperOf(c) {
   return (act.includes(pref) && pref) || act[0];
 }
 
-export function memoryPrompt(c, fresh) {
+export function memoryPrompt(c, fresh, memory = readMemory(c)) {
   const lines = fresh.map((m) => {
     const files = [...(m.attachments || []), ...(m.files || [])].map((f) => f.path);
     return msgLine(m) + (files.length && !msgLine(m).includes('（') ? `\n（文件：${files.join('，')}）` : '');
@@ -155,7 +134,7 @@ ${wick('ruleHints') ? `
 没有就不写这一段。只写老板明确要求以后都这样做的；一次性的要求、你自己的推断都不要写。
 ` : ''}
 【当前记忆】
-${readMemory(c) || memTemplate()}
+${memory || memTemplate()}
 
 【新增对话】
 ${lines}`;
@@ -190,7 +169,8 @@ export function answerRuleHint(c, text, add) {
 export async function updateMemory(c, myGen, quiet?) {
   const r = rt(c);
   const fresh = newSinceMemory(c);
-  const lastSeq = Math.max(...c.messages.map(seqOf));
+  if (!fresh.length) return;
+  const lastSeq = seqOf(fresh[fresh.length - 1]);
   const keeperId = quiet ? keeperOf(c) : (() => { const pref = settings.conclusionBy, act = activeIds(c); return (act.includes(pref) && pref) || act[0]; })();
   if (!keeperId) return;
   const m = members[keeperId];
@@ -198,40 +178,51 @@ export async function updateMemory(c, myGen, quiet?) {
   const msg = newMsg(c, m.id, '', { status: 'running', startedAt: Date.now(), reason: 'memory', ...(quiet ? { quiet: true } : {}) });
   if (!quiet) r.working.add(m.id);
   broadcastState(c);
-  const res = await runMember(c, m, memoryPrompt(c, fresh), msg, []);
+  let base, res;
+  try {
+    base = convStore.memorySnapshot(c);
+    res = await runMember(c, m, memoryPrompt(c, fresh, base.memory), msg, []);
+  } catch (e) { res = { code: -1, err: e.message }; }
   if (myGen !== r.gen) return;
   if (!quiet) r.working.delete(m.id);
   msg.endedAt = Date.now();
   const out = res.text || '';
   const body = out.match(/<<<\s*记忆\s*\n([\s\S]*?)\n?\s*记忆\s*>>>/);
   const change = (out.match(/【本次变化】\s*(.+)/) || [])[1];
-  if (/【无需更新】/.test(out) && !body) {
-    msg.text = T('这一轮没有需要长期记住的新内容。', 'Nothing new worth remembering this round.');
-    msg.status = 'done';
-    msg.memoryChanged = false;
-  } else if (body && body[1].trim().length > 20) {
-    const file = path.join(convDir(c), MEMORY_NAME);
-    try {
-      const hist = path.join(convDir(c), '.hola', 'memory-history');
-      fs.mkdirSync(hist, { recursive: true });
-      const old = readMemory(c);
-      if (old) fs.writeFileSync(path.join(hist, `${new Date().toISOString().replace(/[:.]/g, '-')}.md`), old);
-      fs.writeFileSync(file, body[1].trim() + '\n');
-      msg.text = change ? change.trim() : T('已更新对话记忆。', 'Conversation memory updated.');
+  let published;
+  try {
+    if (base && convStore.memorySnapshot(c).memoryRevision !== base.memoryRevision) {
+      msg.memoryConflict = true;
+    } else if (res.code === 0 && /【无需更新】/.test(out) && !body) {
+      msg.text = T('这一轮没有需要长期记住的新内容。', 'Nothing new worth remembering this round.');
       msg.status = 'done';
-      msg.memoryChanged = true;
-    } catch (e) {
-      msg.text = T('写入对话记忆失败：', 'Failed to write memory: ') + e.message;
+      msg.memoryChanged = false;
+    } else if (res.code === 0 && body && body[1].trim().length > 20) {
+      const result = convStore.writeMemory(c, body[1].trim() + '\n', { expectedRevision: base.memoryRevision, actor: 'summary' });
+      if (result.conflict) msg.memoryConflict = true;
+      else {
+        msg.text = change ? change.trim() : T('已整理对话记忆。', 'Conversation memory reviewed.');
+        msg.status = 'done';
+        msg.memoryChanged = result.changed;
+        if (result.changed) published = { memory: result.memory, memoryRevision: result.memoryRevision };
+      }
+    } else {
+      msg.text = T('整理记忆没成功，下一轮会再试。', "Couldn't update memory, will retry next round.") + (res.err ? '\n' + clip(res.err, 300) : '');
       msg.status = 'error';
     }
-  } else {
-    msg.text = T('整理记忆没成功，下一轮会再试。', "Couldn't update memory, will retry next round.") + (res.err ? '\n' + clip(res.err, 300) : '');
+  } catch (e) {
+    msg.text = T('写入对话记忆失败：', 'Failed to write memory: ') + e.message;
     msg.status = 'error';
   }
-  if (msg.status !== 'error') c.memMark = lastSeq;
-  noteRuleHints(c, out);
+  if (msg.memoryConflict) {
+    msg.status = 'done'; msg.memoryChanged = false;
+    msg.text = T('整理期间记忆已有新版本，保留了新版本。', 'A newer memory version was kept.');
+  } else if (msg.status === 'done') {
+    c.memMark = Math.max(c.memMark || 0, lastSeq);
+    noteRuleHints(c, out);
+  }
   update(c, msg);
-  if (msg.memoryChanged) broadcast({ type: 'memory', conv: c.id, memory: readMemory(c) });
+  if (published) broadcast({ type: 'memory', conv: c.id, ...published });
   broadcastState(c);
 }
 
@@ -336,14 +327,14 @@ export function noteBot(c, m, msg, job) {
     TAG_MEMO.lastIndex = 0;
     const got = [];
     msg.text = String(msg.text).replace(TAG_MEMO, (_x, t) => { got.push(String(t).replace(/[*_`]+/g, '').trim()); return ''; }).trim() || msg.text;
-    for (const t of got) { try { m202.addBotRule(m.id, t); } catch (_) {} }
+    for (const t of got) { try { roster.addBotRule(m.id, t); } catch (_) {} }
     if (got.length) { msg.memos = got; changed = true; }
   }
   TAG_MEMO.lastIndex = 0;
   if (['main', 'mention', 'handoff', 'route', 'decided', 'fix', 'replan'].includes(job.reason) && (job.reason !== 'main' || (msg.files || []).length) && c.kind !== 'meeting') {
     const what = clip(String(job.title || job.task || c.title || '').replace(/\s+/g, ' ').trim(), 40);
     const files = (msg.files || []).slice(0, 3).map((f) => path.basename(f.path)).join('、');
-    if (what || files) { try { m202.addBotLog(m.id, `「${what || T('一件事', 'a task')}」${files ? T('，交了 ', ', delivered ') + files : ''}`); } catch (_) {} }
+    if (what || files) { try { roster.addBotLog(m.id, `「${what || T('一件事', 'a task')}」${files ? T('，交了 ', ', delivered ') + files : ''}`); } catch (_) {} }
   }
   if (changed) update(c, msg);
 }

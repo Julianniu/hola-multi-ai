@@ -1,49 +1,25 @@
 // Hola · 资料库、团队工具、外部工具（MCP）、内置浏览器、叫停、个人资料、规矩、记忆的 POST（5.0 起从 lib/http.js 拆出来；代码原样搬过来，只把模块写法换成 ES 模块）
-import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
-import crypto from 'node:crypto';
-import office from '../../office.js';
 import recall from '../recall.js';
-import { spawn } from 'node:child_process';
-import m65 from '../core.js';
-const { EN, ATTACH_DIR, DATA_DIR, HIDDEN, IS_WIN, MEMORY_NAME, PORT, PROFILE_FIELDS, ROOT, T, WORKSPACE, avatarFile, broadcast, clients, fileExists, profile, publicProfile, saveProfile, saveSettings, settings, syncLang } = m65;
-import m66 from '../members.js';
-const { EFFORTS, MODEL_RE, ORDER, PALETTE, PARSERS, RELAY_PARSERS, buildMembers, checkAll, checkChanged, customMembers, members, modelChoices, publicMembers, relays, saveCustomMembers, saveRelays, splitArgs } = m66;
-import m67 from '../convs.js';
-const { folderProblem, childrenOf, ensureAllGroup, ensureDm, ensureHub, finishAttachment, broadcastConvList, broadcastProjects, broadcastState, convDir, homeDir, TEXT_DIR, convList, convSummary, convertOffice, convs, createConv, fileInfo, loadConvs, newMsg, projects, readMemory, rt, safeJoin, saveConv, saveProjects, saveTimers, uniqueName } = m67;
-import m68 from '../run.js';
-const { API_EFFORTS, remoteModels, testMember } = m68;
-import m69 from '../skills.js';
-const { SKILLS_DIR, broadcastSkills, importSkill, listSkills, saveSkillMeta, skillMeta, writeSkill } = m69;
-import m70 from '../engine.js';
-const { hubRunning, answerRuleHint, anyRunning, answerPlan, cancelItem, decide, escalate, onBossMessage, pendingDecision, pump, reassign, resumeWork, stopConv } = m70;
-import m71 from '../wick-env.js';
-const { startEnvProbe, envNotes, setEnvNote } = m71;
-import m72 from '../wick-cards.js';
-const { allCards, cardLine, recommendTeam, runHealth } = m72;
-import m73 from '../core.js';
-const { DEMO, wick } = m73;
-import m74 from '../wick-guard.js';
-const { findTraps } = m74;
-import m75 from '../wick-trace.js';
-const { providerOf } = m75;
-import m76 from '../wick-team.js';
-const { callTeamTool } = m76;
-import m77 from '../wick-api.js';
-const { spentToday } = m77;
-import m78 from '../library.js';
-const { LIBRARY_DIR, PIN_BUDGET, attachFromLibrary, deleteFromLibrary, libraryFile, listLibrary, setPinned } = m78;
-import m79 from '../build-check.js';
-const { BUILD } = m79;
-import m80 from '../browser.js';
-const { answerAsk, browserState, callTool } = m80;
+import core from '../core.js';
+const { DATA_DIR, PROFILE_FIELDS, T, WORKSPACE, broadcast, profile, publicProfile, saveProfile } = core;
+import roster from '../members.js';
+const { members } = roster;
+import convStore from '../convs.js';
+const { broadcastState, convDir, safeJoin, saveConv } = convStore;
+import engine from '../engine.js';
+const { answerRuleHint, stopConv } = engine;
+import teamTools from '../wick-team.js';
+const { callTeamTool } = teamTools;
+import library from '../library.js';
+const { LIBRARY_DIR, attachFromLibrary, deleteFromLibrary, setPinned } = library;
+import browser from '../browser.js';
+const { answerAsk, callTool } = browser;
 import mcp from '../mcp.js';
 import officeCli from '../office-cli.js';
-import account from '../account.js';
 import * as code from '../code/routes.ts';
-import * as create from '../create/routes.ts';
-import { MIME, sendFile, readBody, readRaw, openPath, revealPath, openWith, chooseApp, appOk, previewFile, delConv, providersOf, cloudVersions, sendWebIndex, localHost, PAGE_TOKEN, state } from './shared.ts';
+import { openPath, revealPath, openWith, chooseApp, appOk, state } from './shared.ts';
 
 export async function handle(req: any, res: any, url: URL, json: (o: any, code?: number) => void, body: any, c: any): Promise<any> {
   const done = (o: any, code?: number) => { json(o, code); return true; };
@@ -132,15 +108,21 @@ export async function handle(req: any, res: any, url: URL, json: (o: any, code?:
         const err = answerRuleHint(c, String(body.text || ''), !!body.add);
         return err ? json({ error: err }, 400) : json({ ok: true, rules: c.rules || [], hints: c.ruleHints || [] });
       }
-      case '/api/memory':
-        if (c && typeof body.text === 'string') {
-          const hist = path.join(convDir(c), '.hola', 'memory-history');
-          fs.mkdirSync(hist, { recursive: true });
-          const old = readMemory(c);
-          if (old && old !== body.text) fs.writeFileSync(path.join(hist, `${new Date().toISOString().replace(/[:.]/g, '-')}-老板修改前.md`), old);
-          fs.writeFileSync(path.join(convDir(c), MEMORY_NAME), body.text);
+      case '/api/memory': {
+        if (!c) return done({ error: 'no conv' }, 404);
+        if (typeof body.text !== 'string') return done({ ok: true, ...convStore.memorySnapshot(c) });
+        if (body.expectedRevision !== undefined && typeof body.expectedRevision !== 'string') return done({ error: 'invalid revision' }, 400);
+        const result = convStore.writeMemory(c, body.text, { actor: 'user', expectedRevision: body.expectedRevision });
+        const { memory, memoryRevision } = result;
+        if (result.conflict) return done({ error: T('记忆已被更新，你的修改尚未保存。', 'Memory changed. Your edits have not been saved.'), code: 'memory_conflict', memory, memoryRevision }, 409);
+        if (result.changed) {
+          // A manual revision is authoritative as of the visible history. Do not replay that old backlog into the edit.
+          c.memMark = c.seq;
+          saveConv(c, true);
+          broadcast({ type: 'memory', conv: c.id, memory, memoryRevision });
         }
-        return done({ ok: true, memory: c ? readMemory(c) : '' });
+        return done({ ok: true, memory, memoryRevision });
+      }
       case '/api/open':
         if (body.library) { fs.mkdirSync(LIBRARY_DIR, { recursive: true }); openPath(LIBRARY_DIR); return done({ ok: true }); }
         {

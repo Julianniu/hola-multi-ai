@@ -60,6 +60,7 @@ export function ChatSide({ modes }: { modes: ReactNode }) {
   const convs = useChat((s) => s.convs);
   const cur = useChat((s) => s.cur);
   const profile = useChat((s) => s.profile);
+  const arrivals = useChat(s => s.dingArrivals);
   const members = useStore((s) => s.members);
   const [menu, setMenu] = useState<'' | 'plus' | 'me'>('');
   const [mailOpen, setMailOpen] = useState(false);
@@ -133,7 +134,7 @@ export function ChatSide({ modes }: { modes: ReactNode }) {
       onClick={() => go(() => A.openConv(c.id))} onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) A.openConv(c.id); }}>
       <span className="av appav prism-appav"><img src={'/apps/' + c.channel + '.png'} alt="" aria-hidden="true" /></span>
       <span className="cm">
-        <span className="cl"><span className="t">{assistName(c.channel)}</span><span className={'prism-sdot' + ((c.waiting || 0) > 0 ? ' amber' : unread(c) ? ' ok' : '')} aria-hidden="true" /></span>
+        <span className="cl"><span className="t">{assistName(c.channel)}</span><span className={'prism-sdot' + ((c.waiting || 0) > 0 ? ' amber' : unread(c) || arrivals.some(x => x.conv === c.id) ? ' ok' : '')} aria-hidden="true" /></span>
       </span>
     </div>
   );
@@ -347,6 +348,19 @@ const WIDTHS = ['normal', 'wide', 'full'];
 let lastClickAt = 0;
 try { document.addEventListener('pointerdown', (e) => { const t = e.target as Element; if (!(t && t.closest && t.closest('.composer'))) lastClickAt = performance.now(); }, true); } catch (_) {}
 
+function DingArrivals({conv}: {conv:string}) {
+  const rows = useChat(s => s.dingArrivals).filter(x => x.conv === conv);
+  const en = useStore(s => s.settings.uiLang === 'en');
+  if (!rows.length) return null;
+  return <section id="dingArrivals" className="ding-arrivals" aria-live="polite" aria-label={en ? 'Incoming DingTalk messages' : '钉钉新消息'}>
+    <b>{en ? 'Received · awaiting summary' : '已收到 · 待整理'} ({rows.length})</b>
+    <ul>{rows.map(x => <li data-arrival={x.id} key={x.id}>
+      <strong data-raw>{x.fromName || (en ? 'DingTalk' : '钉钉')}{x.chat ? ' · '+x.chat : ''}</strong>
+      <span data-raw>{x.text}</span>
+    </li>)}</ul>
+  </section>;
+}
+
 export function ChatMain() {
   // 5.1 群里直接发 = 干活，要开会就点这个按钮（派活方式选"先确认"时，群里直接发还是开会，按钮照旧不显示）
   const groupMeet = useStore((s) => (s.settings || {}).workMode) !== 'confirm';
@@ -401,9 +415,14 @@ export function ChatMain() {
   const cv: Json | null = conv || (cs ? cs : null);
   const k = cv && cv.kind;
   useEffect(() => { document.body.dataset.kind = k || ''; return () => { document.body.dataset.kind = ''; }; }, [k]);
-  const running = !!(cs && cs.running);
-  // 6.0 PRISM：极简纯净输入提示 + 主脑顶栏零球体干扰（AI 思考中支持随时插嘴切到新指令）
-  let title = cv ? cv.title : 'Hola', ph = running ? '插嘴发新指令，AI 会立即停下并跟随…' : '输入消息…', head: ReactNode = null;
+  // 群中会议和主脑派出的事项在子对话运行，叫停作用于当前对话及其子任务。
+  const activeChildren = (k === 'group' || k === 'hub'
+    ? [...C().kids.values()].filter((child) => child.parent === cur && child.running).length : 0)
+    + (k === 'hub' ? cs?.activeMeetings || 0 : 0);
+  const running = !!cs?.running || activeChildren > 0;
+  const stopTitle = tz(activeChildren ? '叫停本对话和其中正在进行的工作' : '叫停');
+  let title = cv ? cv.title : 'Hola', ph = running ? '继续补充这项任务…' : '输入消息…', head: ReactNode = null;
+  if (k === 'hub' && activeChildren > 1 && !quote) ph = '有多项任务正在进行，可引用要补充的任务…';
   if (k === 'hub' && cv!.channel) { title = assistName(cv!.channel); head = <span className="av appav prism-appav"><img src={'/apps/' + cv!.channel + '.png'} alt="" aria-hidden="true" /></span>; }
   else if (k === 'hub') { title = mainName(); head = null; }
   else if (k === 'dm') { const m = member(cv!.peer); title = m.name; head = <Av id={cv!.peer} size={24} busy={busyOf(cv!.peer)} />; }
@@ -442,6 +461,7 @@ export function ChatMain() {
 
       <div className="scroll" id="scroll"><div className="feed" id="feed" onClick={(e) => onFeedClick(e.nativeEvent, hooks)} onContextMenu={(e) => onFeedMenu(e.nativeEvent)} onBlur={(e) => onFeedBlur(e.nativeEvent)} /></div>
       <LibHost />
+      {!lib && cur && cv?.channel === 'dingtalk' && <DingArrivals conv={cur} />}
       <AsksHost />
 
       <div className="composer-wrap">
@@ -481,9 +501,9 @@ export function ChatMain() {
               </div>
             </div>
             <div className="prism-comp-right">
-              <button className={'stop' + (running ? ' show' : '')} id="stopBtn" title={tz('叫停')} onClick={A.stop}><Ic id="i-stop" /><T>叫停</T></button>
+              <button className={'stop' + (running ? ' show' : '')} id="stopBtn" title={stopTitle} aria-label={stopTitle} onClick={A.stop}><Ic id="i-stop" /><T>叫停</T></button>
               <button className="meet" id="meetBtn" disabled={!canSend} hidden={k === 'dm' || (k === 'group' && !groupMeet)} title={tz(k === 'hub' ? '拉群讨论' : '开会讨论')} data-tip={tz(k === 'hub' ? '拉群讨论' : '开会讨论')} aria-label={tz('开会讨论')} onClick={() => doSend('discuss')}><Ic id="i-meet" /></button>
-              <SendButton disabled={!canSend} title={tz(running ? '插嘴并立即执行新指令' : '发送')} onClick={() => doSend()} />
+              <SendButton disabled={!canSend} title={tz(running ? '发送补充' : '发送')} onClick={() => doSend()} />
             </div>
           </div>
         </div>
@@ -497,7 +517,7 @@ export function ChatMain() {
 function SendButton({ disabled, title, onClick }: { disabled: boolean; title: string; onClick: () => void }) {
   const ref = useRef<HTMLButtonElement>(null);
   useEffect(() => { const M = (window as any).Merc; if (ref.current && M && M.button) M.button(ref.current); }, []);
-  return <button ref={ref} className="send mb" id="sendBtn" aria-label={tz('发送')} title={title} disabled={disabled} onClick={onClick}><Ic id="i-send" /></button>;
+  return <button ref={ref} className="send mb" id="sendBtn" aria-label={title} title={title} disabled={disabled} onClick={onClick}><Ic id="i-send" /></button>;
 }
 
 // @ 谁：输入 @ 之后弹出队友名单，上下键选、回车 / Tab 选中

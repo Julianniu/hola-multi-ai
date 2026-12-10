@@ -1,46 +1,19 @@
 // Hola · 网页接口的公用工具（5.0 起从 lib/http.js 拆出来；代码原样搬过来，只把模块写法换成 ES 模块）
-import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import office from '../../office.js';
 import { spawn, execFile } from 'node:child_process';
-import m1 from '../core.js';
-const { EN, ATTACH_DIR, DATA_DIR, HIDDEN, IS_WIN, MEMORY_NAME, PORT, PROFILE_FIELDS, ROOT, T, WORKSPACE, avatarFile, broadcast, clients, fileExists, profile, publicProfile, saveProfile, saveSettings, settings, syncLang } = m1;
-import m2 from '../members.js';
-const { EFFORTS, MODEL_RE, ORDER, PALETTE, PARSERS, RELAY_PARSERS, buildMembers, checkAll, checkChanged, customMembers, members, modelChoices, publicMembers, relays, saveCustomMembers, saveRelays, splitArgs } = m2;
-import m3 from '../convs.js';
-const { folderProblem, childrenOf, ensureAllGroup, ensureDm, ensureHub, finishAttachment, broadcastConvList, broadcastProjects, broadcastState, convDir, homeDir, TEXT_DIR, convList, convSummary, convertOffice, convs, createConv, fileInfo, loadConvs, newMsg, projects, readMemory, rt, safeJoin, saveConv, saveProjects, saveTimers, uniqueName } = m3;
-import m4 from '../run.js';
-const { API_EFFORTS, remoteModels, testMember } = m4;
-import m5 from '../skills.js';
-const { SKILLS_DIR, broadcastSkills, importSkill, listSkills, saveSkillMeta, skillMeta, writeSkill } = m5;
-import m6 from '../engine.js';
-const { hubRunning, answerRuleHint, anyRunning, answerPlan, cancelItem, decide, escalate, onBossMessage, pendingDecision, pump, reassign, resumeWork, stopConv } = m6;
-import m7 from '../wick-env.js';
-const { startEnvProbe, envNotes, setEnvNote } = m7;
-import m8 from '../wick-cards.js';
-const { allCards, cardLine, recommendTeam, runHealth } = m8;
-import m9 from '../core.js';
-const { DEMO, wick } = m9;
-import m10 from '../wick-guard.js';
-const { findTraps } = m10;
-import m11 from '../wick-trace.js';
-const { providerOf } = m11;
-import m12 from '../wick-team.js';
-const { callTeamTool } = m12;
-import m13 from '../wick-api.js';
-const { spentToday } = m13;
-import m14 from '../library.js';
-const { LIBRARY_DIR, PIN_BUDGET, attachFromLibrary, deleteFromLibrary, libraryFile, listLibrary, setPinned } = m14;
-import m15 from '../build-check.js';
-const { BUILD } = m15;
-import m16 from '../browser.js';
-const { answerAsk, browserState, callTool } = m16;
-import mcp from '../mcp.js';
-import account from '../account.js';
-import * as code from '../code/routes.ts';
-import * as create from '../create/routes.ts';
+import core from '../core.js';
+const { IS_WIN, ROOT, T, DEMO } = core;
+import roster from '../members.js';
+const { members } = roster;
+import convStore from '../convs.js';
+const { homeDir, TEXT_DIR, convs, saveTimers } = convStore;
+import engine from '../engine.js';
+const { stopConv } = engine;
+import wickTrace from '../wick-trace.js';
+const { providerOf } = wickTrace;
 
 // HolaBot 云端（hola-ai.app）上的版本和更新记录：设置里的"更新记录"、更新后的"这次更新了什么"用。由后台去取（页面不直接连外网），缓存 10 分钟；演示模式和 HOLA_CLOUD=off 不连网
 const CLOUD_SITE = process.env.HOLA_CLOUD || 'https://hola-ai.app';
@@ -69,7 +42,7 @@ export function delConv(c) {
   clearTimeout(saveTimers.get(c.id));
   saveTimers.delete(c.id);
   const rm = (p) => fs.rmSync(p, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
-  if (c.folder) for (const x of ['.hola', MEMORY_NAME, TEXT_DIR]) rm(path.join(c.folder, x));
+  if (convStore.cleanupLegacyMemory(c)) for (const x of ['.hola', TEXT_DIR]) rm(path.join(c.folder, x));
   rm(homeDir(c));
   convs.delete(c.id);
 }
@@ -203,8 +176,6 @@ export function sendWebIndex(res) {
   res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
   res.end(html);
 }
-
-
 
 // 数据去向：这个对话的内容发给过哪些服务商（谁在这个对话里干过活）
 export function providersOf(c) {

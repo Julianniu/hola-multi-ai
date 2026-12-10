@@ -1,47 +1,24 @@
 // Hola · 对话与干活的 POST（账号、建对话、群、文件夹、项目、发送、开会、开工、任务板、拍板）（5.0 起从 lib/http.js 拆出来；代码原样搬过来，只把模块写法换成 ES 模块）
-import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import office from '../../office.js';
-import { spawn } from 'node:child_process';
-import m49 from '../core.js';
-const { EN, ATTACH_DIR, DATA_DIR, HIDDEN, IS_WIN, MEMORY_NAME, PORT, PROFILE_FIELDS, ROOT, T, WORKSPACE, avatarFile, broadcast, clients, fileExists, profile, publicProfile, saveProfile, saveSettings, settings, syncLang } = m49;
-import m50 from '../members.js';
-const { EFFORTS, MODEL_RE, ORDER, PALETTE, PARSERS, RELAY_PARSERS, buildMembers, checkAll, checkChanged, customMembers, members, modelChoices, publicMembers, relays, saveCustomMembers, saveRelays, splitArgs } = m50;
-import m51 from '../convs.js';
-const { folderProblem, childrenOf, ensureAllGroup, ensureDm, ensureHub, finishAttachment, broadcastConvList, broadcastProjects, broadcastState, convDir, homeDir, TEXT_DIR, convList, convSummary, convertOffice, convs, createConv, fileInfo, loadConvs, newMsg, projects, readMemory, rt, safeJoin, saveConv, saveProjects, saveTimers, uniqueName } = m51;
-import m52 from '../run.js';
-const { API_EFFORTS, remoteModels, testMember } = m52;
-import m53 from '../skills.js';
-const { SKILLS_DIR, broadcastSkills, importSkill, listSkills, saveSkillMeta, skillMeta, writeSkill } = m53;
-import m54 from '../engine.js';
-const { hubRunning, answerRuleHint, anyRunning, answerPlan, cancelItem, decide, escalate, onBossMessage, pendingDecision, pump, reassign, resumeWork, stopConv } = m54;
-import m55 from '../wick-env.js';
-const { startEnvProbe, envNotes, setEnvNote } = m55;
-import m56 from '../wick-cards.js';
-const { allCards, cardLine, recommendTeam, runHealth } = m56;
-import m57 from '../core.js';
-const { DEMO, wick } = m57;
-import m58 from '../wick-guard.js';
-const { findTraps } = m58;
-import m59 from '../wick-trace.js';
-const { providerOf } = m59;
-import m60 from '../wick-team.js';
-const { callTeamTool } = m60;
-import m61 from '../wick-api.js';
-const { spentToday } = m61;
-import m62 from '../library.js';
-const { LIBRARY_DIR, PIN_BUDGET, attachFromLibrary, deleteFromLibrary, libraryFile, listLibrary, setPinned } = m62;
-import m63 from '../build-check.js';
-const { BUILD } = m63;
-import m64 from '../browser.js';
-const { answerAsk, browserState, callTool } = m64;
-import mcp from '../mcp.js';
+import core from '../core.js';
+const { EN, T, broadcast, saveSettings, settings } = core;
+import roster from '../members.js';
+const { buildMembers, members, publicMembers } = roster;
+import convStore from '../convs.js';
+const { folderProblem, childrenOf, ensureAllGroup, ensureDm, ensureHub, broadcastConvList, broadcastProjects, broadcastState, convDir, homeDir, convs, createConv, fileInfo, newMsg, projects, rt, safeJoin, saveConv, saveProjects } = convStore;
+import engine from '../engine.js';
+const { answerPlan, cancelItem, decide, escalate, onBossMessage, pendingDecision, reassign } = engine;
+import wickEnv from '../wick-env.js';
+const { envNotes, setEnvNote } = wickEnv;
+import memberCards from '../wick-cards.js';
+const { recommendTeam } = memberCards;
+import guard from '../wick-guard.js';
+const { findTraps } = guard;
 import account from '../account.js';
 import * as code from '../code/routes.ts';
-import * as create from '../create/routes.ts';
-import { MIME, sendFile, readBody, readRaw, openPath, previewFile, delConv, providersOf, cloudVersions, sendWebIndex, localHost, PAGE_TOKEN, state } from './shared.ts';
+import { delConv } from './shared.ts';
 
 export async function handle(req: any, res: any, url: URL, json: (o: any, code?: number) => void, body: any, c: any): Promise<any> {
   const done = (o: any, code?: number) => { json(o, code); return true; };
@@ -65,13 +42,13 @@ export async function handle(req: any, res: any, url: URL, json: (o: any, code?:
       // 新开一个任务（5.8）：必须在某个项目里。project = 项目编号；projectName = 按名字找，没有就新建；都不给 = 「新建」项目。
       // 没起名字的先叫"新建"，老板说第一句话后用那句话当名字
       case '/api/conv/new': {
-        const pj = body.projectName ? m51.projectByName(String(body.projectName), true) : null;
+        const pj = body.projectName ? convStore.projectByName(String(body.projectName), true) : null;
         const t = createConv(String(body.title || '').trim().slice(0, 40) || T('新建', 'New'), pj ? pj.id : body.project);
         broadcastConvList();
-        return done({ id: t.id, project: m51.projectIdOf(t) });
+        return done({ id: t.id, project: convStore.projectIdOf(t) });
       }
       // 聊天模式（4.0）：主脑私聊和全员讨论组（第一次打开新界面时才建）、队友私聊、自己拉的群
-      case '/api/hub': return done({ hub: ensureHub().id, group: ensureAllGroup().id, assist: Object.fromEntries(m51.CHANNELS.map((ch: string) => [ch, (m51.findAssist(ch) || {}).id || ''])) });
+      case '/api/hub': return done({ hub: ensureHub().id, group: ensureAllGroup().id, assist: Object.fromEntries(convStore.CHANNELS.map((ch: string) => [ch, (convStore.findAssist(ch) || {}).id || ''])) });
       case '/api/dm/open': {
         const id = String(body.member || '');
         if (!members[id]) return done({ error: 'no member' }, 404);
@@ -108,13 +85,14 @@ export async function handle(req: any, res: any, url: URL, json: (o: any, code?:
         const lower = abs.toLowerCase();
         for (const o of convs.values()) if (o !== c && o.folder && path.resolve(o.folder).toLowerCase() === lower) return bad(`这个文件夹已经给对话"${o.title}"用了，一个文件夹只能给一个对话`, `This folder is already used by "${o.title}"; one folder per chat`);
         try { fs.mkdirSync(path.join(abs, '.hola'), { recursive: true }); } catch (e) { return bad('这个文件夹写不进去：' + e.message, "Can't write to this folder: " + e.message); }
+        c.memoryStorage = 1;
         c.folder = abs;
         c.folderKeep = findTraps(abs, 6); // 老板自己原有的 CLAUDE.md、AGENTS.md 这类配置，安全检查不去动它
         saveConv(c); broadcastConvList(); broadcastState(c);
         return done({ ok: true, folder: abs, dir: abs });
       }
       case '/api/conv/project':
-        if (c) { const pj = body.projectName ? m51.projectByName(String(body.projectName), true) : null; m51.setProject(c, pj ? pj.id : body.project); }
+        if (c) { const pj = body.projectName ? convStore.projectByName(String(body.projectName), true) : null; convStore.setProject(c, pj ? pj.id : body.project); }
         return done({ ok: true });
       case '/api/conv/status':
         if (c && (body.status === 'done' || body.status === 'doing')) { c.status = body.status; saveConv(c); broadcastConvList(); }
@@ -169,7 +147,7 @@ export async function handle(req: any, res: any, url: URL, json: (o: any, code?:
         const atts = (Array.isArray(body.attachments) ? body.attachments : [])
           .filter((a) => a && a.path && safeJoin(convDir(c), a.path)).map((a) => fileInfo(c, a.path));
         // 引用（5.7.4）：老板点了某条消息的"引用"再说话
-        const quote = body.quote ? m51.quoteOf(c, body.quote) : null;
+        const quote = body.quote ? convStore.quoteOf(c, body.quote) : null;
         if (text || atts.length) onBossMessage(c, text, atts, body.mode === 'discuss' ? 'discuss' : '', quote ? { quote } : undefined);
         return done({ ok: true, ...(body.quote && !quote ? { quoteLost: true } : {}) });
       }

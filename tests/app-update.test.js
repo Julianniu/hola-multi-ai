@@ -8,6 +8,7 @@ const os = require('os');
 const path = require('path');
 const http = require('http');
 const crypto = require('crypto');
+const execFile = require('node:util').promisify(require('node:child_process').execFile);
 const { ROOT, freePort, launchApp, closeApps } = require('./helpers');
 const { makeZip } = require('../tools/zip');
 const { RELEASE_FILES, fileHash, hashBuffer, signedBody } = require('../tools/release-files');
@@ -32,16 +33,16 @@ function bundle(version, change) {
 describe('桌面版自动更新（真跑一遍）', { skip }, () => {
   let dir, gh, port, latest = null;
   const pointer = () => { try { return JSON.parse(fs.readFileSync(path.join(dir, 'userdata', 'app', 'current.json'), 'utf8')); } catch (_) { return {}; } };
-  async function launch() {
-    const app = await launchApp(pw, {
+  async function launchOptions() {
+    return {
       executablePath: electronPath, args: [ROOT], cwd: ROOT,
       env: { ...process.env, HOLA_TEST_HIDDEN: '1', HOLA_DEMO_FAST: '1', HOLA_NO_GUIDE_ROUND: '1', PORT: String(await freePort()),
         HOLA_USER_DATA: path.join(dir, 'userdata'), HOLA_DATA_DIR: path.join(dir, 'data'), HOLA_WORKSPACE: path.join(dir, 'workspace'),
         TEAM_CONFIG: path.join(ROOT, 'demo', 'config.json'), // 用假队友，不调用真实 AI
         HOLA_UPDATE_URL: `http://127.0.0.1:${port}/latest`, HOLA_UPDATE_PUBKEY: key.publicKey.export({ type: 'spki', format: 'pem' }), HOLA_UPDATE_DELAY_MS: '300' },
-    });
-    return app;
+    };
   }
+  async function launch() { return launchApp(pw, await launchOptions()); }
   const waitFor = async (fn, ms = 30000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (fn()) return true; await new Promise((r) => setTimeout(r, 200)); } return false; };
 
   before(async () => {
@@ -93,11 +94,12 @@ describe('桌面版自动更新（真跑一遍）', { skip }, () => {
     assert.ok(await waitFor(() => pointer().version === '9.9.10'));
     await app.close();
     latest = null;
-    // 这次会用 9.9.10 启动，失败，标记为坏版本后马上退出（快到测试工具可能还没连上）
-    try {
-      app = await launch();
-      if (app.process().exitCode === null) await new Promise((r) => app.process().once('exit', r));
-    } catch (_) { /* 应用已经自己退出了 */ }
+    // This particular boot deliberately exits before a renderer is usable. Start the
+    // real binary without attaching CDP; assert rollback from the durable pointer and the next UI.
+    const failedBoot = await launchOptions();
+    await execFile(failedBoot.executablePath, failedBoot.args, {
+      cwd: failedBoot.cwd, env: failedBoot.env, timeout: 20000, killSignal: 'SIGKILL', windowsHide: true,
+    });
     assert.ok(await waitFor(() => (pointer().bad || []).includes('9.9.10'), 10000), JSON.stringify(pointer()));
     assert.ok(pointer().bad.includes('9.9.10'), JSON.stringify(pointer()));
     assert.equal(pointer().version, '9.9.9');

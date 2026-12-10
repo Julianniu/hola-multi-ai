@@ -1,7 +1,7 @@
 {
   "name": "hola",
   "productName": "Hola",
-  "version": "6.1.5",
+  "version": "6.1.6",
   "description": "Hola · 光辉联合：把几个 AI 拉进一个群，它们讨论，你拍板",
   "author": "Julianniu",
   "license": "SEE LICENSE IN LICENSE",
@@ -12,8 +12,8 @@
     "start": "node server.js",
     "test": "node --test \"tests/*.test.js\"",
     "app": "electron .",
-    "dist:win": "electron-builder --win",
-    "dist:mac": "node tools/fetch-office-cli.js --platform darwin && electron-builder --mac",
+    "dist:win": "node tools/fetch-office-cli.js --platform win32 --arch x64 && electron-builder --win --x64 --publish never",
+    "dist:mac": "node tools/fetch-office-cli.js --platform darwin --arch arm64 && electron-builder --mac --arm64 --publish never",
     "build:web": "vite build --config web/vite.config.ts && node tools/web-stamp.js",
     "check:web": "tsc -p web",
     "fetch:cli": "node tools/fetch-office-cli.js"
@@ -77,7 +77,13 @@
           ]
         }
       ],
-      "icon": "hola.ico"
+      "icon": "hola.ico",
+      "extraResources": [
+        {
+          "from": "build/office-cli/win32-${arch}",
+          "to": "office-cli"
+        }
+      ]
     },
     "nsis": {
       "oneClick": true,

@@ -3,7 +3,7 @@ const $ = (s) => document.querySelector(s);
 const BUILTIN_COLORS = { claude: '#FF5A4E', codex: '#22D39A', gemini: '#3D7BFF' };
 const colorOf = (id) => (S.members.find(m=>m.id===id)||{}).color || BUILTIN_COLORS[id] || '#8C8FB8';
 const enabledMembers = () => S.members.filter(m=>m.enabled);
-const S = { convs: [], members: [], settings: {}, profile: {}, skills: [], projects: [], cur: null, conv: null, pending: [] };
+const S = { convs: [], members: [], settings: {}, profile: {}, skills: [], projects: [], cur: null, conv: null, pending: [], quote: null };
 const nodes = new Map();
 const store = { get(k){ try{return localStorage.getItem(k)}catch(_){return null} }, set(k,v){ try{localStorage.setItem(k,v)}catch(_){} } };
 
@@ -326,12 +326,13 @@ function renderUnder(){
 async function openConv(id, auto){
   if(!auto) setView('chat');
   // 待发送的附件是传到上一个对话里的：换对话时清掉，免得带到别的对话里找不到文件
-  if(id!==S.cur && S.pending.length){ S.pending=[]; renderTray(); updateSend() }
-  S.cur=id; store.set('hola.cur',id||''); nodes.clear(); S.conv=null; S.kids=new Map(); markSeen(id); renderConvs();
+  if(id!==S.cur && (S.pending.length||S.quote)){ S.pending=[]; S.quote=null; renderTray(); updateSend() }
+  S.cur=id; store.set('hola.cur',id||''); nodes.clear(); S.conv=null; S.kids=new Map(); renderDingArrivals(); markSeen(id); renderConvs();
   if(!id){renderConv();return}
   const r=await fetch('/api/conv/'+id); if(!r.ok){S.cur=null;renderConv();return}
-  S.conv=await r.json(); S.kids=new Map((S.conv.children||[]).map(k=>[k.id,k])); renderConv();
-  if($('#drawer').classList.contains('show')) $('#memText').value=S.conv.memory||'';
+  const loaded=await r.json(); if(S.cur!==id)return;
+  S.conv=loaded; S.kids=new Map((S.conv.children||[]).map(k=>[k.id,k])); renderConv();
+  if($('#drawer').classList.contains('show')) {memoryPanel.mount(S.conv);memoryPanel.showContext();}
 }
 function renderConvAfter(){ renderUnder() }
 function renderConvCore(){
@@ -575,6 +576,12 @@ function bindFiles(el){
   el.querySelectorAll('[data-reveal]').forEach(b=>b.onclick=()=>api('open',{conv:b.dataset.pconv||convAt(b),file:b.dataset.reveal}));
   el.querySelectorAll('[data-preview]').forEach(b=>b.onclick=()=>openPreview(b.dataset.preview, b.dataset.pconv||convAt(b)));
   el.querySelectorAll('[data-openmeet]').forEach(b=>b.onclick=()=>openConv(b.dataset.openmeet));
+  el.querySelectorAll('[data-quote-work]').forEach(b=>b.onclick=()=>{
+    if(convAt(b)!==S.cur || S.conv?.kind!=='hub') return;
+    const m=S.conv.messages.find(x=>x.id===b.dataset.quoteWork), ref=m&&(m.taskRef||m.meetingRef);
+    if(!ref) return;
+    S.quote={forConv:S.cur,msg:m.id,title:ref.title||m.text}; renderTray(); renderComposerState(); input.focus();
+  });
   el.querySelectorAll('[data-opentask]').forEach(b=>b.onclick=()=>openTaskOwner(b.dataset.opentask));
 }
 $('#lightbox').onclick=()=>$('#lightbox').classList.remove('show');
@@ -885,9 +892,19 @@ setInterval(()=>{
   if(S.conv) document.querySelectorAll('[data-fun]').forEach(x=>{ const m=S.conv.messages.find(y=>y.id===x.dataset.fun); if(m){ const v=funLabel(m); if(x.textContent!==v) x.textContent=v } });
 },1000);
 
+function renderComposerState(){
+  const c=S.convs.find(x=>x.id===S.cur), k=c&&c.kind;
+  const activeChildren=(c&&['hub','group'].includes(k)&&S.kids?[...S.kids.values()].filter(x=>x.parent===c.id&&x.running).length:0)+(k==='hub'?c.activeMeetings||0:0);
+  const running=!!(c&&c.running)||activeChildren>0, send=$('#sendBtn'), stop=$('#stopBtn');
+  stop.classList.toggle('show',running);
+  stop.title=t(activeChildren?'叫停本对话和其中正在进行的工作':'叫停');
+  stop.setAttribute('aria-label',stop.title);
+  input.placeholder=t(k==='hub'&&activeChildren>1&&!S.quote?'有多项任务正在进行，可引用要补充的任务…':running||S.quote?'继续补充这项任务…':input.dataset.idle||'说说要做什么，@ 谁就让谁来');
+  send.title=t(running?'发送补充':send.dataset.idle||'发送');
+  send.setAttribute('aria-label',t(running?'发送补充':'发送'));
+}
 function renderRun(){
-  const c=S.convs.find(x=>x.id===S.cur);
-  $('#stopBtn').classList.toggle('show',!!(c&&c.running));
+  renderComposerState();
   renderLights();
 }
 
@@ -905,8 +922,12 @@ async function send(mode){
   const text=input.value.trim(); const atts=S.pending.filter(p=>p.done).map(p=>({path:p.path}));
   if(!text&&!atts.length) return; if(S.pending.some(p=>!p.done)){toast('附件还在上传');return}
   const id=await ensureConv();
-  input.value=''; S.pending=[]; renderTray(); autoGrow(); updateSend();
-  try{ await api('send',{conv:id,text,attachments:atts,...(mode==='discuss'?{mode}:{})}) }catch(e){ toast('发送失败：Hola 后台可能没在运行') }
+  const quote=S.quote?.forConv===id?{msg:S.quote.msg}:null;
+  input.value=''; S.pending=[]; S.quote=null; renderTray(); renderComposerState(); autoGrow(); updateSend();
+  try{
+    const j=await api('send',{conv:id,text,attachments:atts,...(mode==='discuss'?{mode}:{}),...(quote?{quote}:{})});
+    if(j.error) toast(j.error); else if(j.quoteLost) toast(t('引用的那条消息找不到了，这句话没带引用'));
+  }catch(e){ toast('发送失败：Hola 后台可能没在运行') }
 }
 $('#sendBtn').onclick=()=>send();
 $('#meetBtn').onclick=()=>send('discuss');
@@ -946,7 +967,9 @@ function insertMention(v){
 
 // attachments
 function renderTray(){
-  $('#tray').innerHTML=S.pending.map((p,i)=>`<div class="item${p.done?'':' up'}">${p.preview?`<img src="${p.preview}" alt="">`:'<svg class="i" style="color:var(--ink3)"><use href="#i-file"/></svg>'}<span class="n" data-raw>${esc(p.name)}</span><button class="rm" data-rm="${i}" aria-label="移除"><svg class="i" style="width:14px;height:14px"><use href="#i-x"/></svg></button></div>`).join('');
+  const q=S.quote, quoted=q?`<div class="item" id="quoteBar"><span>${t('引用')}</span><span class="n" data-raw title="${esc(q.title)}">${esc(q.title)}</span><button type="button" class="rm" id="quoteX" aria-label="${t('不引用了')}"><svg class="i" style="width:14px;height:14px"><use href="#i-x"/></svg></button></div>`:'';
+  $('#tray').innerHTML=quoted+S.pending.map((p,i)=>`<div class="item${p.done?'':' up'}">${p.preview?`<img src="${p.preview}" alt="">`:'<svg class="i" style="color:var(--ink3)"><use href="#i-file"/></svg>'}<span class="n" data-raw>${esc(p.name)}</span><button class="rm" data-rm="${i}" aria-label="移除"><svg class="i" style="width:14px;height:14px"><use href="#i-x"/></svg></button></div>`).join('');
+  if(q) $('#quoteX').onclick=()=>{ S.quote=null; renderTray(); renderComposerState(); input.focus() };
   $('#tray').querySelectorAll('[data-rm]').forEach(b=>b.onclick=()=>{S.pending.splice(+b.dataset.rm,1);renderTray();updateSend()});
 }
 async function addFiles(files){
@@ -1042,11 +1065,12 @@ dragGrip($('#sideGrip'),x=>setSideW(x),()=>store.set('hola.sideW',sideW));
 dragGrip($('#splitGrip'),x=>setSplitW(innerWidth-x),()=>store.set('hola.splitW',splitW));
 $('#sideGrip').ondblclick=()=>{ rootStyle.removeProperty('--side-w'); sideW=0; store.set('hola.sideW','') };
 $('#splitGrip').ondblclick=()=>{ $('#split').style.width=''; splitW=0; store.set('hola.splitW','') };
+const memoryPanel = window.createHolaMemoryPanel({ current:()=>S.cur, api, $, t, confirmReload:()=>ask('用最新记忆替换未保存的草稿？') });
 $('#memBtn').onclick=async()=>{
   const d=$('#drawer'); const show=!d.classList.contains('show');
   if(show&&!S.cur){toast('先开始一个对话');return}
   d.classList.toggle('show',show); $('#memBtn').classList.toggle('on',show);
-  if(show){const r=await fetch('/api/conv/'+S.cur);const c=await r.json();$('#memText').value=c.memory||'';$('#memSaved').textContent='';showRules(c);showDest(c);S.conv.ruleHints=c.ruleHints||[];renderHints()}
+  if(show){const c=await memoryPanel.load();if(!c)return;memoryPanel.showContext();showRules(c);showDest(c);S.conv.ruleHints=c.ruleHints||[];renderHints()}
 };
 $('#memClose').onclick=()=>{$('#drawer').classList.remove('show');$('#memBtn').classList.remove('on')};
 // 定期体检的结果（每 6 小时一次）
@@ -1086,8 +1110,6 @@ function showRules(c){
   $('#rulesAutoList').innerHTML=older.map(m=>`<div class="rauto">${esc(m.text.length>300?m.text.slice(0,300)+'…':m.text)}</div>`).join('');
 }
 $('#rulesSave').onclick=async()=>{ const rules=$('#rulesText').value.split('\n').map(x=>x.trim()).filter(Boolean); const j=await api('rules',{conv:S.cur,rules}); $('#rulesText').value=(j.rules||[]).map(r=>r.text).join('\n'); $('#rulesSaved').textContent='已保存，下一轮起所有队友都会照着做' };
-$('#memReload').onclick=async()=>{const r=await fetch('/api/conv/'+S.cur);$('#memText').value=(await r.json()).memory||'';$('#memSaved').textContent='已读取最新内容'};
-$('#memSave').onclick=async()=>{await api('memory',{conv:S.cur,text:$('#memText').value});$('#memSaved').textContent='已保存'};
 
 // theme
 function applyTheme(t){ if(t) document.documentElement.dataset.theme=t; else delete document.documentElement.dataset.theme }
@@ -1795,8 +1817,17 @@ async function openMate(id){
 function openTaskOwner(tid){ const k=S.kids.get(tid); const it=k&&k.board&&(k.board.items||[]).find(x=>x.member&&!isMain(x.member)); if(it) openMate(it.member) }
 
 // ---------- 聊天区：按对话种类
+function renderDingArrivals(){
+  const pane=$('#dingArrivals'), rows=(S.dingArrivals||[]).filter(x=>S.conv?.channel==='dingtalk' && x.conv===S.cur);
+  pane.hidden=!rows.length;
+  if(!rows.length){pane.replaceChildren();return}
+  const en=EN_UI();
+  pane.setAttribute('aria-label',en?'Incoming DingTalk messages':'钉钉新消息');
+  pane.innerHTML='<b>'+(en?'Received · awaiting summary':'已收到 · 待整理')+' ('+rows.length+')</b><ul>'+rows.map(x=>'<li data-arrival="'+esc(x.id)+'"><strong data-raw>'+esc(x.fromName||(en?'DingTalk':'钉钉'))+(x.chat?' · '+esc(x.chat):'')+'</strong><span data-raw>'+esc(x.text)+'</span></li>').join('')+'</ul>';
+}
 function renderConv(){
   const k=S.conv&&S.conv.kind;
+  renderDingArrivals();
   document.body.dataset.kind=k||'';
   if(k==='group') renderGroupThread(); else renderConvCore();
   if(k==='dm') loadFolds();
@@ -1816,13 +1847,14 @@ function renderGroupThread(){
 function meetBlockHTML(k){ return '<div class="meet" data-meet="'+k.id+'" data-conv="'+k.id+'"><div class="mtopic"><span>议题</span><b data-raw>'+esc(k.title||'')+'</b><small>'+timeOf(k.created)+'</small></div><div class="mfeed"></div></div>' }
 // 主脑私聊里："已开工"的事项进度卡（读事项的任务板）、"已拉群讨论"卡
 const T_ST={queued:'排队',running:'打螺丝中',done:'完成',error:'出错',cancelled:'已取消',skipped:'跳过',stopped:'已停'};
+function quoteWorkButton(m,conv){ return S.conv?.kind==='hub'&&(!conv||conv===S.cur)?`<button type="button" class="btn small" data-quote-work="${esc(m.id)}">${t('引用')}</button>`:'' }
 function taskCardHTML(m, conv){
   const k=S.kids.get(m.taskRef.conv), items=((k&&k.board&&k.board.items)||[]).filter(x=>x.member);
   const open=items.some(x=>x.status==='queued'||x.status==='running');
   const rows=items.map(x=>'<button class="trow s-'+x.status+'" data-gomate="'+x.member+'">'+stillImg(x.member,24)+'<span class="tn"><b data-raw>'+esc(nameOf(x.member))+'</b><small data-raw>'+esc(x.title||'')+'</small></span>'+(x.status==='running'?'<span class="dots"><i></i><i></i><i></i></span>':x.status==='done'?'<svg class="i ok"><use href="#i-check"/></svg>':'')+'<span class="ts">'+(T_ST[x.status]||'')+'</span></button>').join('');
-  return '<div class="tcard" data-conv="'+(conv||S.cur)+'" data-task="'+m.taskRef.conv+'"><div class="th"><b>'+(open?'在办':'事项')+' · <span data-raw>'+esc(m.taskRef.title||'')+'</span></b><small>点一行，进那位队友的私聊看看</small></div>'+(rows||'<div class="sys">准备开工…</div>')+'</div>';
+  return '<div class="tcard" data-conv="'+(conv||S.cur)+'" data-task="'+m.taskRef.conv+'"><div class="th"><b>'+(open?'在办':'事项')+' · <span data-raw>'+esc(m.taskRef.title||'')+'</span></b><small>点一行，进那位队友的私聊看看</small></div>'+(rows||'<div class="sys">准备开工…</div>')+quoteWorkButton(m,conv)+'</div>';
 }
-function meetCardHTML(m, conv){ return '<div class="tcard meetc" data-conv="'+(conv||S.cur)+'"><div class="th"><b data-raw>'+esc(m.text)+'</b><small data-raw>议题：'+esc(m.meetingRef.title||'')+'</small></div><button class="btn" data-openmeet="'+m.meetingRef.group+'">进群看看</button></div>' }
+function meetCardHTML(m, conv){ return '<div class="tcard meetc" data-conv="'+(conv||S.cur)+'"><div class="th"><b data-raw>'+esc(m.text)+'</b><small data-raw>议题：'+esc(m.meetingRef.title||'')+'</small></div><button class="btn" data-openmeet="'+m.meetingRef.group+'">进群看看</button>'+quoteWorkButton(m,conv)+'</div>' }
 function refreshTaskCards(){ if(!S.conv) return; for(const m of S.conv.messages) if(m.taskRef&&m.from==='system') putMsg(m) }
 // "在办"条：主脑私聊里显示各事项做到哪；别的对话照旧显示任务板
 function renderBoard(){
@@ -1870,10 +1902,11 @@ function threadChrome(){
   $('#tSub').textContent=sub; $('#tSub').hidden=!sub;
   $('#editThread').hidden=!edit;
   fillAvatars(head);
-  input.placeholder=t(ph);
+  input.dataset.idle=ph;
   $('#meetBtn').hidden = k==='dm'||k==='group';
   $('#meetBtn').title = k==='hub' ? '拉群讨论：拿到全员讨论组里开会' : '开会讨论：让几位大脑讨论出团队结论';
-  $('#sendBtn').title = k==='dm' ? '发送：由 Ta 回答' : k==='group' ? '发送：大家一起讨论' : '发送：由主脑回答';
+  $('#sendBtn').dataset.idle = k==='dm' ? '发送：由 Ta 回答' : k==='group' ? '发送：大家一起讨论' : '发送：由主脑回答';
+  renderComposerState();
 }
 $('#editThread').onclick=()=>{
   const c=S.conv; if(!c) return;
@@ -1949,6 +1982,10 @@ function connect(){
   es.onerror=()=>$('#conn').style.display='block';
   es.onmessage=e=>{
     const ev=JSON.parse(e.data);
+    if(ev.type==='init'||ev.type==='inboxItems'){S.dingArrivals=Array.isArray(ev.dingArrivals)?ev.dingArrivals:[];renderDingArrivals()}
+    if(ev.type==='msg'&&S.dingArrivals?.length&&ev.msg?.inbox?.length){
+      const ids=new Set(ev.msg.inbox.map(x=>x.id));S.dingArrivals=S.dingArrivals.filter(x=>x.conv!==ev.conv||!ids.has(x.id));renderDingArrivals();
+    }
     if(ev.type==='init'){
       S.convs=ev.convs; S.members=ev.members; S.settings=ev.settings; S.profile=ev.profile||{}; S.skills=ev.skills||[]; S.projects=ev.projects||[]; renderMe(); renderBuild(ev.build); renderAccount(ev.account); whatsNew(); S.browser=ev.browser||null; renderBrowser(); document.body.dataset.ready='1'; if(window.hideSplash) hideSplash();
       if(!S.settings.uiLang){ api('settings',{uiLang:window.HOLA_LANG}); S.settings.uiLang=window.HOLA_LANG; }
@@ -1959,7 +1996,7 @@ function connect(){
       loadConnIcons();
     }
     else if(ev.type==='convs'){ S.convs=ev.convs; renderConvs(); if(S.conv){const c=S.convs.find(x=>x.id===S.cur); if(c){S.conv.title=c.title; Object.assign(S.conv,{members:c.members}); threadChrome()}} renderRun() }
-    else if(ev.type==='state'){ const i=S.convs.findIndex(c=>c.id===ev.conv.id); if(i>=0) S.convs[i]=ev.conv; S.busy.set(ev.conv.id, ev.conv.working||[]); S.busyPhase.set(ev.conv.id, ev.conv.phase||''); const k=S.kids.get(ev.conv.id); if(k){ Object.assign(k, ev.conv); if(S.conv&&S.conv.kind==='hub'){ renderBoard(); refreshTaskCards() } } else if(i<0) foldsSoon(); renderConvs(); if(ev.conv.id===S.cur){ renderRun(); renderUnder() } }
+    else if(ev.type==='state'){ const i=S.convs.findIndex(c=>c.id===ev.conv.id); if(i>=0) S.convs[i]=ev.conv; S.busy.set(ev.conv.id, ev.conv.working||[]); S.busyPhase.set(ev.conv.id, ev.conv.phase||''); const k=S.kids.get(ev.conv.id); if(k){ Object.assign(k, ev.conv); if(S.conv&&S.conv.kind==='hub'){ renderBoard(); refreshTaskCards() } } else if(i<0) foldsSoon(); renderConvs(); if(ev.conv.id===S.cur||k){ renderRun(); if(ev.conv.id===S.cur) renderUnder() } }
     else if(ev.type==='msg'){ if(ev.conv===S.cur){ putMsg(ev.msg, ev.msg.from==='boss'); markSeen(S.cur) } else if(S.kids.has(ev.conv)&&S.conv&&S.conv.kind==='group') putMsg(ev.msg, ev.msg.from==='boss', ev.conv); else if(!S.convs.some(c=>c.id===ev.conv)) foldsSoon(); if(LIB.kind&&(ev.msg.files||ev.msg.attachments)) libReload() }
     else if(ev.type==='library'){ if(LIB.kind) libReload() }
     else if(ev.type==='hints'){ if(ev.conv===S.cur&&S.conv){ S.conv.ruleHints=ev.hints; renderHints() } }
@@ -1975,7 +2012,7 @@ function connect(){
     else if(ev.type==='skills'){ S.skills=ev.skills||[]; if($('#skillsDlg').open) renderSkills() }
     else if(ev.type==='account'){ renderAccount(ev.account) }
     else if(ev.type==='profile'){ S.profile=ev.profile; renderMe(); if(S.conv) renderConv() }
-    else if(ev.type==='memory'){ if(ev.conv===S.cur&&$('#drawer').classList.contains('show')&&document.activeElement!==$('#memText')){$('#memText').value=ev.memory;$('#memSaved').textContent='队友刚更新了记忆'} }
+    else if(ev.type==='memory'){ memoryPanel.event(ev); }
     else if(ev.type==='members'){ S.members=ev.members; renderConvs(); threadChrome(); renderLights(); if($('#feed .empty')) renderEmpty(); if($('#teamDlg').open) renderTeam() }
     else if(ev.type==='settings'){ const pv=!!S.settings.showProcess; S.settings=ev.settings; S.members=ev.members; renderConvs(); threadChrome(); renderLights(); if(pv!==!!S.settings.showProcess&&S.conv) renderConv() }
   };

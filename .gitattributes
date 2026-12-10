@@ -5,3 +5,5 @@
 *.png binary
 *.sh text eol=lf
 *.command text eol=lf
+# This tracked TypeScript source uses CRLF in the repository.
+lib/create/chat.ts whitespace=trailing-space,space-before-tab,cr-at-eol

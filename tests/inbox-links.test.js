@@ -58,12 +58,12 @@ describe('外部消息：链接变按钮、会议卡和提醒、纪要卡（5.9.
     const reminders = async () => (await (await fetch(h.base + '/api/reminders')).json()).reminders;
     return { h, dd, ld, state, box, msgs, items, reminders };
   }
-  const ding = (t, o) => fs.appendFileSync(path.join(t.dd, 'all-direct.ndjson'), JSON.stringify({ type: 'im', event_id: 'e' + Math.random(), message_id: 'dm' + Math.random().toString(36).slice(2), create_time: Date.now(), sender_open_dingtalk_id: 'od_x', ...o }) + '\n');
+  const ding = (t, o) => fs.appendFileSync(path.join(t.dd, 'all-direct.ndjson'), JSON.stringify({ type: 'user_im_message_receive_o2o_all', event_id: 'e' + Math.random(), message_id: 'dm' + Math.random().toString(36).slice(2), create_time: Date.now(), sender_open_dingtalk_id: 'od_x', ...o }) + '\n');
   async function dingLinked(dirs) {
     const t = await boot(dirs);
     await t.h.post('inbox/ding/login');
     fs.writeFileSync(path.join(t.dd, 'login'), '1');
-    await until(async () => { const s = await t.state(); return s.cfg.dingtalk && Object.values(s.dingtalk.streams).filter((x) => x.ready).length === 2; }, 10000, '钉钉连上');
+    await until(async () => { const s = await t.state(); return s.cfg.dingtalk && ['at-me','all-direct'].every(k => s.dingtalk.streams[k]?.ready); }, 10000, '钉钉连上');
     return t;
   }
 
@@ -111,6 +111,23 @@ describe('外部消息：链接变按钮、会议卡和提醒、纪要卡（5.9.
     assert.equal((await t.reminders()).length, 2);
   });
 
+  it('同名同时的两个不同日程各有提醒，取消一个不会影响另一个', async () => {
+    const dd = fs.mkdtempSync(path.join(os.tmpdir(), 'hola-dws-'));
+    const start = minute(Date.now()) + 3 * 3600e3, end = start + 1800e3;
+    const events = Object.fromEntries(['FIRST','SECOND'].map(id => [id, { summary:'例会', start, end, mine:'accepted' }]));
+    const calendar = path.join(dd,'calendar.json');
+    fs.writeFileSync(calendar,JSON.stringify(events));
+    const t = await dingLinked({dd});
+    for (const id of Object.keys(events)) ding(t,{message_id:'invite-'+id,conversation_id:'cid_calendar',sender:'日历',content:msgInvite('例会',start,end,id)});
+    const before = await until(async () => { const rows = await t.items(); return rows.length === 2 && rows.every(x=>x.meeting.rem) && rows; },10000,'两条会议卡');
+    assert.equal(new Set(before.map(x=>x.meeting.rem.id)).size,2);
+    const store = () => JSON.parse(fs.readFileSync(path.join(t.h.dataDir,'inbox.json'),'utf8')).items;
+    const second = store().find(x=>x.meeting.eventId==='SECOND').meeting.rem.id;
+    events.FIRST.status = 'cancelled'; fs.writeFileSync(calendar,JSON.stringify(events));
+    await until(async () => (await t.reminders()).length === 1,10000,'只撤下被取消的日程');
+    assert.deepEqual((await t.reminders()).map(x=>x.id),[second]);
+  });
+
   it('日程邀请：会议卡（标题、时间、组织人、入会按钮）；老板已接受的自动设开始前 10 分钟的提醒，重开还在；到点出一条带"入会"的提醒', async () => {
     const dd = fs.mkdtempSync(path.join(os.tmpdir(), 'hola-dws-'));
     const start = minute(Date.now()) + 3 * 3600e3, end = start + 3600e3;
@@ -155,7 +172,7 @@ describe('外部消息：链接变按钮、会议卡和提醒、纪要卡（5.9.
     assert.equal((await t.h.post('remind/cancel', { id: rs[0].id })).status, 200);
     await until(async () => { const x = (await t.items()).find((x) => x.id === a.id); return x && x.meeting.rem && x.meeting.rem.off === 'cancelled'; }, 5000, '卡片标成已取消');
     // 马上要开的会：到点在钉钉助手里出一条提醒，带"入会"按钮
-    await until(async () => Object.values((await t.state()).dingtalk.streams).filter((x) => x.ready).length === 2, 10000, '钉钉连上');
+    await until(async () => (await t.state()).dingtalk.streams['all-direct']?.ready, 10000, '钉钉连上');
     ding(t, { conversation_id: 'cid_cal', sender: '日历', content: msgInvite('周会', soon, soon + 1800e3, 'EVT_SOON') });
     const fired = await until(async () => (await t.msgs('dingtalk')).find((m) => m.reason === 'remind'), 90000, '到点提醒');
     assert.match(fired.text, /《周会》(\d+ 分钟后开始|现在开始)/);

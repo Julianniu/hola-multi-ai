@@ -20,7 +20,7 @@ describe('Wick', () => {
   after(async () => { for (const h of hs) await h.stop(); });
 
   it('规矩墙：聊久了，老板较早说的话不在最近 50 条里，也原样放进提示词', async () => {
-    const h = await startHola({ settings: { autoMemory: false }, env: { HOLA_DEMO_DUMP: '1' } });
+    const h = await startHola({ settings: { autoMemory: false, recall: 'off' }, env: { HOLA_DEMO_DUMP: '1' } });
     hs.push(h);
     const p = await longChat(h);
     const wall = p.indexOf('【老板较早说过的话');
@@ -367,7 +367,7 @@ describe('Wick', () => {
   });
 
   it('开关：settings.wick.rulesWall = false 时退回旧做法', async () => {
-    const h = await startHola({ settings: { autoMemory: false, wick: { rulesWall: false } }, env: { HOLA_DEMO_DUMP: '1' } });
+    const h = await startHola({ settings: { autoMemory: false, recall: 'off', wick: { rulesWall: false } }, env: { HOLA_DEMO_DUMP: '1' } });
     hs.push(h);
     const p = await longChat(h);
     assert.ok(!p.includes('【老板较早说过的话'));

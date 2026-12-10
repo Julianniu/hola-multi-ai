@@ -12,11 +12,15 @@ const flag = (name) => { const i = args.indexOf(name); return i >= 0 ? args[i + 
 const out = (o) => { process.stdout.write(JSON.stringify(o) + '\n'); process.exit(0); };
 const fail = (code, message) => { process.stderr.write(JSON.stringify({ success: false, error: { message } }) + '\n'); process.exit(code); };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const read = (n, fallback) => { try {return JSON.parse(fs.readFileSync(file(n),'utf8'));} catch (_) {return fallback;} };
 const logged = () => fs.existsSync(file('login'));
 
 (async () => {
   const [a, b] = args;
-  if (a === 'auth' && b === 'status') { if (!logged()) fail(3, 'not logged in'); out({ success: true, authenticated: true, user_id: 'u_boss', user_name: '老板' }); }
+  const expectedProfile = read('expected-profile.json', null);
+  if (expectedProfile && a !== 'auth' && flag('--profile') !== expectedProfile) fail(1,'unexpected DingTalk profile');
+  const actor = read('actor.json',{user_id:'u_boss',user_name:'老板'});
+  if (a === 'auth' && b === 'status') { if (!logged()) fail(3, 'not logged in'); out({ success: true, authenticated: true, ...actor }); }
   if (a === 'auth' && b === 'login') {
     process.stderr.write('请用钉钉扫码或打开链接完成登录：\n  https://login.dingtalk.com/oauth2/device?user_code=DING-1234\n');
     for (let i = 0; i < 300; i++) { if (logged()) out({ success: true }); await sleep(100); }
@@ -27,10 +31,11 @@ const logged = () => fs.existsSync(file('login'));
     process.stdout.write(JSON.stringify({ error: { category: 'validation', cause: 'unknown flag: --flatten', code: 3, reason: 'unknown_flag' } }, null, 2) + '\n');
     process.exit(3);
   }
-  const KEYS = { user_im_message_receive_at: 'at-me', user_im_message_receive_o2o_all: 'all-direct' };
+  const KEYS = { user_im_message_receive_at: 'at-me', user_im_message_receive_o2o_all: 'all-direct', user_im_message_receive_user: 'sent-by-me', user_oa_approval_task_finished:'approval-finished', user_oa_approval_task_redirected:'approval-redirected' };
   if (a === 'event' && (b === '+listen-im' || (b === 'consume' && KEYS[args[2]] && args.includes('--flatten')))) {
     if (!logged()) fail(3, 'not logged in');
     const kind = b === 'consume' ? KEYS[args[2]] : flag('--kind');
+    if (kind === 'sent-by-me' && flag('--user') !== actor.user_id) fail(1,'unscoped sender subscription');
     process.stderr.write(`[event] ready event_key=user_im_${kind} bus_pid=1 subscribe_id=s1\n`);
     let pos = 0, stop = false;
     process.stdin.on('end', () => { stop = true; });
@@ -41,10 +46,37 @@ const logged = () => fs.existsSync(file('login'));
     }
     process.exit(0);
   }
+  if (a === 'contact' && b === 'user' && args[2] === 'get-by-open-dingtalk-id') {
+    if (fs.existsSync(file('trace-lookups'))) fs.appendFileSync(file('lookups.ndjson'),JSON.stringify(flag('--id'))+'\n');
+    const m = read('contacts.json',{od_boss:'u_boss'});
+    if (!m[flag('--id')]) fail(1,'unknown contact'); out({success:true,result:{userId:m[flag('--id')]}});
+  }
+  if (a === 'ding' && b === '+list') {
+    if (flag('--type') !== 'UNREAD' || flag('--cursor') !== '0') fail(1,'expected first unread page');
+    const list = read('dings.json',[]).map(d => ({openDingId:d.openDingId || d.dingId}));
+    const page = read('unread-page.json',{count:list.length,complete:true,messages:list});
+    out({ok:true,data:page});
+  }
+  if (a === 'chat' && b === '+chat-messages') {
+    const delay = Number(read('slow-history-ms',0)); if (delay > 0) await sleep(delay);
+    const id = flag('--open-conversation-id') || flag('--open-dingtalk-id');
+    if (!id || !flag('--sender')) fail(1,'scoped conversation and actor required');
+    if (fs.existsSync(file('hold-history.json')) && read('hold-history.json',[]).includes(id)) {
+      fs.appendFileSync(file('held-history.ndjson'),JSON.stringify(id)+'\n');
+      for (let i=0;i<500 && read('hold-history.json',[]).includes(id);i++) await sleep(20);
+    }
+    const hist = read('history.json',{})[id] || [];
+    out({messages:hist,openConversationId:flag('--open-conversation-id')});
+  }
+  if (a === 'oa' && b === 'approval' && args[2] === 'detail') {
+    const d = read('oa.json',{})[flag('--instance-id')]; if (!d) fail(1,'unknown approval');
+    out({success:true,result:d});
+  }
   if (a === 'ding' && b === 'message') {
     let list = [];
     try { list = JSON.parse(fs.readFileSync(file('dings.json'), 'utf8')); } catch (_) {}
-    out({ success: true, data: { list, hasMore: false } });
+    if (fs.existsSync(file('trace-poll'))) fs.appendFileSync(file('poll-trace.ndjson'),JSON.stringify({at:Date.now(),count:list.length})+'\n');
+    out({ success: true, result: { dingMessages:list, hasMore: false } });
   }
   if (a === 'chat' && b === '+messages-send') {
     // 真 dws 1.0.67：以本人身份发消息是 confirmation=user_required，不带 --yes 就拒绝（2026-11-09 老板实测）

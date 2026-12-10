@@ -38,6 +38,7 @@ function noteMeeting(ctx, msgs) {
 }
 
 module.exports = [
+  require('./budget-handoff').task,
   {
     id: 'T01', title: '简单算术题开会：很快收敛且算对', suites: ['smoke', 'standard', 'full'], team: BRAINS,
     async run(ctx) {

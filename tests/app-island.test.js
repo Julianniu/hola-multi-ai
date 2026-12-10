@@ -193,6 +193,58 @@ describe('独立原生桌面灵动岛', { skip }, () => {
     await islPage.waitForFunction(() => !document.querySelector('.ni-card.im'), null, { timeout: 10000 });
   });
 
+  it('钉钉处理即时撤下草稿和关联提醒；旧快照和重放不会挤走同会话其他事项', async () => {
+    await hideMain();
+    const emit = events => app.evaluate((_, { file, events }) => {
+      const req = process.mainModule ? process.mainModule.require : globalThis.require;
+      for (const event of events) req(file).broadcast(event);
+    }, { file: path.join(ROOT, 'lib', 'core.js'), events });
+    const base = { src: 'dingtalk', kind: 'at', fromName: '同事甲', chat: '项目群', conv: '', ts: Date.now(), status: 'draft' };
+    const a = { ...base, id: 'test-island-A', n: 1, text: '待撤下的旧事项', draft: '旧草稿' };
+    const b = { ...base, id: 'test-island-B', n: 2, text: '同一群的另一事项', draft: '独立草稿' };
+    const alert = { id:'ding:'+a.id, kind:'ding', inboxId:a.id, title:'DING', body:a.text, at:Date.now() };
+    const receipt = { type:'msg', conv:'test-hub', msg:{id:'state', from:'system', inbox:[{id:a.id, status:'skipped'}]} };
+    let resume;
+    const delay = new Promise(r => { resume = r; });
+    const oldSnapshot = async route => {
+      await delay;
+      await route.fulfill({ json: { inbox:[a], alerts:[alert], reminders:[{id:'hydrated',text:'同步完成标记',at:Date.now()+600000}] } });
+    };
+    await islPage.route('**/api/alerts', oldSnapshot);
+    try {
+      await Promise.all([
+        islPage.waitForRequest(r => new URL(r.url()).pathname === '/api/alerts', { timeout:10000 }),
+        islPage.reload({waitUntil:'domcontentloaded'}),
+      ]);
+      await emit([{type:'inboxItems',items:[a,b]}, {type:'alerts',alerts:[alert]}]);
+      await islPage.waitForSelector('#nativeIsland.ni-is-open .ni-card.alert');
+      assert.match(await islPage.locator('.ni-card.alert').innerText(), /待撤下的旧事项/);
+
+      // 钉钉上已处理的更新先抵达，旧连接上的快照仍可能在路上。
+      await emit([receipt, {type:'alerts',alerts:[]}, {type:'inboxItems',items:[b]}]);
+      await islPage.waitForSelector('.ni-card.im.dingtalk');
+      assert.equal(await islPage.locator('.ni-im-in').inputValue(), b.draft);
+      const flushed = islPage.waitForResponse(r => new URL(r.url()).pathname === '/api/alerts');
+      resume();
+      await flushed;
+      await islPage.waitForFunction(() => document.body.textContent.includes('同步完成标记'));
+      assert.equal(await islPage.locator('.ni-card.alert').count(), 0);
+      assert.equal(await islPage.locator('.ni-card.im .ni-card-desc').textContent(), b.text);
+
+      // 重放已结项的消息和强提醒时，未处理的同群事项仍可单独回复。
+      await emit([{type:'inboxItems',items:[a,b]}, {type:'alerts',alerts:[alert]}, {type:'reminders',reminders:[]}]);
+      await islPage.waitForFunction(() => !document.body.textContent.includes('同步完成标记'));
+      assert.equal(await islPage.locator('.ni-card.alert').count(), 0);
+      assert.equal(await islPage.locator('.ni-card.im .ni-card-desc').textContent(), b.text);
+      assert.equal(await islPage.locator('.ni-pager').count(), 0);
+      await emit([{type:'inboxItems',items:[]}]);
+      await islPage.waitForFunction(() => !document.querySelector('.ni-card.im') && !document.querySelector('#nativeIsland.ni-is-open'));
+    } finally {
+      resume(); await islPage.unroute('**/api/alerts', oldSnapshot);
+      await emit([{type:'alerts',alerts:[]},{type:'inboxItems',items:[]},{type:'reminders',reminders:[]}]);
+    }
+  });
+
   it('主界面完成决策 / 开工确认后，灵动岛实时同步消除，绝不残留卡住', async () => {
     await hideMain();
     const convsPath = path.join(ROOT, 'lib', 'convs.js');

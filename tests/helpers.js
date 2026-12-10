@@ -207,4 +207,34 @@ function makeDocx(paragraphs) {
   });
 }
 
-module.exports = { ROOT, sleep, startHola, makeZip, makeDocx, freePort, launchApp, closeApps };
+// New feature checks can target the checkout or the exact binary produced by CI.
+function desktopFixture() {
+  let pw, executablePath = process.env.HOLA_APP_EXE;
+  try { pw = require('playwright-core'); } catch (_) {}
+  if (!executablePath) { try { executablePath = require('electron'); } catch (_) {} }
+  const available = pw && typeof executablePath === 'string' && fs.existsSync(executablePath);
+  const required = process.env.HOLA_REQUIRE_APP || process.env.HOLA_APP_EXE;
+  return {
+    skip: !available && !required ? '缺少 Electron 或 Playwright' : false,
+    async start(args, env) {
+      if (!available) throw new Error('Cannot launch the requested Hola executable and Playwright');
+      const packaged = !!process.env.HOLA_APP_EXE;
+      const app = await launchApp(pw, { executablePath, args: packaged ? args : [ROOT, ...args],
+        cwd: packaged ? path.dirname(executablePath) : ROOT, env });
+      if (packaged && !await app.evaluate(({ app }) => app.isPackaged)) throw new Error('Expected the packaged Hola application');
+      return app;
+    },
+  };
+}
+
+function cliShim(root, name) {
+  const win = process.platform === 'win32';
+  const cli = path.join(root, 'fixture-bin-' + name + (win ? '.cmd' : ''));
+  const fixture = path.join(__dirname, 'fixtures', 'fake-' + name + '.js');
+  const quote = value => "'" + value.replace(/'/g, "'\\''") + "'";
+  fs.writeFileSync(cli, win ? '@echo off\r\n"' + process.execPath + '" "' + fixture + '" %*\r\n'
+    : '#!/bin/sh\nexec ' + quote(process.execPath) + ' ' + quote(fixture) + ' "$@"\n', { mode: 0o755 });
+  return cli;
+}
+
+module.exports = { ROOT, sleep, startHola, makeZip, makeDocx, freePort, launchApp, closeApps, cliShim, desktopFixture };

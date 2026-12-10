@@ -1,44 +1,23 @@
 // Hola · 干活引擎：自动顶替、干活队列（pump）、开会讨论、拍板、交付、验收、交接（5.0 起从 lib/engine.js 拆出来；代码原样搬过来，只把模块写法换成 ES 模块）
-import fs from 'node:fs';
 import path from 'node:path';
+import runBoundary from '../harness/run-boundary.js';
 import crypto from 'node:crypto';
-import m201 from '../core.js';
-const { ATTACH_DIR, EN, MEMORY_NAME, T, broadcast, settings, wick } = m201;
-import m202 from '../members.js';
-const { cloneMember, enabledIds, findBase, isHelper, killTree, members } = m202;
-import m203 from '../convs.js';
-const { TEXT_DIR, activeIds, addProc, childrenOf, clearDraft, broadcastConvList, broadcastState, clip, convDir, convSummary, convertOffice, convs, createConv, ensureAllGroup, ensureHub, fileInfo, listFiles, memTemplate, nameOf, newMsg, readMemory, rt, saveConv, sys, update, imageNoteRel, textVersionRel } = m203;
-import m204 from '../library.js';
-const { attachFromLibrary } = m204;
-import m205 from '../browser.js';
-const { revokeConv, setPlanAllow } = m205;
-import m206 from '../mcp.js';
-const { revokeMcpConv } = m206;
-import m207 from '../wick-cards.js';
-const { recordTurn, recordKind, recordReview, recordCheck } = m207;
-import m208 from '../wick-env.js';
-const { learnFromTurn } = m208;
-import m209 from '../wick-team.js';
-const { setTeamHandler, revokeTeamConv } = m209;
-import m210 from '../wick-cards.js';
-const { cardLine } = m210;
-import m211 from '../wick-board.js';
-const { board, boardReset, boardAdd, boardItem, boardSet, boardLog, openItems } = m211;
-import m212 from '../run.js';
-const { runMember } = m212;
-import m213 from '../skills.js';
-const { broadcastSkills, listSkills, noteSkillUse, parseSkill, syncSkillsTo, writeSkill } = m213;
-import m214 from '../prompts.js';
-const { TAG_NEED, TAG_STANCE, TAG_REVIEW, agentPrompt, extractOptions, fullPromptMeta, loginHint, msgLine, promptParts, sessionPrompt, transcript, describePrompt } = m214;
-import wickSession from '../wick-session.js';
-import m215 from '../wick-trace.js';
-const { traceStart, traceEnd } = m215;
-import m216 from '../wick-verify.js';
-const { checkDelivery } = m216;
-import m217 from '../tools.js';
-const { canAct } = m217;
-import m218 from '../wick-api.js';
-const { overBudget } = m218;
+import core from '../core.js';
+const { ATTACH_DIR, MEMORY_NAME, T, broadcast, settings, wick } = core;
+import roster from '../members.js';
+const { isHelper, members } = roster;
+import convStore from '../convs.js';
+const { TEXT_DIR, activeIds, addProc, broadcastConvList, broadcastState, convDir, convertOffice, convs, fileInfo, listFiles, nameOf, newMsg, rt, saveConv, sys, update } = convStore;
+import memberCards from '../wick-cards.js';
+const { recordKind, recordReview, recordCheck } = memberCards;
+import taskBoard from '../wick-board.js';
+const { board, boardItem, boardSet } = taskBoard;
+import verify from '../wick-verify.js';
+const { checkDelivery } = verify;
+import toolkit from '../tools.js';
+const { canAct } = toolkit;
+import wickApi from '../wick-api.js';
+const { overBudget } = wickApi;
 import { brainIds, doMode, enqueue, mainBrain, mentionsIn, planApproved, planOf, setPlan, taskFor } from './dispatch.ts';
 import { afterConclusion, afterHubMain, dispatch, hubRunning, lastBossBefore, meetFromHub, reportTask, syncDecided, turnHooks } from './hub.ts';
 import { distillSkill, memoryOn, needsMemory, noteBot, scheduleMemory, updateMemory } from './memory.ts';
@@ -61,13 +40,14 @@ export function substitute(c, m, job, why) {
   return { ...rest, member: pick, subFor: m.id, tried };
 }
 
-export async function pump(c) {
-  const r = rt(c);
-  if (r.running) return;
-  const myGen = r.gen;
-  r.running = true;
-  broadcastState(c);
-  broadcastConvList();
+export function pump(c) {
+  return runBoundary.runExclusive(c, drainQueue, (conv) => {
+    if (conv.kind === 'task') reportTask(conv);
+    scheduleMemory(conv);
+  });
+}
+
+async function drainQueue(c, r, myGen) {
   while (myGen === r.gen) {
     while (r.jobs.length && myGen === r.gen) {
       const job = r.jobs.shift();
@@ -76,7 +56,8 @@ export async function pump(c) {
       if (job.type === 'discuss') {
         boardSet(c, job.id, { status: 'running', start: Date.now() });
         await runDiscussion(c, myGen, job);
-        boardSet(c, job.id, { status: myGen === r.gen ? 'done' : 'stopped', end: Date.now() });
+        if (myGen !== r.gen) return;
+        boardSet(c, job.id, { status: 'done', end: Date.now() });
         continue;
       }
       if (job.type === 'skill') { await distillSkill(c, myGen, job); continue; }
@@ -93,7 +74,7 @@ export async function pump(c) {
         job.hubTasks = hubRunning(c).map((t) => t.id);
         // 老板这条消息引用了一件事项（哪怕已经交付，5.7.4）：也列进去，他要改就能转回那件事里
         const qb = lastBossBefore(c, null), qt = qb && qb.quote && qb.quote.task;
-        if (qt && m203.convs.get(qt)) { job.quotedTask = qt; if (!job.hubTasks.includes(qt)) job.hubTasks.push(qt); }
+        if (qt && convStore.convs.get(qt)) { job.quotedTask = qt; if (!job.hubTasks.includes(qt)) job.hubTasks.push(qt); }
       }
       boardSet(c, job.id, { status: 'running', start: Date.now() });
       const before = listFiles(c);
@@ -105,9 +86,15 @@ export async function pump(c) {
       else boardSet(c, job.id, { status: msg.status === 'done' ? 'done' : 'error', msg: msg.id, end: Date.now() });
       attachFiles(c, before, [msg]);
       if (cancelled) continue;
+      if (msg.outcomeUnknown) throw Object.assign(new Error('Unverified tool outcome'), { code: 'EOUTCOMEUNKNOWN' });
+      // 准备图片说明或检索记忆期间的补充，可能已进入本轮实际发送的提示词。只有成功读到全部补充才收起临时跟进项。
+      if (msg.status === 'done' && WORK_TURNS.has(job.reason) && r.jobs.some((q) => q.supplementFollowup) &&
+          !c.messages.slice(c.messages.indexOf(msg) + 1).some((x) => convStore.localInstruction(x) && x.reason === 'insert')) {
+        foldJobs(c, (q) => q.supplementFollowup);
+      }
       if (WORK_TURNS.has(job.reason)) recordKind(m, msg);
       // 额度用完 / 登录失效：换人顶上，这一项重新做
-      if (msg.status === 'error' && OUT_OF_SERVICE.test(msg.errRaw || '')) {
+      if (msg.status === 'error' && !msg.toolAttempted && OUT_OF_SERVICE.test(msg.errRaw || '')) {
         const sub = substitute(c, m, job, 'quota');
         if (sub) { boardSet(c, job.id, { note: T(`换 ${nameOf(sub.member)} 顶上`, `${nameOf(sub.member)} takes over`) }); enqueue(c, sub, true); continue; }
       }
@@ -125,13 +112,6 @@ export async function pump(c) {
     if (!wick('memQuiet') && memoryOn(c) && needsMemory(c)) await updateMemory(c, myGen);
     if (!r.jobs.length) break;
   }
-  if (myGen !== r.gen) return;
-  r.running = false;
-  r.phase = '';
-  if (c.kind === 'task') reportTask(c);
-  scheduleMemory(c);
-  broadcastState(c);
-  broadcastConvList();
 }
 
 export async function parallelRound(c, ids, turnFor, myGen) {
@@ -155,7 +135,7 @@ export async function runDiscussion(c, myGen, job: any = {}) {
 
   r.phase = 'initial';
   broadcastState(c);
-  const first = await parallelRound(c, ids, () => ({ reason: 'initial', flow, round: 0, hide: base ? [base.id] : [], ...(job.interrupted ? { interrupted: true } : {}) }), myGen);
+  const first = await parallelRound(c, ids, () => ({ reason: 'initial', flow, round: 0, hide: base ? [base.id] : [] }), myGen);
   if (myGen !== r.gen) return;
   const ok = (base ? [base] : []).concat(first.filter((m) => m.status === 'done'));
   if (ok.length < 2) return; // 只有一个人能答，就不讨论了
@@ -183,8 +163,12 @@ export async function runDiscussion(c, myGen, job: any = {}) {
   r.phase = 'conclusion';
   broadcastState(c);
   const before = listFiles(c);
-  const msg = await agentTurn(c, members[writer], { reason: 'conclusion', flow, consensus, rounds }, myGen);
-  if (!msg || myGen !== r.gen) return;
+  // 若老板在写结论期间又补充，沿用这场会和已经完成的讨论；只用处理了最新补充的结论派活或等待拍板。
+  let msg;
+  do {
+    msg = await agentTurn(c, members[writer], { reason: 'conclusion', flow, consensus, rounds }, myGen);
+    if (!msg || myGen !== r.gen) return;
+  } while (c.messages.slice(c.messages.indexOf(msg) + 1).some((x) => convStore.localInstruction(x) && x.reason === 'insert'));
   attachFiles(c, before, [msg]);
   if (consensus) { queueHandoffs(c, members[writer], msg); afterConclusion(c, msg); return; }
   // 没谈拢：先停下等老板拍板，哪怕结论里 @ 了人也不派活
@@ -198,6 +182,7 @@ export async function runDiscussion(c, myGen, job: any = {}) {
 export function pendingDecision(c) {
   for (let i = c.messages.length - 1; i >= 0; i--) {
     const m = c.messages[i];
+    if (m.forwardedTo) continue;
     if (m.from === 'boss') return null;
     if (m.reason === 'conclusion') return m.awaitDecision && !m.decided ? m : null;
   }
@@ -257,6 +242,19 @@ export function escalate(c, msgId) {
   return null;
 }
 
+// 下一项实际工作在生成提示词时会带上补充。只收起为补充临时排的跟进项，保留原有队列和任务板记录。
+function foldJobs(c, predicate) {
+  const r = rt(c);
+  const folded = new Set(r.jobs.filter(predicate).map((q) => q.id));
+  if (!folded.size) return;
+  r.jobs = r.jobs.filter((q) => !folded.has(q.id));
+  if (c.board) {
+    c.board.items = c.board.items.filter((x) => !folded.has(x.id));
+    saveConv(c);
+    broadcast({ type: 'board', conv: c.id, board: c.board });
+  }
+}
+
 // 队友交给别人的活做完了：记下来，这一批都做完后由主脑统一验收
 export function noteDelivery(c, m, msg, job, prev) {
   const r = rt(c);
@@ -265,14 +263,11 @@ export function noteDelivery(c, m, msg, job, prev) {
   const main = mainBrain(c);
   if (!main || m.id === main) return;
   // 交付的人顺手 @ 了主脑（"请验收"）：不当普通接力，统一走下面的验收
-  const folded = r.jobs.filter((q) => q.type === 'turn' && q.reason === 'handoff' && q.member === main && q.by === m.id);
-  r.jobs = r.jobs.filter((q) => !folded.includes(q));
-  // 任务板上也去掉这一项（并进下面的验收了）
-  if (folded.length && c.board) { c.board.items = c.board.items.filter((x) => !folded.some((q) => q.id === x.id)); saveConv(c); broadcast({ type: 'board', conv: c.id, board: c.board }); }
-  // 老板中途插话、主脑正要按新要求调整：这份交付由主脑调整时一起看，不再单独验收
-  if (r.jobs.some((q) => q.reason === 'replan')) { r.toReview = []; return; }
+  foldJobs(c, (q) => q.type === 'turn' && q.reason === 'handoff' && q.member === main && q.by === m.id);
+  if (r.jobs.some((q) => q.reason === 'replan' && !q.supplementFollowup)) { r.toReview = []; return; }
   (r.toReview = r.toReview || []).push(...(prev ? [prev] : []), msg.id);
   if (r.jobs.some((q) => q.type === 'turn' && q.reason === 'handoff')) return;
+  foldJobs(c, (q) => q.supplementFollowup);
   const of = r.toReview.splice(0);
   if (settings.conclusionBy !== main) sys(c, T(`主脑 ${nameOf(settings.conclusionBy)} 这次不在，由 ${nameOf(main)} 代为验收。`, `The main brain ${nameOf(settings.conclusionBy)} isn't available, so ${nameOf(main)} reviews this time.`));
   enqueue(c, { type: 'turn', member: main, reason: 'review', of });
@@ -346,13 +341,20 @@ export function queueHandoffs(c, m, msg) {
   const act = activeIds(c);
   const go = [];
   for (const id of ids) {
-    if (r.jobs.some((q) => q.type === 'turn' && q.member === id)) continue;
+    if (r.jobs.some((q) => q.type === 'turn' && q.member === id && !q.supplementFollowup)) continue;
     if (!act.includes(id)) { sys(c, T(`${nameOf(id)} 这次没有参与（或不在线），${nameOf(m.id)} 交给 Ta 的活没有派出去。需要的话，老板可以直接 @ Ta。`, `${nameOf(id)} isn't working on this (or is offline), so ${nameOf(m.id)}'s hand-off wasn't sent. @ them directly if you want them in.`)); continue; }
     go.push(id);
   }
   if (!go.length) return;
+  const approved = doMode(c) || settings.planConfirm === false || planApproved(c);
+  // 需要确认时，让看到补充的回合再提方案。旧回合尚不知道补充，它的方案卡也会排在老板新消息之前。
+  if (!approved && r.jobs.some((q) => q.supplementFollowup)) return;
   // 聊天模式：主脑私聊、会议里派活 → 开事项；事项里调整后的新分工 → 开工卡放到主脑私聊
-  if (c.kind === 'hub' || c.kind === 'meeting' || (c.kind === 'task' && !doMode(c) && settings.planConfirm !== false && !planApproved(c))) return dispatch(c, m, msg, go, taskOf);
+  if (c.kind === 'hub' || c.kind === 'meeting' || (c.kind === 'task' && !approved)) {
+    dispatch(c, m, msg, go, taskOf);
+    if (approved) foldJobs(c, (q) => q.supplementFollowup);
+    return;
+  }
   // 还没确认过方案：先出开工确认卡，老板点开工再派（answerPlan）
   if (!doMode(c) && settings.planConfirm !== false && !planApproved(c)) {
     msg.plan = { status: 'proposed', steps: go.map((id) => ({ member: id, task: taskOf(id) })) };
@@ -369,6 +371,7 @@ export function queueHandoffs(c, m, msg) {
     }
     r.hops++;
     enqueue(c, { type: 'turn', member: id, reason: 'handoff', by: m.id, task: taskOf(id) });
+    foldJobs(c, (q) => q.supplementFollowup);
   }
 }
 

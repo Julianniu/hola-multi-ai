@@ -1,54 +1,27 @@
 // Hola · 干活引擎：聊天模式（主脑私聊、队友私聊、群、会、事项）和任务板上的操作（5.0 起从 lib/engine.js 拆出来；代码原样搬过来，只把模块写法换成 ES 模块）
 import fs from 'node:fs';
+import taskContext from '../memory/task-context.js';
 import path from 'node:path';
-import crypto from 'node:crypto';
-import m201 from '../core.js';
-const { ATTACH_DIR, EN, MEMORY_NAME, T, broadcast, settings, wick } = m201;
-import m202 from '../members.js';
-const { cloneMember, enabledIds, findBase, isHelper, killTree, members } = m202;
-import m203 from '../convs.js';
-const { TEXT_DIR, activeIds, addProc, childrenOf, clearDraft, broadcastConvList, broadcastState, clip, convDir, convSummary, convertOffice, convs, createConv, ensureAllGroup, ensureHub, fileInfo, listFiles, memTemplate, nameOf, newMsg, readMemory, rt, saveConv, sys, update, imageNoteRel, textVersionRel } = m203;
-import m204 from '../library.js';
-const { attachFromLibrary } = m204;
-import m205 from '../browser.js';
-const { revokeConv, setPlanAllow } = m205;
-import m206 from '../mcp.js';
-const { revokeMcpConv } = m206;
-import m207 from '../wick-cards.js';
-const { recordTurn, recordKind, recordReview, recordCheck } = m207;
-import m208 from '../wick-env.js';
-const { learnFromTurn } = m208;
-import m209 from '../wick-team.js';
-const { setTeamHandler, revokeTeamConv } = m209;
-import m210 from '../wick-cards.js';
-const { cardLine } = m210;
-import m211 from '../wick-board.js';
-const { board, boardReset, boardAdd, boardItem, boardSet, boardLog, openItems } = m211;
-import m212 from '../run.js';
-const { runMember } = m212;
-import m213 from '../skills.js';
-const { broadcastSkills, listSkills, noteSkillUse, parseSkill, syncSkillsTo, writeSkill } = m213;
-import m214 from '../prompts.js';
-const { TAG_NEED, TAG_STANCE, TAG_REVIEW, agentPrompt, extractOptions, fullPromptMeta, loginHint, msgLine, promptParts, sessionPrompt, transcript, describePrompt } = m214;
-import wickSession from '../wick-session.js';
-import m215 from '../wick-trace.js';
-const { traceStart, traceEnd } = m215;
-import m216 from '../wick-verify.js';
-const { checkDelivery } = m216;
-import m217 from '../tools.js';
-const { canAct } = m217;
-import m218 from '../wick-api.js';
-const { overBudget } = m218;
-import { doMode, enqueue, mainBrain, mentionsIn, onBossMessage, pendingPlan, planApproved, setPlan } from './dispatch.ts';
+import core from '../core.js';
+const { EN, T, broadcast, settings, wick } = core;
+import roster from '../members.js';
+const { cloneMember, findBase, killTree, members } = roster;
+import convStore from '../convs.js';
+const { hubMeetings, hasForegroundWork, activeIds, childrenOf, broadcastConvList, broadcastState, clip, convSummary, convs, createConv, ensureAllGroup, ensureHub, nameOf, newMsg, rt, saveConv, sys, update } = convStore;
+import library from '../library.js';
+const { attachFromLibrary } = library;
+import taskBoard from '../wick-board.js';
+const { boardReset, boardItem, boardSet, openItems } = taskBoard;
+import { doMode, enqueue, mainBrain, mentionsIn, supplement, onBossMessage, pendingPlan, planApproved, setPlan } from './dispatch.ts';
 import { escalate, pendingDecision, pump } from './flow.ts';
-import { interruptConv, stopConv } from './turn.ts';
+import { stopConv } from './turn.ts';
 
 // ---------------------------------------------------------------- 聊天模式（4.0）：主脑私聊、队友私聊、群、每场会、事项
 // 每个"地方"还是一个对话，只是多一个 kind：hub 主脑私聊 / dm 队友私聊 / group 群 / meeting 群里的一场会 / task 事项。
 // 没有 kind 的旧对话一行不改。开会的提示词一个字不动：群只决定谁参会（c.active），助手被拉进群就按大脑对待（c.helpersTalk）。
 
 export const MEETING_PHASES = ['initial', 'discuss', 'conclusion'];
-export const lastBossBefore = (c, msg) => { const i = msg ? c.messages.indexOf(msg) : c.messages.length; return [...c.messages.slice(0, i < 0 ? c.messages.length : i)].reverse().find((x) => x.from === 'boss') || null; };
+export const lastBossBefore = (c, msg) => { const i = msg ? c.messages.indexOf(msg) : c.messages.length; return [...c.messages.slice(0, i < 0 ? c.messages.length : i)].reverse().find(convStore.localInstruction) || null; };
 // 把老板的附件复制进另一个对话（对话文件夹各自独立）
 export function copyAtts(from, to, atts) {
   return (atts || []).map((a) => attachFromLibrary(to, `conv:${from.id}:${a.path}`)).filter((x) => x && !x.error);
@@ -57,40 +30,39 @@ export function copyAtts(from, to, atts) {
 // 队友私聊：直接发 = 这位队友回答（老板点名的那种回合，不验收、不接力）
 export function dmMessage(c, text, attachments, extra?) {
   const r = rt(c);
-  const { interrupted } = r.running || r.jobs.length ? interruptConv(c) : { interrupted: false };
+  if (hasForegroundWork(c)) { supplement(c, text, attachments, extra, c.peer); return; }
   newMsg(c, 'boss', text, { attachments, ...(extra || {}) });
   broadcastConvList();
   const peer = c.peer;
   if (!activeIds(c).includes(peer)) { sys(c, T(`${nameOf(peer)} 现在不在线，或者没有启用。`, `${nameOf(peer)} is offline or disabled.`)); return; }
   if (!openItems(c).length) boardReset(c, text);
-  enqueue(c, { type: 'turn', member: peer, reason: 'mention', ...(interrupted ? { interrupted: true } : {}) });
+  enqueue(c, { type: 'turn', member: peer, reason: 'mention' });
   r.hops = 0;
   if (!r.running) pump(c); else broadcastState(c);
 }
 
-// 群：直接发 = 开一场会；会还没开完（在讨论、等拍板、等开工）就交给那场会，照现在的规矩处理
-export function liveMeeting(g) {
-  const m = childrenOf(g).filter((x) => x.kind === 'meeting').sort((a, b) => b.created - a.created)[0];
-  if (!m) return null;
-  const r = rt(m);
-  return r.running || r.jobs.length || pendingDecision(m) || pendingPlan(m) ? m : null;
+// 群里的各场会议独立记录。普通补充留在原会；明确点击开会则可以同时发起另一场。
+function liveMeetings(g) {
+  return childrenOf(g).filter((x) => x.kind === 'meeting' && (hasForegroundWork(x) || pendingDecision(x) || pendingPlan(x)))
+    .sort((a, b) => b.created - a.created);
 }
+export function liveMeeting(g) { return liveMeetings(g)[0] || null; }
 export function groupMessage(g, text, attachments, mode?, extra?) {
-  const live = liveMeeting(g);
-  if (live) {
-    const r = rt(live);
-    if (r.running && MEETING_PHASES.includes(r.phase) && !pendingDecision(live)) {
-      const { interrupted } = interruptConv(live);
-      const { ids } = mentionsIn(text, null);
-      onBossMessage(live, text, copyAtts(g, live, attachments), ids.length ? '' : 'discuss', extra, interrupted);
-      return live;
-    }
-    onBossMessage(live, text, copyAtts(g, live, attachments), '', extra);
-    return live;
+  const { all } = mentionsIn(text, null);
+  if (mode === 'discuss' || all) return startMeeting(g, { text, attachments, from: g, extra });
+  const open = liveMeetings(g);
+  if (!open.length) return startMeeting(g, { text, attachments, from: g, extra });
+  const ref = extra?.quote?.conv || extra?.quote?.meeting;
+  const live = open.length === 1 ? open[0] : ref ? open.find((x) => x.id === ref) : null;
+  if (!live) {
+    newMsg(g, 'boss', text, { ...(extra || {}), attachments, reason: 'insert' });
+    sys(g, T('这条消息还没有送进会议。请引用要补充的那场会议里的消息，再发送这条要求。',
+      'This addition has not been forwarded. Quote a message in the relevant meeting and send the requirement there.'));
+    broadcastConvList();
+    return null;
   }
-  const gr = rt(g);
-  if (gr.running || gr.jobs.length) interruptConv(g);
-  return startMeeting(g, { text, attachments, from: g, extra });
+  onBossMessage(live, text, copyAtts(g, live, attachments), '', extra);
+  return live;
 }
 // 新开一场会：每场会单独一个对话（上一场的记录和记忆不会串进来）
 export function startMeeting(g, o) {
@@ -162,7 +134,12 @@ export function spawnTask(hub, src, srcMsg, steps) {
   const meet = src.kind === 'meeting';
   // 5.1 外部消息（钉钉 / 飞书里有人要东西）派出去的活：没有老板的原话，标题用交给队友的那件事
   const fromInbox = srcMsg.reason === 'inbox';
-  const boss = fromInbox ? null : meet ? src.messages.find((x) => x.from === 'boss') : lastBossBefore(src, srcMsg);
+  const prior = fromInbox ? null : meet ? src.messages.find((x) => x.from === 'boss') : lastBossBefore(src, srcMsg);
+  const evidence = prior && wick('taskContext') ? taskContext.inspectTask(src, { goalId: prior.id }) : null;
+  const sourceGoal = evidence?.goal && src.messages.find((x) => x.id === evidence.goal.source);
+  const boss = sourceGoal || (prior?.supplementOf ? src.messages.find((x) => x.id === prior.supplementOf) || prior : prior);
+  const linked = new Set([...(evidence?.instructions || []), ...(evidence?.decisions || [])].map((e) => e.source));
+  const additions = boss ? src.messages.filter((x) => x.from === 'boss' && x !== boss && (x.supplementOf === boss.id || linked.has(x.id))) : [];
   const decision = meet ? lastBossBefore(src, srcMsg) : null;
   const ask = String((boss && boss.text) || srcMsg.text || '').replace(/@\S+/g, '').replace(/\s+/g, ' ').trim();
   const n = EN() ? 40 : 20;
@@ -172,15 +149,46 @@ export function spawnTask(hub, src, srcMsg, steps) {
   let folder;
   if (hub.folder) {
     const d = new Date(), p = (n) => String(n).padStart(2, '0');
-    folder = path.join(hub.folder, T('Hola 事项', 'Hola tasks'), `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())} ${title.replace(/[\\/:*?"<>|]+/g, ' ').trim()}`.slice(0, 80));
-    fs.mkdirSync(folder, { recursive: true });
+    const parent = path.join(hub.folder, T('Hola 事项', 'Hola tasks'));
+    const base = `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())} ${title.replace(/[\\/:*?"<>|]+/g, ' ').trim()}`.slice(0, 80);
+    fs.mkdirSync(parent, { recursive: true });
+    // Only the parent is shared. Reserve the leaf with one filesystem operation, including across processes.
+    for (let n = 1; ; n++) {
+      const target = path.join(parent, n === 1 ? base : `${base} (${n})`);
+      try { fs.mkdirSync(target); folder = target; break; }
+      catch (err) { if (err.code !== 'EEXIST') throw err; }
+    }
   }
   // 5.8 派出去的活归到哪个项目：主脑写了【项目】就按它写的（没有就新建），没写放进「新建」
-  const pj = srcMsg.projectPick ? m203.projectByName(srcMsg.projectPick, true) : null;
+  const pj = srcMsg.projectPick ? convStore.projectByName(srcMsg.projectPick, true) : null;
   const t = createConv(title, pj ? pj.id : null, { kind: 'task', parent: hub.id, active: ids, ...(folder ? { folder } : {}), origin: { conv: src.id, msg: srcMsg.id } });
-  if (boss) newMsg(t, 'boss', boss.text, { attachments: copyAtts(src, t, boss.attachments) });
-  if (decision && decision !== boss) newMsg(t, 'boss', decision.text, { reason: 'decision' });
-  const lead = newMsg(t, srcMsg.from, srcMsg.text, { reason: srcMsg.reason === 'conclusion' ? 'decided' : (srcMsg.reason || 'main'), copiedFrom: { conv: src.id, msg: srcMsg.id } });
+  if (boss) {
+    const root = newMsg(t, 'boss', boss.text, { copiedFrom: { conv: src.id, msg: boss.id }, ...(boss.quote ? { quote: boss.quote } : {}), attachments: copyAtts(src, t, boss.attachments) });
+    for (const a of additions) newMsg(t, 'boss', a.text, { reason: a.reason === 'decision' ? 'decision' : 'insert', supplementOf: root.id, copiedFrom: { conv: src.id, msg: a.id }, ...(a.quote ? { quote: a.quote } : {}), attachments: copyAtts(src, t, a.attachments) });
+    if (decision && decision !== boss && !additions.includes(decision)) {
+      newMsg(t, 'boss', decision.text, { reason: 'decision', supplementOf: root.id, copiedFrom: { conv: src.id, msg: decision.id }, ...(decision.quote ? { quote: decision.quote } : {}), attachments: copyAtts(src, t, decision.attachments) });
+    }
+  }
+  // Copy only scoped previous work. A child never reads the parent's whole memory or workspace.
+  // Remaining source files stay at their origin; do not present them as child-local deliverables.
+  let budget = 16 * 1024 * 1024;
+  const received = new Map<string, any[]>();
+  for (const f of evidence?.files || []) {
+    if (f.role !== 'output' || f.status !== 'available' || !Number.isFinite(f.size) || f.size > budget) continue;
+    if (f.source !== srcMsg.id && !evidence.progress.some((p) => p.source === f.source)) continue;
+    try {
+      const [local] = copyAtts(src, t, [f]);
+      if (local) { const list = received.get(f.source) || []; list.push(local); received.set(f.source, list); budget -= f.size; }
+    } catch (_) { /* The source can be removed after inspection. */ }
+  }
+  const handoffEvidence = (evidence?.progress || []).filter(p => p.source !== srcMsg.id)
+    .map(p => ({ member: p.member, text: p.text, origin: p.origin || { conv: src.id, msg: p.source }, files: received.get(p.source) || [] }));
+  const copiedFiles = [...received.values()].reduce((n, list) => n + list.length, 0);
+  const handoffOmitted = { progress: evidence?.omitted.progress || 0,
+    files: (evidence?.omitted.files || 0) + (evidence?.files.filter(f => f.role === 'output').length || 0) - copiedFiles };
+  const confirmedPlan = srcMsg.plan?.at && ['approved','cancelled'].includes(srcMsg.plan.status) ? srcMsg.plan : null;
+  const lead = newMsg(t, srcMsg.from, srcMsg.text, { ...(confirmedPlan ? { confirmedPlan } : {}),
+    ...(handoffOmitted.files || handoffOmitted.progress ? { handoffOmitted } : {}), ...(handoffEvidence.length ? { handoffEvidence } : {}), ...(received.has(srcMsg.id) ? { files: received.get(srcMsg.id) } : {}), reason: srcMsg.reason === 'conclusion' ? 'decided' : (srcMsg.reason || 'main'), copiedFrom: { conv: src.id, msg: srcMsg.id } });
   setPlan(t, { status: 'approved', msg: lead.id, at: Date.now() });
   const r = rt(t);
   for (const s of steps) enqueue(t, { type: 'turn', member: s.member, reason: 'handoff', by: srcMsg.from, task: s.task });
@@ -209,7 +217,7 @@ export function reportTask(t) {
 // 主脑判断老板在主脑私聊里说的话是要改哪个事项（回复第一行【改计划】#编号）：把老板的话转进那个事项，主脑在那边重新安排
 export const TAG_REPLAN = /^[ \t>*_]*【\s*改计划\s*】\s*#?\s*(\d+)[^\n]*\n?/;
 export function hubRunning(hub) {
-  return childrenOf(hub).filter((t) => t.kind === 'task' && ((t.rt && (t.rt.running || t.rt.jobs.length)) || openItems(t).length)).sort((a, b) => a.created - b.created);
+  return childrenOf(hub).filter((t) => t.kind === 'task' && (hasForegroundWork(t) || openItems(t).some((it) => !['skill', 'routine', 'inbox'].includes(it.reason)))).sort((a, b) => a.created - b.created);
 }
 // 主脑回复里的"【新队友】名字｜底座｜角色设定"：照底座建一位新队友，回复里换成一张卡片（去私聊）。新队友不进任何群。
 export const TAG_MATE = /^[ \t>*_-]*【\s*新队友\s*】([^\n]*)\n?/gm;
@@ -246,13 +254,13 @@ function filing(hub, msg) {
   msg.text = text.trim() || msg.text;
   update(hub, msg);
   const bare = (s) => String(s || '').replace(/[「」『』"“”《》\s]/g, '');
-  const tasks = [...convs.values()].filter((x) => m203.isTaskConv(x)).sort((a, b) => b.updated - a.updated);
+  const tasks = [...convs.values()].filter((x) => convStore.isTaskConv(x)).sort((a, b) => b.updated - a.updated);
   for (const [name, proj] of moves.slice(0, 20)) {
     const want = bare(name);
     const t = want && (tasks.find((x) => bare(x.title) === want) || tasks.find((x) => bare(x.title).includes(want)) || tasks.find((x) => want.includes(bare(x.title)) && bare(x.title).length >= 2));
     if (!t) { sys(hub, T(`没找到叫「${name}」的任务，没有挪动。`, `No task called "${name}"; nothing was moved.`)); continue; }
-    const p = m203.projectByName(proj, true);
-    m203.setProject(t, p.id);
+    const p = convStore.projectByName(proj, true);
+    convStore.setProject(t, p.id);
     sys(hub, T(`已把任务「${t.title}」放进项目「${p.name}」。`, `Moved the task "${t.title}" into the project "${p.name}".`));
   }
 }
@@ -268,13 +276,28 @@ export function afterHubMain(hub, msg, job) {
   msg.replanned = { conv: t.id, title: t.title };
   update(hub, msg);
   const boss = lastBossBefore(hub, msg);
-  const r = rt(t);
-  const { interrupted } = r.running || r.jobs.length ? interruptConv(t) : { interrupted: false };
-  newMsg(t, 'boss', boss ? boss.text : '', { reason: 'insert', attachments: boss ? copyAtts(hub, t, boss.attachments) : [] });
-  setPlan(t, null);
-  const main = mainBrain(t);
-  if (main) enqueue(t, { type: 'turn', member: main, reason: 'replan', ...(interrupted ? { interrupted: true } : {}) }, true);
-  if (!r.running) pump(t); else broadcastState(t);
+  supplement(t, boss ? boss.text : '', boss ? copyAtts(hub, t, boss.attachments) : []);
+}
+
+// 主脑页面可能看似空闲，工作却在它派出的事项或拉起的会议里。只自动转给唯一的工作或老板明确引用的目标。
+export function forwardToActiveWork(hub, text, attachments, extra?) {
+  const running = [...hubRunning(hub), ...hubMeetings(hub)];
+  const ref = extra?.quote;
+  const target = ref ? running.find((x) => x.id === (ref.meeting || ref.task)) : running.length === 1 ? running[0] : null;
+  if (!target) {
+    if (ref || running.length < 2) return false;
+    newMsg(hub, 'boss', text, { ...(extra || {}), attachments, reason: 'insert' });
+    sys(hub, T('同时有多项工作在进行，这条补充还没有转给队友。请引用要补充的事项或会议卡片，再发送这条要求。',
+      'Several tasks or meetings are active. This addition has not been forwarded. Quote the relevant task or meeting card and send the requirement there.'));
+    broadcastConvList();
+    return true;
+  }
+  const link = target.kind === 'meeting'
+    ? { meetingRef: { conv: target.id, group: target.parent, title: target.title } }
+    : { replanned: { conv: target.id, title: target.title } };
+  newMsg(hub, 'boss', text, { ...(extra || {}), attachments, reason: 'insert', forwardedTo: target.id, ...link });
+  supplement(target, text, copyAtts(hub, target, attachments), extra);
+  return true;
 }
 // 老板在主脑私聊点"开工"：这张卡来自主脑私聊自己 → 开一个事项；来自会议 → 按会议结论开事项；来自事项（调整后的新分工）→ 在那个事项里接着派
 export function hubPlanGo(hub, card) {

@@ -18,6 +18,8 @@ function RELEASE_FILES(root) {
   const list = ['server.js', 'office.js', 'config.json', 'LICENSE', 'demo/fake-ai.js', 'demo/config.json', 'tools/release-files.js', 'tools/hola-doc.js', 'tools/hola-team-mcp.js', 'tools/hola-mcp-proxy.js', 'tools/hola-cli-gate.js', 'demo/fake-office-cli.js'];
   const add = (dir, re) => { try { for (const f of fs.readdirSync(path.join(root, dir))) if (re.test(f) && fs.statSync(path.join(root, dir, f)).isFile()) list.push(dir ? dir + '/' + f : f); } catch (_) {} };
   add('lib', /\.js$/);
+  add('lib/memory', /\.js$/);
+  add('lib/harness', /\.js$/);
   add('public', /./);
   add('public/fonts', /./);
   add('public/apps', /\.png$/);

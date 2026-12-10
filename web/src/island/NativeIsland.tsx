@@ -3,6 +3,7 @@
 // 渲染架构：双层预挂载纯 GPU 合成动画（仅动画 transform / opacity，0 布局重排，0 逐帧 IPC）
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { connect, get, onEvent, post, TOKEN, type Json } from '../api.ts';
+import { NotificationSync } from './notification-sync.ts';
 import './island.css';
 
 type Form = 'notch' | 'mac-capsule' | 'win-capsule';
@@ -70,6 +71,7 @@ type InboxItem = {
 };
 
 type UpcomingReminder = {
+  inboxId?: string;
   id: string;
   at: number;
   text: string;
@@ -224,6 +226,8 @@ export function NativeIsland() {
   const hoverCloseTimer = useRef<number | null>(null);
   const dragCounter = useRef(0);
   const prevRunningRef = useRef<Map<string, string>>(new Map());
+  const feed = useRef(new NotificationSync());
+  const autoRaised = useRef(false);
   const seenAlertIds = useRef<Set<string>>(new Set());
   const envRef = useRef<IslandEnv | null>(null);
   const draggingWin = useRef(false);
@@ -243,15 +247,26 @@ export function NativeIsland() {
   };
 
   // 拉取提醒队列 + 钉钉/飞书未处理消息 + 即将到来的提醒 + 正在进行的创作出图/视频任务
+  function removeHandled(ids: string[]) {
+    if (!ids.length) return;
+    feed.current.close(ids);
+    const open = (id?: string) => feed.current.open(id);
+    setInboxItems(prev => prev.filter(it => open(it.id)));
+    setAlerts(prev => prev.filter(it => open(it.inboxId)));
+    setUpcoming(prev => prev.filter(it => open(it.inboxId)));
+    setImReplies(prev => Object.fromEntries(Object.entries(prev).filter(([id]) => open(id))));
+  }
   const hydrateAlerts = () => {
+    const ticket = feed.current.begin();
     get('alerts').then((j) => {
       if (!j || j.status >= 400) return;
-      if (Array.isArray(j.alerts)) {
-        for (const a of j.alerts) seenAlertIds.current.add(a.id);
-        setAlerts(j.alerts);
+      if (Array.isArray(j.alerts) && feed.current.current(ticket, 'alerts')) {
+        const list: AlertItem[] = j.alerts.filter((it: AlertItem) => feed.current.open(it.inboxId));
+        for (const a of list) seenAlertIds.current.add(a.id);
+        setAlerts(list);
       }
-      if (Array.isArray(j.inbox)) setInboxItems(j.inbox);
-      if (Array.isArray(j.reminders)) setUpcoming(j.reminders);
+      if (Array.isArray(j.inbox) && feed.current.current(ticket, 'inbox')) setInboxItems(j.inbox.filter((it: InboxItem) => feed.current.open(it.id)));
+      if (Array.isArray(j.reminders) && feed.current.current(ticket, 'reminders')) setUpcoming(j.reminders.filter((it: UpcomingReminder) => feed.current.open(it.inboxId)));
     }).catch(() => {});
     get('create/active').then((j) => {
       if (!j || !Array.isArray(j.jobs)) return;
@@ -352,7 +367,9 @@ export function NativeIsland() {
         }
         case 'convs': setConvs(ev.convs || []); break;
         case 'alerts': {
-          const list: AlertItem[] = Array.isArray(ev.alerts) ? ev.alerts : [];
+          if (!Array.isArray(ev.alerts)) break;
+          feed.current.changed('alerts');
+          const list: AlertItem[] = ev.alerts.filter((a: AlertItem) => feed.current.open(a.inboxId));
           let hasFresh = false;
           for (const a of list) {
             if (!seenAlertIds.current.has(a.id)) { seenAlertIds.current.add(a.id); hasFresh = true; }
@@ -360,17 +377,26 @@ export function NativeIsland() {
           setAlerts(list);
           // 新提醒 / 定时任务到点且主窗口不在前台：自动丝滑弹出，等待用户确认到位！
           if (hasFresh && !envRef.current?.mainFocused) {
+            if (!expandedRef.current && list.some(a => a.inboxId)) autoRaised.current = true;
             setShowPrefs(false);
             setExpanded(true);
           }
           break;
         }
         case 'reminders': {
-          if (Array.isArray(ev.reminders)) setUpcoming(ev.reminders);
+          if (Array.isArray(ev.reminders)) {
+            feed.current.changed('reminders');
+            setUpcoming(ev.reminders.filter((it: UpcomingReminder) => feed.current.open(it.inboxId)));
+          }
           break;
         }
         case 'inboxItems': {
-          if (Array.isArray(ev.items)) setInboxItems(ev.items);
+          if (Array.isArray(ev.items)) {
+            feed.current.changed('inbox');
+            const done = ev.items.filter((it: InboxItem) => it.status === 'replied' || it.status === 'skipped');
+            removeHandled(done.map((it: InboxItem) => it.id));
+            setInboxItems(ev.items.filter((it: InboxItem) => feed.current.open(it.id)));
+          }
           break;
         }
         case 'state': {
@@ -465,10 +491,9 @@ export function NativeIsland() {
             if ((m.plan && m.plan.status === 'proposed') || (m.awaitDecision && !m.decided)) {
               setSyncSeq((n) => n + 1);
             }
-            if (Array.isArray(m.inbox) && m.inbox.length) {
-              const doneIds = new Set(m.inbox.filter((x: Json) => x.status === 'replied' || x.status === 'skipped').map((x: Json) => String(x.id)));
-              if (doneIds.size) setInboxItems((prev) => prev.filter((x) => !doneIds.has(x.id)));
-            }
+          }
+          if (Array.isArray(m.inbox)) {
+            removeHandled(m.inbox.filter((x: Json) => x.status === 'replied' || x.status === 'skipped').map((x: Json) => String(x.id)));
           }
           // 灵动岛主动发出的消息：把对应队友的实时回复直接呈现在灵动岛里！
           const cur = replyRef.current;
@@ -662,6 +687,14 @@ export function NativeIsland() {
       : (reply && reply.status === 'done' && reply.unseen) || createDone || doneBanner ? 'done'
       : 'idle';
 
+  // Only close a sheet we opened for a notification. Preserve other work and any input in progress.
+  useEffect(() => {
+    if (!autoRaised.current || !expanded || activity !== 'idle' || focusedRef.current || showPrefs || draft || staged.length) return;
+    autoRaised.current = false;
+    setExpanded(false);
+  }, [activity, expanded, showPrefs, draft, staged.length]);
+  useEffect(() => { if (!expanded) autoRaised.current = false; }, [expanded]);
+
   // 流式输出时自动滚动回复框到底部
   useEffect(() => {
     const el = replyBodyRef.current;
@@ -677,6 +710,8 @@ export function NativeIsland() {
     }
   }, [expanded, reply?.unseen]);
 
+  const activityRef = useRef(activity);
+  activityRef.current = activity;
   const showActiveCompact = !tuckedByMain && activity !== 'idle';
   const showIdleWhisper = !tuckedByMain && activity === 'idle' && !isNotch && (env?.idleHide !== false);
 
@@ -866,11 +901,12 @@ export function NativeIsland() {
     setBusyAction(a.id);
     try {
       const j = await post('alerts/ack', { id: a.id });
-      if (j && Array.isArray(j.alerts)) setAlerts(j.alerts);
-      else setAlerts((prev) => prev.filter((x) => x.id !== a.id));
+      if (j.error || j.status >= 400) { showToast(String(j.error || t('操作失败', 'Action failed'))); return; }
+      feed.current.changed('alerts');
+      setAlerts(prev => prev.filter(x => x.id !== a.id));
       showToast(t('已确认收到 ✓', 'Acknowledged ✓'));
       if (alerts.length <= 1 && activeIm.length === 0 && pendingItems.length === 0) {
-        window.setTimeout(() => { if (!focusedRef.current) setExpanded(false); }, 600);
+        window.setTimeout(() => { if (!focusedRef.current && activityRef.current === 'idle') setExpanded(false); }, 600);
       }
     } finally { setBusyAction(''); }
   }
@@ -879,23 +915,23 @@ export function NativeIsland() {
     setBusyAction(a.id);
     try {
       const j = await post('remind/snooze', { id: a.id, text: a.body, conv: a.conv, minutes, links: a.links });
-      if (j && Array.isArray(j.alerts)) setAlerts(j.alerts);
-      else setAlerts((prev) => prev.filter((x) => x.id !== a.id));
-      showToast(t(`${minutes} 分钟后再提醒你`, `Snoozed for ${minutes} min`));
-      if (alerts.length <= 1) window.setTimeout(() => { if (!focusedRef.current) setExpanded(false); }, 650);
+      if (j.error || j.status >= 400) { showToast(String(j.error || t('操作失败', 'Action failed'))); return; }
+      feed.current.changed('alerts');
+      setAlerts(prev => prev.filter(x => x.id !== a.id));
+      showToast(j.skipped ? t('这条提醒已处理', 'Already handled') : t(`${minutes} 分钟后再提醒你`, `Snoozed for ${minutes} min`));
+      if (alerts.length <= 1) window.setTimeout(() => { if (!focusedRef.current && activityRef.current === 'idle') setExpanded(false); }, 650);
     } finally { setBusyAction(''); }
   }
 
   // 钉钉 / 飞书原地快速回复
   async function sendImReply(it: InboxItem) {
     const val = (imReplies[it.id] !== undefined ? imReplies[it.id] : (it.draft || '')).trim();
-    if (!val || busyAction) return;
+    if (!val || busyAction || !feed.current.open(it.id)) return;
     setBusyAction(it.id);
     try {
       const j = await post('inbox/act', { id: it.id, act: 'send', text: val });
       if (j && j.error) { showToast(String(j.error)); return; }
-      setImReplies((prev) => { const n = { ...prev }; delete n[it.id]; return n; });
-      setInboxItems((prev) => prev.filter((x) => x.id !== it.id));
+      removeHandled([it.id]);
       // 如果有对应的 DING 提醒也顺手确认掉
       const dingAlert = alerts.find((a) => a.inboxId === it.id);
       if (dingAlert) post('alerts/ack', { id: dingAlert.id }).catch(() => {});
@@ -1306,7 +1342,7 @@ export function NativeIsland() {
                     <button type="button" className="ni-link" onClick={() => BRIDGE()?.openMain(curIm.conv)}>{t('助手', 'Chat')}</button>
                   </div>
                   <p className="ni-card-desc">{curIm.text}</p>
-                  <form className="ni-im-reply" onSubmit={(e) => { e.preventDefault(); if (!composingRef.current) sendImReply(curIm); }}>
+                  <form key={curIm.id} className="ni-im-reply" onSubmit={(e) => { e.preventDefault(); if (!composingRef.current) sendImReply(curIm); }}>
                     <input
                       className="ni-im-in"
                       type="text"
