@@ -109,7 +109,7 @@
     "lib/wick-trace.js": "6d0e44ef1b29b35fb217518a19afb2080281ac527a479c90f391a3e1f9b70f1d",
     "lib/wick-verify.js": "266332da39a52ee7389e7b68786d199c92f4c07f4badc3cda96e2c02ee46db2e",
     "office.js": "87606b678f700b1748a24768a5e4648138f8f9e899eb7868c5c0a1efee60908d",
-    "public/app.css": "9788d121f8d712f6c190d7f1ea12b6f11a8f0447428d49922cb09df53fd091dd",
+    "public/app.css": "0fb414e9df651283342d47de0621e0bb5eb8e89fb793696fee0be4d91bf77cab",
     "public/app.js": "4132d94e76844db5904aa3816c9b5230d67f88e2260c4674e618d899c9c7ff00",
     "public/apps/amap.png": "8571cf6c9490cd7476fc2bc328a355a24182d50b76bf54b13727de8634fafaf4",
     "public/apps/bailian.png": "b0b2306023dc0594031fc5fac06a228e08d347f0d6af6737db0f3a9044354173",
@@ -253,5 +253,5 @@
     "tools/hola-team-mcp.js": "4476fb68bf49e28b10543f39298882e443e66a0ca74fe9c495661e8c2c057777",
     "tools/release-files.js": "d2849491544228904386011eb16679f26e23266a66cfabe1708ead2a43f6a9a7"
   },
-  "sig": "z360ptHrGqWc6zHRG9LiF0OhzrHVvgQwnUmDucAtRU1v1kKC3bssOfiBn6A2aeTl1kU32AiQfHoy2Vmd7gVcBw=="
+  "sig": "zodMHj+5CUZD+t41S64FfPHLglCdTE1/tPnzdTGJrBuLw7WxBVebo+xQnSRcpvjbF9Qd9ne4C5DTBSkh4ZI5AA=="
 }

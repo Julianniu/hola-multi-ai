@@ -522,6 +522,10 @@ dialog .scrollable{max-height:min(68vh,640px);overflow-y:auto;margin:0 -22px;pad
 /* drawer & modal */
 .drawer{position:absolute;top:58px;right:8px;bottom:8px;width:min(420px,calc(100% - 16px));background:var(--float);-webkit-backdrop-filter:blur(22px) saturate(160%);backdrop-filter:blur(22px) saturate(160%);border-radius:20px;box-shadow:0 0 0 .5px var(--ring),inset 0 1px 0 var(--hi),var(--floatSh);display:flex;flex-direction:column;transform:translateX(calc(100% + 16px));visibility:hidden;transition:transform .35s cubic-bezier(.2,.9,.3,1),visibility .35s;z-index:15}
 .drawer.show{transform:none;visibility:visible}
+/* 交接依据和冲突版本都能展开；小窗口里可在抽屉内滚到编辑框和保存按钮。 */
+.drawer{overflow-y:auto;overscroll-behavior-y:contain}
+.drawer>*{flex-shrink:0}
+.drawer>#memText{flex:1 0 auto;min-height:6em}
 .drawer .dh{display:flex;align-items:center;gap:8px;padding:14px 12px 6px 16px}
 .drawer .dh b{flex:1;font-size:14.5px}
 .drawer p.note{margin:0 16px 10px;font-size:12.5px;color:var(--ink3)}

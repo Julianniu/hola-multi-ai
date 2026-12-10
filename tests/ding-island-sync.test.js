@@ -5,6 +5,9 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs'), path = require('node:path'), os = require('node:os');
 const { startHola } = require('./helpers');
 const pause = ms => new Promise(r=>setTimeout(r,ms));
+// After the test server exits, its simulated stream consumers finish on stdin EOF.
+// Windows can hold their working directory open briefly. A lasting lock still fails the test.
+const removeFixture = dir => fs.promises.rm(dir,{recursive:true,force:true,maxRetries:10,retryDelay:100});
 async function until(fn, label) {
   for (let i=0;i<160;i++) { const v=await fn(); if (v) return v; await pause(50); }
   throw Error('Not observed: '+label);
@@ -24,7 +27,7 @@ test('源端本人私聊/精确群引用会撤下匹配项，重启乱序、同�
   fs.writeFileSync(file,JSON.stringify({seq:rows.length,items:rows,seen:[],cfg:{dingtalk:true,ding:false,autoReply:false},autoLog:[],moved:1}));
   const env={HOLA_DATA_DIR:data,HOLA_WORKSPACE:path.join(tmp,'workspace'),HOLA_DWS_CLI:path.join(__dirname,'fixtures','fake-dws.js'),HOLA_FAKE_DWS_DIR:cli,HOLA_INBOX_POLL_MS:'1200',HOLA_INBOX_BATCH_MS:'30000'};
   let h;
-  t.after(async()=>{if(h)await h.stop();fs.rmSync(tmp,{force:true,recursive:true});});
+  t.after(async()=>{if(h)await h.stop();await removeFixture(tmp);});
   const start=async()=>{h=await startHola({env,settings:{autoMemory:false}});await until(async()=>{const r=await h.api('inbox');return r.dingtalk?.streams?.['all-direct']?.ready;},'streams');};
   const event=(stream,rec)=>fs.appendFileSync(path.join(cli,stream+'.ndjson'),JSON.stringify({type:stream==='all-direct'?'user_im_message_receive_o2o_all':'user_im_message_receive_at',message_id:'e'+Math.random(),sender:'同名',content:'合成回复',create_time:base+5,...rec})+'\n');
   const displayed=async()=>new Set((await h.api('alerts')).inbox.map(x=>x.id));
@@ -67,7 +70,7 @@ test('6.1.5 的未读 DING 正向重放后复用原卡，未知归属的旧 DING
   fs.writeFileSync(source,JSON.stringify([{openDingId:old.msgId,dingContent:old.text,senderNick:old.fromName,senderOpenDingTalkId:old.fromId,sendTime:ts}]));
   const env={HOLA_DATA_DIR:data,HOLA_WORKSPACE:path.join(tmp,'workspace'),HOLA_DWS_CLI:path.join(__dirname,'fixtures','fake-dws.js'),HOLA_FAKE_DWS_DIR:cli,HOLA_INBOX_POLL_MS:'250',HOLA_INBOX_BATCH_MS:'30000'};
   const h=await startHola({env,settings:{autoMemory:false}});
-  t.after(async()=>{await h.stop();fs.rmSync(tmp,{force:true,recursive:true});});
+  t.after(async()=>{await h.stop();await removeFixture(tmp);});
   const rows=()=>JSON.parse(fs.readFileSync(file,'utf8')).items;
   await until(()=>rows().find(x=>x.id===old.id && x.dingOwner==='u_boss'),'legacy DING ownership');
   assert.equal(rows().length,2);

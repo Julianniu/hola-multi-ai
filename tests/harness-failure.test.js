@@ -12,7 +12,11 @@ const { enqueue, pump, stopConv, resumeWork } = require('../lib/engine');
 const { runExclusive } = require('../lib/harness/run-boundary');
 const { missingCliSession, observedWork } = require('../lib/harness/retry');
 settings.autoMemory = false;
-after(() => fs.rmSync(dir, { recursive: true, force: true }));
+after(() => {
+  // Prompt construction reads the local SQLite index. Windows keeps its file locked until close().
+  require('../lib/db').close();
+  fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+});
 const make = (name, options = {}) => createConv(name, null, options);
 
 test('已进入真实队列的回合遇到提示组装异常，只终止本对话的调度并保留原任务和交付', async () => {

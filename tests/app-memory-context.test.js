@@ -10,6 +10,10 @@ it('两个客户端可查看任务依据；并发记忆编辑保留草稿，核�
     const data = path.join(dir,'data'); fs.mkdirSync(data); fs.writeFileSync(path.join(data,'settings.json'), JSON.stringify({uiLang:'zh',autoMemory:false}));
     app = await desktop.start([],{...process.env,HOLA_NO_UPDATE:'1',HOLA_CLOUD:'off',PORT:String(await freePort()),HOLA_DEMO:'1',HOLA_DEMO_FAST:'1',HOLA_TEST_HIDDEN:'1',HOLA_DATA_DIR:data,HOLA_WORKSPACE:path.join(dir,'workspace'),HOLA_USER_DATA:path.join(dir,'userdata')});
     const page = await app.firstWindow();
+    // Exercise the same small desktop viewport on every runner, including taller Mac screens.
+    const win = await app.browserWindow(page);
+    await win.evaluate(w => w.setContentSize(900,540));
+    await page.waitForFunction(() => innerHeight <= 540 && innerWidth <= 900);
     for(const variant of ['web','classic']) {
       if (variant === 'classic') await page.goto(new URL('/classic', page.url()).href);
       await page.waitForSelector('body[data-ready="1"]');
@@ -30,6 +34,12 @@ it('两个客户端可查看任务依据；并发记忆编辑保留草稿，核�
       assert.ok(saved.memoryRevision);
       await page.waitForFunction(v=>document.querySelector('#memIncoming').textContent===v,latest);
       assert.equal(await page.inputValue('#memText'),'尚未保存的本地草稿');
+      const save = page.locator('#memSave');
+      await save.scrollIntoViewIfNeeded();
+      assert.ok(await save.evaluate(button => {
+        const b = button.getBoundingClientRect(), d = document.querySelector('#drawer').getBoundingClientRect();
+        return b.top >= Math.max(0,d.top) && b.bottom <= Math.min(innerHeight,d.bottom)+1;
+      }),variant+' 保存按钮必须可滚入记忆面板的可视范围');
       await page.click('#memSave'); // old revision cannot overwrite the other writer
       await page.waitForFunction(()=>document.querySelector('#memSaved').textContent.includes('核对'));
       await page.fill('#memText',own);
