@@ -11,7 +11,11 @@ const owner={id:'u_boss',name:'老板',corpId:'org1'};
 const stamp=Date.parse('2026-12-10T02:15:00.000Z');
 const base={id:'ib-1',src:'dingtalk',kind:'dm',chatType:'p2p',chatId:'c1',fromId:'od_visitor',msgId:'m1',ts:stamp-100,dingOwner:'u_boss',dingCorp:'org1'};
 const ok = data=>({code:0,error:'',json:{ok:true,data}});
-after(()=>{provider.stop();fs.rmSync(tmp,{recursive:true,force:true})});
+after(async()=>{
+  provider.stop();
+  // The fake dws listener exits on stdin EOF. Windows may briefly retain its cwd.
+  await fs.promises.rm(tmp,{recursive:true,force:true,maxRetries:10,retryDelay:100});
+});
 
 test('官方用户订阅和精确身份优先，不接受重名、跨账号或角色读回执',async()=>{
   assert(!await provider.isOwnMessage({sender:'老板'},owner));
@@ -88,17 +92,31 @@ test('DING 收件与事件订阅绑定同一账号、企业，并向事件带回
   assert.deepEqual(await provider.unreadDings(owner),[{openDingId:'D1',dingContent:'fixture'}]);
   assert.deepEqual(await provider.unreadDings({...owner,corpId:'other'}),[]);
   assert.deepEqual(await provider.unreadDings(null),[]);
-  write('all-direct.ndjson',JSON.stringify({type:provider.EVENT_KEYS['all-direct'],conversation_id:'only-this-org'})+'\n');
-  let timer;
+  let timer, ready=false;
+  const closed=Promise.withResolvers();
   try {
     const event=await new Promise((resolve,reject)=>{
       timer=setTimeout(()=>reject(Error('timed out waiting for bound event')),3000);
-      provider.listen('all-direct',resolve,()=>{}).catch(reject);
+      provider.listen('all-direct',resolve,()=>{
+        const stream=provider.streamState()['all-direct'];
+        if (stream?.ready && !ready) {
+          ready=true;
+          write('all-direct.ndjson',JSON.stringify({type:provider.EVENT_KEYS['all-direct'],conversation_id:'only-this-org'})+'\n');
+        }
+        if (!stream) closed.resolve();
+      }).catch(reject);
     });
     assert.equal(event._subscriberId,owner.id);
     assert.equal(event._subscriberCorp,owner.corpId);
     assert.equal(event.conversation_id,'only-this-org');
-  } finally { clearTimeout(timer);provider.stop(); }
+  } finally {
+    clearTimeout(timer);
+    provider.stop();
+    if (ready) {
+      const timeout=new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('dws listener did not close')),7000);});
+      try { await Promise.race([closed.promise,timeout]); } finally { clearTimeout(timer); }
+    }
+  }
 });
 
 test('已证实的本人开放ID只用于同一企业和账号，未解析的占位符不会被误认',async()=>{
