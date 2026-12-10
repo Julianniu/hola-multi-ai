@@ -2,7 +2,7 @@
 'use strict';
 const fs = require('node:fs');
 const path = require('node:path');
-const { execFileSync } = require('node:child_process');
+const childProcess = require('node:child_process');
 const pins = require('./office-cli.json');
 
 function verifyWindowsX64(file) {
@@ -31,7 +31,8 @@ function verifyNativeBundle(resources, platform, arch, appExe) {
     for (const file of bins) verifyWindowsX64(file);
   } else if (platform === 'darwin') {
     bins.push(path.join(pty,'pty.node'),path.join(pty,'spawn-helper'));
-    for (const file of bins) execFileSync('lipo',['-verify_arch',arch,file]);
+    // Apple's lipo reads everything following -verify_arch as architecture names.
+    for (const file of bins) childProcess.execFileSync('lipo', [file, '-verify_arch', arch]);
   } else {
     throw new Error('Unsupported native bundle ' + platform + '-' + arch);
   }
